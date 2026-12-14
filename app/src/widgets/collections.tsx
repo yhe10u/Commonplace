@@ -1,0 +1,212 @@
+// Dashboard widgets that read any collection: a scorecard (count/sum/average),
+// a bar chart (by a field's options, or per month of a date field) and a list.
+import { createMemo, createResource, For, Show } from "solid-js";
+import { api, type Module, type RecordData } from "../lib/api";
+import { applyView, fieldOf, isChoice, isImageUrl, matches, optionColor, valueOf } from "../lib/collections";
+import { MONTHS, today } from "../lib/dates";
+import { dataVersion, openCollection } from "../lib/store";
+import { FieldValue } from "../components/Fields";
+import type { WidgetProps } from "./basic";
+
+const load = async (id: string): Promise<{ m: Module; rs: RecordData[] } | null> => {
+  const m = (await api.modules()).find((x) => x.id === id);
+  return m ? { m, rs: await api.records(id) } : null;
+};
+const useData = (p: WidgetProps) =>
+  createResource(() => (p.widget.config.module ? [p.widget.config.module as string, dataVersion()] as const : null), ([id]) => load(id))[0];
+/** The optional "only where <field> is <value>" filter every widget supports. */
+const filtered = (p: WidgetProps, rs: RecordData[]) => {
+  const c = p.widget.config;
+  return c.filterField ? rs.filter((r) => matches(r, { field: c.filterField, op: c.filterValue === "__empty" ? "empty" : "is", value: c.filterValue })) : rs;
+};
+const Unset = () => <div class="empty">Pick a collection in this widget's ⚙ settings.</div>;
+
+export function CollectionStat(p: WidgetProps) {
+  const data = useData(p);
+  const value = createMemo(() => {
+    const d = data();
+    if (!d) return null;
+    const rs = filtered(p, d.rs);
+    const c = p.widget.config;
+    if (!c.agg || c.agg === "count") return { v: rs.length, unit: rs.length === 1 ? "record" : "records" };
+    const nums = rs.map((r) => Number(valueOf(r, c.field))).filter((n) => !Number.isNaN(n) && n !== 0);
+    const total = nums.reduce((a, b) => a + b, 0);
+    const name = fieldOf(d.m, c.field)?.name.toLowerCase() ?? "";
+    return c.agg === "sum" ? { v: Math.round(total * 10) / 10, unit: name } : { v: nums.length ? (total / nums.length).toFixed(1) : "–", unit: `avg ${name}` };
+  });
+  return (
+    <Show when={p.widget.config.module} fallback={<Unset />}>
+      <div style={{ display: "flex", "flex-direction": "column", height: "100%", cursor: "pointer" }} onClick={() => !p.editing && openCollection(p.widget.config.module)}>
+        <span class="k">{data()?.m.icon} {p.widget.config.title || data()?.m.name}</span>
+        <span class="v">{value()?.v ?? "…"} <small>{value()?.unit}</small></span>
+        <span class="d">{p.widget.config.filterField ? `${fieldOf(data()?.m!, p.widget.config.filterField)?.name ?? ""}: ${p.widget.config.filterValue === "__empty" ? "empty" : p.widget.config.filterValue}` : `in ${data()?.m.name ?? ""}`}</span>
+      </div>
+    </Show>
+  );
+}
+
+export function CollectionChart(p: WidgetProps) {
+  const data = useData(p);
+  const bars = createMemo(() => {
+    const d = data();
+    if (!d) return [];
+    const rs = filtered(p, d.rs);
+    const f = fieldOf(d.m, p.widget.config.field);
+    if (!f) return [];
+    if (f.type === "date") {
+      // records per month over the last 12 months
+      const now = new Date(today());
+      return Array.from({ length: 12 }, (_, i) => {
+        const dt = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1);
+        const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+        return { label: MONTHS[dt.getMonth()].slice(0, 3), n: rs.filter((r) => String(valueOf(r, f.key) ?? "").startsWith(key)).length, color: d.m.color || "var(--accent)" };
+      });
+    }
+    if (isChoice(f)) {
+      return (f.options ?? []).map((o) => ({
+        label: o.value, color: o.color,
+        n: rs.filter((r) => { const v = valueOf(r, f.key); return Array.isArray(v) ? v.includes(o.value) : v === o.value; }).length,
+      }));
+    }
+    if (f.type === "rating") return [1, 2, 3, 4, 5].map((n) => ({ label: "★".repeat(n), n: rs.filter((r) => Number(valueOf(r, f.key)) === n).length, color: "var(--accent)" }));
+    return [];
+  });
+  const max = () => Math.max(1, ...bars().map((b) => b.n));
+  const horizontal = () => fieldOf(data()?.m!, p.widget.config.field)?.type !== "date";
+  return (
+    <Show when={p.widget.config.module && p.widget.config.field} fallback={<Unset />}>
+      <div class="w-h"><span class="t">{data()?.m.icon} {p.widget.config.title || `${data()?.m.name ?? ""} by ${fieldOf(data()?.m!, p.widget.config.field)?.name.toLowerCase() ?? ""}`}</span><span class="more">{filtered(p, data()?.rs ?? []).length} total</span></div>
+      <div class="w-body">
+        <Show when={horizontal()} fallback={
+          <div class="vbars">
+            <For each={bars()}>{(b) => <div class="vbar" title={`${b.label}: ${b.n}`}><i style={{ height: `${(b.n / max()) * 100}%`, background: b.color }} /><span>{b.label}</span></div>}</For>
+          </div>
+        }>
+          <div class="hbars">
+            <For each={bars()}>{(b) => <div class="hbar"><span class="lbl">{b.label}</span><span class="track"><i style={{ width: `${(b.n / max()) * 100}%`, background: b.color }} /></span><span class="n">{b.n}</span></div>}</For>
+          </div>
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
+export function CollectionList(p: WidgetProps) {
+  const data = useData(p);
+  const rows = createMemo(() => {
+    const d = data();
+    if (!d) return [];
+    const view = d.m.views.find((v) => v.id === p.widget.config.viewId) ?? d.m.views[0];
+    return applyView(d.m, view, filtered(p, d.rs)).slice(0, Number(p.widget.config.limit ?? 8));
+  });
+  const coverField = () => data()?.m.fields.find((f) => f.type === "url")?.key;
+  const showField = () => data()?.m.fields.find((f) => f.key !== p.widget.config.filterField && (f.type === "status" || f.type === "rating" || f.type === "select"));
+  return (
+    <Show when={p.widget.config.module} fallback={<Unset />}>
+      <div class="w-h">
+        <span class="t">{data()?.m.icon} {p.widget.config.title || data()?.m.name}</span>
+        <a class="more" style={{ cursor: "pointer" }} onClick={() => openCollection(p.widget.config.module)}>Open →</a>
+      </div>
+      <div class="w-body">
+        <Show when={p.widget.config.style === "covers"} fallback={
+          <For each={rows()} fallback={<div class="empty">Nothing here yet</div>}>
+            {(r) => (
+              <div role="button" tabindex="0" class="li row" onClick={() => openCollection(p.widget.config.module, r.path)}>
+                <span class="t grow" style={{ margin: 0 }}>{r.title}</span>
+                <Show when={showField()}>{(f) => <FieldValue field={f()} value={valueOf(r, f().key)} />}</Show>
+              </div>
+            )}
+          </For>
+        }>
+          <div class="mini-shelf">
+            <For each={rows()}>
+              {(r) => (
+                <div role="button" tabindex="0" class="mini-book" onClick={() => openCollection(p.widget.config.module, r.path)} title={r.title}>
+                  <Show when={isImageUrl(coverField() && valueOf(r, coverField()!))} fallback={<div class="mini-cover" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${data()?.m.color || "var(--accent)"} 60%, var(--card2)), var(--card2))` }}>{r.title.slice(0, 1)}</div>}>
+                    <img class="mini-cover" src={valueOf(r, coverField()!)} alt="" />
+                  </Show>
+                  <span>{r.title}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
+/** Settings shared by the three collection widgets (shown in the widget ⚙ dialog). */
+export function CollectionSettings(p: { type: string; config: Record<string, any>; set: (k: string, v: any) => void }) {
+  const [mods] = createResource(() => api.modules());
+  const m = () => mods()?.find((x) => x.id === p.config.module);
+  const filterField = () => (m() ? fieldOf(m()!, p.config.filterField) : undefined);
+  return (
+    <>
+      <label class="field"><span>Collection</span>
+        <select value={p.config.module ?? ""} onChange={(e) => { p.set("module", e.currentTarget.value); p.set("field", undefined); p.set("filterField", undefined); }}>
+          <option value="">Pick one…</option>
+          <For each={mods()}>{(x) => <option value={x.id}>{x.icon} {x.name}</option>}</For>
+        </select>
+        <Show when={mods() && !mods()!.length}><small class="faint">No collections yet. Create one from the sidebar first.</small></Show>
+      </label>
+      <Show when={m()}>
+        <Show when={p.type === "collection_stat"}>
+          <label class="field"><span>Show</span>
+            <select value={p.config.agg ?? "count"} onChange={(e) => p.set("agg", e.currentTarget.value)}>
+              <option value="count">Number of records</option><option value="sum">Sum of a number field</option><option value="avg">Average of a number field</option>
+            </select>
+          </label>
+          <Show when={p.config.agg && p.config.agg !== "count"}>
+            <label class="field"><span>Number field</span>
+              <select value={p.config.field ?? ""} onChange={(e) => p.set("field", e.currentTarget.value)}>
+                <option value="">Pick…</option>
+                <For each={m()!.fields.filter((f) => f.type === "number" || f.type === "rating")}>{(f) => <option value={f.key}>{f.name}</option>}</For>
+              </select>
+            </label>
+          </Show>
+        </Show>
+        <Show when={p.type === "collection_chart"}>
+          <label class="field"><span>Bars by</span>
+            <select value={p.config.field ?? ""} onChange={(e) => p.set("field", e.currentTarget.value)}>
+              <option value="">Pick a field…</option>
+              <For each={m()!.fields.filter((f) => isChoice(f) || f.type === "date" || f.type === "rating")}>{(f) => <option value={f.key}>{f.name}{f.type === "date" ? " (per month)" : ""}</option>}</For>
+            </select>
+          </label>
+        </Show>
+        <Show when={p.type === "collection_list"}>
+          <label class="field"><span>Order like the view</span>
+            <select value={p.config.viewId ?? ""} onChange={(e) => p.set("viewId", e.currentTarget.value)}>
+              <For each={m()!.views}>{(v) => <option value={v.id}>{v.name}</option>}</For>
+            </select>
+          </label>
+          <div class="row">
+            <label class="field grow"><span>Style</span>
+              <select value={p.config.style ?? "list"} onChange={(e) => p.set("style", e.currentTarget.value)}><option value="list">List</option><option value="covers">Covers</option></select>
+            </label>
+            <label class="field" style={{ width: "100px" }}><span>Show up to</span><input type="number" min="1" max="30" value={p.config.limit ?? 8} onInput={(e) => p.set("limit", Number(e.currentTarget.value))} /></label>
+          </div>
+        </Show>
+        <div class="field"><span>Only records where (optional)</span>
+          <div class="row">
+            <select class="input" value={p.config.filterField ?? ""} onChange={(e) => { p.set("filterField", e.currentTarget.value || undefined); p.set("filterValue", undefined); }}>
+              <option value="">All records</option>
+              <For each={m()!.fields.filter((f) => isChoice(f) || f.type === "checkbox")}>{(f) => <option value={f.key}>{f.name} is…</option>}</For>
+            </select>
+            <Show when={filterField()}>
+              <select class="input grow" value={p.config.filterValue ?? ""} onChange={(e) => p.set("filterValue", e.currentTarget.value)}>
+                <option value="">Pick…</option>
+                <Show when={filterField()!.type === "checkbox"} fallback={<For each={filterField()!.options ?? []}>{(o) => <option value={o.value}>{o.value}</option>}</For>}>
+                  <option value="true">checked</option>
+                </Show>
+                <option value="__empty">(empty)</option>
+              </select>
+            </Show>
+          </div>
+        </div>
+      </Show>
+    </>
+  );
+}
+
+export { optionColor };

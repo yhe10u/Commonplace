@@ -1,7 +1,7 @@
 import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import { api } from "./lib/api";
 import {
-  applyTheme, captureOpen, fail, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setVault, startWatching, vault,
+  applyTheme, builderFor, captureOpen, fail, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setVault, startWatching, vault,
 } from "./lib/store";
 import Sidebar from "./components/Sidebar";
 import Palette from "./components/Palette";
@@ -15,6 +15,8 @@ import { DialogHost } from "./components/Dialog";
 // Less-used screens load on demand to keep startup light.
 const Journal = lazy(() => import("./views/Journal"));
 const Notes = lazy(() => import("./views/Notes"));
+const Collection = lazy(() => import("./views/Collection"));
+const Builder = lazy(() => import("./views/Builder"));
 const Habits = lazy(() => import("./views/Habits"));
 const Settings = lazy(() => import("./views/Settings"));
 
@@ -74,12 +76,14 @@ export default function App() {
                   <Match when={route().view === "journal"}><Journal /></Match>
                   <Match when={route().view === "notes"}><Notes /></Match>
                   <Match when={route().view === "habits"}><Habits /></Match>
+                  <Match when={route().view === "collection"}><Collection /></Match>
                   <Match when={route().view === "settings"}><Settings /></Match>
                 </Switch>
             </main>
           </div>
           <Show when={paletteOpen()}><Palette /></Show>
           <Show when={captureOpen()}><Capture /></Show>
+          <Show when={builderFor()}>{(id) => <Builder id={id()} />}</Show>
         </Show>
       </Show>
       <ContextMenuHost />

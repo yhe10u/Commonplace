@@ -1,6 +1,6 @@
 //! A vault is a folder of plain files plus `.ltms/` (index, layouts, settings).
 
-use crate::{index, markdown};
+use crate::{index, index::Registry, markdown};
 use anyhow::{Context, Result};
 use notify_debouncer_mini::{
     new_debouncer,
@@ -20,6 +20,7 @@ use tauri::{AppHandle, Emitter};
 pub struct Vault {
     pub root: PathBuf,
     db: Mutex<Connection>,
+    registry: std::sync::RwLock<Registry>,
     watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
 }
 
@@ -46,8 +47,9 @@ impl Vault {
             fs::create_dir_all(root.join(dir))?;
         }
         let conn = index::open(&root.join(".ltms/index.db"))?;
-        index::full_scan(&conn, root)?;
-        Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), watcher: Mutex::new(None) })
+        let registry = crate::modules::load_registry(root);
+        index::full_scan(&conn, root, &registry)?;
+        Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), watcher: Mutex::new(None) })
     }
 
     pub fn info(&self) -> VaultInfo {
@@ -59,6 +61,25 @@ impl Vault {
 
     pub fn db(&self) -> MutexGuard<'_, Connection> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn registry(&self) -> Registry {
+        self.registry.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Re-read collection manifests and re-index anything whose module changed.
+    pub fn reload_modules(&self) -> Result<index::ScanStats> {
+        let reg = crate::modules::load_registry(&self.root);
+        *self.registry.write().unwrap_or_else(|e| e.into_inner()) = reg.clone();
+        index::full_scan(&self.db(), &self.root, &reg)
+    }
+
+    pub fn index(&self, rel: &str) -> Result<bool> {
+        index::index_file(&self.db(), &self.root, rel, &self.registry())
+    }
+
+    pub fn rebuild_index(&self) -> Result<index::ScanStats> {
+        index::rebuild(&self.db(), &self.root, &self.registry())
     }
 
     pub fn abs(&self, rel: &str) -> PathBuf {
@@ -82,7 +103,7 @@ impl Vault {
         ));
         fs::write(&tmp, content)?;
         fs::rename(&tmp, &abs)?;
-        index::index_file(&self.db(), &self.root, rel)?;
+        self.index(rel)?;
         Ok(())
     }
 
@@ -105,9 +126,8 @@ impl Vault {
             fs::create_dir_all(dir)?;
         }
         fs::rename(a, b)?;
-        let db = self.db();
-        index::remove_file(&db, from)?;
-        index::index_file(&db, &self.root, to)?;
+        index::remove_file(&self.db(), from)?;
+        self.index(to)?;
         Ok(())
     }
 
@@ -139,11 +159,19 @@ impl Vault {
             let mut modules = vec![];
             match res {
                 Ok(DebouncedEventBatch::Events(events)) => {
+                    let reg = v.registry();
                     for ev in events {
                         let Some(rel) = index::rel_path(&v.root, &ev.path) else { continue };
-                        let Some(module) = index::module_for(&rel) else { continue };
+                        // a collection manifest was added, edited or removed (e.g. by hand or by Claude)
+                        if rel.starts_with(".ltms/modules/") && rel.ends_with(".json") {
+                            if v.reload_modules().is_ok() && !modules.contains(&"*".to_string()) {
+                                modules.push("*".into());
+                            }
+                            continue;
+                        }
+                        let Some(module) = index::module_for(&rel, &reg) else { continue };
                         let changed = if ev.path.exists() {
-                            index::index_file(&v.db(), &v.root, &rel).unwrap_or(false)
+                            v.index(&rel).unwrap_or(false)
                         } else {
                             index::remove_file(&v.db(), &rel).unwrap_or(false)
                         };
@@ -156,7 +184,7 @@ impl Vault {
                     }
                 }
                 Ok(DebouncedEventBatch::Rescan) => {
-                    if let Ok(s) = index::full_scan(&v.db(), &v.root) {
+                    if let Ok(s) = index::full_scan(&v.db(), &v.root, &v.registry()) {
                         if s.updated + s.removed > 0 {
                             modules.push("*".into());
                         }

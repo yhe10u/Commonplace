@@ -9,11 +9,12 @@ import {
   CalendarWidget, ChartWidget, Greeting, HabitsToday, HeatmapWidget, InboxWidget, METRICS, NoteWidget, RandomNoteWidget, RecentJournal, Scorecard, type WidgetProps,
 } from "../widgets/basic";
 import { Launchpad } from "../widgets/Launchpad";
+import { CollectionChart, CollectionList, CollectionSettings, CollectionStat } from "../widgets/collections";
 import { ask } from "../components/Dialog";
 
 interface Kind {
   name: string; icon: string; desc: string; component: Component<WidgetProps>;
-  w: number; h: number; minW: number; minH: number; cls?: string; config?: Record<string, any>; settings?: ("title" | "metric" | "days")[];
+  w: number; h: number; minW: number; minH: number; cls?: string; config?: Record<string, any>; settings?: ("title" | "metric" | "days" | "collection")[];
 }
 const KINDS: Record<string, Kind> = {
   greeting: { name: "Journal prompt", icon: "✎", desc: "Greeting, quick entry and mood", component: Greeting, w: 6, h: 2, minW: 4, minH: 2, cls: "greet" },
@@ -26,6 +27,9 @@ const KINDS: Record<string, Kind> = {
   journal_recent: { name: "Recent entries", icon: "☰", desc: "Your latest journal days", component: RecentJournal, w: 5, h: 3, minW: 3, minH: 2, settings: ["title"] },
   notes_inbox: { name: "Notes inbox", icon: "📥", desc: "Fleeting notes waiting to be processed", component: InboxWidget, w: 4, h: 3, minW: 3, minH: 2, settings: ["title"] },
   random_note: { name: "Rediscover", icon: "✦", desc: "A random note, to resurface old ideas", component: RandomNoteWidget, w: 4, h: 2, minW: 3, minH: 2, settings: ["title"] },
+  collection_stat: { name: "Collection scorecard", icon: "Σ", desc: "Count, sum or average from any collection", component: CollectionStat, w: 3, h: 1, minW: 2, minH: 1, cls: "sc", config: { agg: "count" }, settings: ["collection", "title"] },
+  collection_chart: { name: "Collection chart", icon: "📊", desc: "Bars by status, genre, rating or month", component: CollectionChart, w: 4, h: 3, minW: 3, minH: 2, settings: ["collection", "title"] },
+  collection_list: { name: "Collection list", icon: "▤", desc: "e.g. books you're reading, with covers", component: CollectionList, w: 4, h: 3, minW: 3, minH: 2, config: { limit: 8 }, settings: ["collection", "title"] },
   note: { name: "Sticky note", icon: "¶", desc: "A sticky note on your canvas", component: NoteWidget, w: 4, h: 2, minW: 2, minH: 1, config: { title: "Note", text: "" }, settings: ["title"] },
 };
 
@@ -193,9 +197,12 @@ export default function Home() {
 function WidgetSettings(p: { widget: Widget; kind: Kind; onClose: () => void; onSave: (c: Record<string, any>) => void }) {
   const [cfg, setCfg] = createSignal<Record<string, any>>({ ...p.widget.config });
   const set = (k: string, v: any) => setCfg({ ...cfg(), [k]: v });
-  const has = (s: "title" | "metric" | "days") => p.kind.settings?.includes(s);
+  const has = (s: "title" | "metric" | "days" | "collection") => p.kind.settings?.includes(s);
   return (
     <Modal title={<>{p.kind.icon} {p.kind.name}</>} onClose={p.onClose}>
+      <Show when={has("collection")}>
+        <CollectionSettings type={p.widget.type} config={cfg()} set={set} />
+      </Show>
       <Show when={has("title")}>
         <label class="field"><span>Title</span><input value={cfg().title ?? ""} placeholder={p.kind.name} onInput={(e) => set("title", e.currentTarget.value)} /></label>
       </Show>

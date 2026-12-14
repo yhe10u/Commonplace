@@ -2,7 +2,7 @@ import { createEffect, createMemo, createResource, createSignal, For, on, onMoun
 import { Portal } from "solid-js/web";
 import { api, type Habit } from "../lib/api";
 import { addDays, shortDate, today } from "../lib/dates";
-import { bump, fail, followLink, go, openHabit, openJournal, openNote, setCaptureOpen, setPaletteOpen, setThemePref, themePref, toast } from "../lib/store";
+import { bump, fail, followLink, go, openCollection, openHabit, openJournal, openNote, setBuilderFor, setCaptureOpen, setPaletteOpen, setThemePref, themePref, toast } from "../lib/store";
 
 interface Item { group: string; icon: string; label: string; detail?: string; hint?: string; run: () => void }
 
@@ -30,6 +30,7 @@ export default function Palette() {
     { group: "Actions", icon: "✦", label: "Quick capture to inbox", hint: "⇧⌘N", run: () => setCaptureOpen(true) },
     { group: "Actions", icon: "＋", label: "New map of content", run: () => import("../views/Notes").then((m) => m.newNote("moc")) },
     { group: "Actions", icon: "＋", label: "New habit", run: () => go("habits", { habit: "__new" }) },
+    { group: "Actions", icon: "▤", label: "New collection (Books, Projects, your own…)", run: () => setBuilderFor("__new") },
     {
       group: "Actions", icon: "◐", label: `Switch to ${themePref() === "dark" ? "light" : "dark"} theme`,
       run: () => setThemePref(document.documentElement.dataset.theme === "dark" ? "light" : "dark"),
@@ -46,6 +47,14 @@ export default function Palette() {
     },
   ];
 
+  const [mods] = createResource(() => api.modules());
+  const moduleItems = (): Item[] =>
+    (mods() ?? []).flatMap((m) => [
+      { group: "Collections", icon: m.icon, label: m.name, detail: `${m.count ?? 0} records`, run: () => openCollection(m.id) },
+      { group: "Actions", icon: "＋", label: `New ${m.name.replace(/s$/, "").toLowerCase()} in ${m.name}`, run: async () => {
+        try { const r = await api.recordCreate(m.id, ""); bump(); openCollection(m.id, r.path); } catch (e) { fail(e); }
+      } },
+    ]);
   const habitItems = (): Item[] =>
     (habits() ?? []).filter((h: Habit) => !h.archived).map((h) => ({
       group: "Habits", icon: h.icon, label: h.name, detail: "Open habit", run: () => openHabit(h.id),
@@ -53,17 +62,17 @@ export default function Palette() {
 
   const items = createMemo<Item[]>(() => {
     const term = q().trim().toLowerCase();
-    const base = [...commands(), ...habitItems()].filter((i) => !term || i.label.toLowerCase().includes(term));
+    const base = [...commands(), ...moduleItems(), ...habitItems()].filter((i) => !term || i.label.toLowerCase().includes(term));
     // a typed date jumps straight to that day
     const dateItem: Item[] = /^\d{4}-\d{2}-\d{2}$/.test(term)
       ? [{ group: "Go to", icon: "✎", label: `Journal for ${shortDate(term)}`, run: () => openJournal(term) }]
       : [];
     const found = (hits() ?? []).map<Item>((h) => ({
       group: "Search results",
-      icon: h.module === "journal" ? "✎" : h.module === "habit" ? "◉" : "◇",
+      icon: h.module === "journal" ? "✎" : h.module === "habit" ? "◉" : h.module.startsWith("record:") ? (mods()?.find((m) => `record:${m.id}` === h.module)?.icon ?? "▤") : "◇",
       label: h.module === "journal" ? `${shortDate(h.date!)}${h.title ? " · " + h.title : ""}` : h.title,
       detail: h.snippet,
-      run: () => (h.module === "journal" ? openJournal(h.date!) : h.module === "habit" ? followLink(h.title) : h.module === "note" ? openNote(h.path) : api.reveal(h.path)),
+      run: () => (h.module === "journal" ? openJournal(h.date!) : h.module === "habit" ? followLink(h.title) : h.module === "note" ? openNote(h.path) : h.module.startsWith("record:") ? openCollection(h.module.slice(7), h.path) : api.reveal(h.path)),
     }));
     return [...dateItem, ...(term ? base.slice(0, 8) : base), ...found];
   });

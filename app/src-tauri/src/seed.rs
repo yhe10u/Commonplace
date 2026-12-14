@@ -215,6 +215,8 @@ pub fn sample_data(v: &Vault, today: NaiveDate) -> Result<()> {
         crate::notes::save(v, &lit)?;
     }
 
+    sample_collections(v)?;
+
     // One entry a year ago, for "On this day".
     let last_year = today.with_year(today.year() - 1).unwrap_or(today - Duration::days(365));
     journal::save(v, &Entry {
@@ -299,4 +301,120 @@ mod tests {
         assert_eq!(habits::list(&v2).unwrap().len(), 6);
         assert_eq!(habits::summary(&v2, t).unwrap().perfect_days, before);
     }
+}
+
+// ---------- collection templates ----------
+
+fn opts(list: &[(&str, &str)]) -> serde_json::Value {
+    serde_json::Value::Array(list.iter().map(|(v, c)| json!({"value": v, "color": c})).collect())
+}
+
+/// Ready-made collections offered by "New collection". Everything about them
+/// stays editable in the builder afterwards.
+pub fn collection_templates() -> Vec<crate::modules::Module> {
+    let (gray, blue, green, rose, amber, violet, teal) = ("#9b9aa2", "#7aa7e8", "#7cc79a", "#e87a8f", "#e8a25c", "#a98ae8", "#5cc8c0");
+    let raw = vec![
+        json!({
+            "name": "Books", "icon": "📚", "color": blue,
+            "description": "Books you want to read, are reading and have finished.",
+            "fields": [
+                {"key": "author", "name": "Author", "type": "text"},
+                {"key": "status", "name": "Status", "type": "status", "options": opts(&[("Want to read", gray), ("Reading", blue), ("Finished", green), ("Dropped", rose)])},
+                {"key": "rating", "name": "Rating", "type": "rating"},
+                {"key": "genre", "name": "Genre", "type": "multi_select", "options": opts(&[("Fiction", violet), ("Non-fiction", teal), ("Sci-fi", blue), ("Fantasy", amber), ("Self-help", green), ("History", gray)])},
+                {"key": "pages", "name": "Pages", "type": "number"},
+                {"key": "started", "name": "Started", "type": "date"},
+                {"key": "finished", "name": "Finished", "type": "date"},
+                {"key": "cover", "name": "Cover", "type": "url"},
+                {"key": "notes", "name": "Related notes", "type": "relation", "to": "notes"}
+            ],
+            "views": [
+                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["author", "rating"]},
+                {"id": "shelf", "name": "Shelf", "type": "gallery", "cover": "cover", "fields": ["author", "rating", "status"]},
+                {"id": "all", "name": "All books", "type": "table", "sortBy": "finished", "sortDesc": true, "fields": ["author", "status", "rating", "genre", "finished"]}
+            ],
+            "template": "## Why I picked it up\n\n\n## Highlights\n- \n\n## Takeaways\n- \n"
+        }),
+        json!({
+            "name": "Movies & Shows", "icon": "🎬", "color": rose,
+            "description": "A watchlist and a log of what you've watched.",
+            "fields": [
+                {"key": "kind", "name": "Type", "type": "select", "options": opts(&[("Movie", blue), ("Show", violet), ("Documentary", teal)])},
+                {"key": "status", "name": "Status", "type": "status", "options": opts(&[("Watchlist", gray), ("Watching", blue), ("Watched", green), ("Dropped", rose)])},
+                {"key": "rating", "name": "Rating", "type": "rating"},
+                {"key": "genre", "name": "Genre", "type": "multi_select", "options": opts(&[("Drama", violet), ("Comedy", amber), ("Sci-fi", blue), ("Thriller", rose), ("Animation", teal)])},
+                {"key": "year", "name": "Year", "type": "number"},
+                {"key": "watched_on", "name": "Watched on", "type": "date"},
+                {"key": "where", "name": "Where", "type": "select", "options": opts(&[("Cinema", amber), ("Netflix", rose), ("Disney+", blue), ("Other", gray)])},
+                {"key": "poster", "name": "Poster", "type": "url"}
+            ],
+            "views": [
+                {"id": "wall", "name": "Poster wall", "type": "gallery", "cover": "poster", "fields": ["kind", "rating", "year"]},
+                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["kind", "rating"]},
+                {"id": "log", "name": "Watch log", "type": "table", "sortBy": "watched_on", "sortDesc": true, "fields": ["kind", "status", "rating", "year", "watched_on"]}
+            ],
+            "template": "## Thoughts\n\n\n## Favourite scene\n\n"
+        }),
+        json!({
+            "name": "Anime", "icon": "🌸", "color": violet,
+            "description": "Series you plan to watch, are watching and have finished.",
+            "fields": [
+                {"key": "status", "name": "Status", "type": "status", "options": opts(&[("Plan to watch", gray), ("Watching", blue), ("Completed", green), ("On hold", amber), ("Dropped", rose)])},
+                {"key": "episodes_watched", "name": "Episodes watched", "type": "number"},
+                {"key": "episodes", "name": "Total episodes", "type": "number"},
+                {"key": "season", "name": "Season", "type": "text"},
+                {"key": "studio", "name": "Studio", "type": "text"},
+                {"key": "rating", "name": "Rating", "type": "rating"},
+                {"key": "genre", "name": "Genre", "type": "multi_select", "options": opts(&[("Action", rose), ("Fantasy", violet), ("Slice of life", green), ("Romance", amber), ("Mystery", blue)])},
+                {"key": "cover", "name": "Cover", "type": "url"},
+                {"key": "link", "name": "AniList / MAL", "type": "url"}
+            ],
+            "views": [
+                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["episodes_watched", "episodes", "rating"]},
+                {"id": "gallery", "name": "Covers", "type": "gallery", "cover": "cover", "fields": ["status", "rating"]},
+                {"id": "all", "name": "All", "type": "table", "fields": ["status", "episodes_watched", "episodes", "season", "studio", "rating"]}
+            ],
+            "template": "## Thoughts\n\n\n## Best episode\n\n"
+        }),
+        json!({
+            "name": "Projects", "icon": "◆", "color": amber,
+            "description": "Projects with status, priority and due dates.",
+            "fields": [
+                {"key": "status", "name": "Status", "type": "status", "options": opts(&[("Idea", gray), ("Planned", violet), ("In progress", blue), ("Blocked", rose), ("Done", green)])},
+                {"key": "priority", "name": "Priority", "type": "select", "options": opts(&[("High", rose), ("Medium", amber), ("Low", gray)])},
+                {"key": "area", "name": "Area", "type": "select", "options": opts(&[("Uni", blue), ("Work", violet), ("Personal", green), ("Health", teal)])},
+                {"key": "start", "name": "Start", "type": "date"},
+                {"key": "due", "name": "Due", "type": "date"},
+                {"key": "progress", "name": "Progress %", "type": "number"},
+                {"key": "related", "name": "Related", "type": "relation", "to": "any"}
+            ],
+            "views": [
+                {"id": "board", "name": "Board", "type": "board", "groupBy": "status", "fields": ["priority", "due"]},
+                {"id": "all", "name": "By due date", "type": "table", "sortBy": "due", "fields": ["status", "priority", "area", "due", "progress"]}
+            ],
+            "template": "## Goal\n\n\n## Next actions\n- [ ] \n\n## Log\n"
+        }),
+    ];
+    raw.into_iter().filter_map(|j| serde_json::from_value(j).ok()).collect()
+}
+
+/// Sample Books and Projects collections with a few records.
+pub fn sample_collections(v: &Vault) -> Result<()> {
+    use crate::modules;
+    let templates = collection_templates();
+    let books = modules::save(v, &templates[0])?;
+    let projects = modules::save(v, &templates[3])?;
+    let rec = |m: &str, title: &str, vals: serde_json::Value| -> Result<()> {
+        modules::record_create(v, m, title, vals.as_object().unwrap())?;
+        Ok(())
+    };
+    rec(&books.id, "Make It Stick", json!({"author": "Peter Brown", "status": "Finished", "rating": 5, "genre": ["Non-fiction"], "pages": 336, "finished": "2026-11-20", "notes": ["[[Spaced repetition]]"]}))?;
+    rec(&books.id, "Project Hail Mary", json!({"author": "Andy Weir", "status": "Reading", "rating": 4, "genre": ["Fiction", "Sci-fi"], "pages": 476, "started": "2026-12-01"}))?;
+    rec(&books.id, "Atomic Habits", json!({"author": "James Clear", "status": "Finished", "rating": 4, "genre": ["Self-help"], "pages": 320, "finished": "2026-10-02", "notes": ["[[Habits compound]]"]}))?;
+    rec(&books.id, "Piranesi", json!({"author": "Susanna Clarke", "status": "Want to read", "genre": ["Fiction", "Fantasy"], "pages": 272}))?;
+    rec(&books.id, "How to Take Smart Notes", json!({"author": "Sönke Ahrens", "status": "Want to read", "genre": ["Non-fiction"], "notes": ["[[Atomic notes]]"]}))?;
+    rec(&projects.id, "LTMS app", json!({"status": "In progress", "priority": "High", "area": "Personal", "start": "2026-12-14", "progress": 40, "related": ["[[Personal knowledge management]]"]}))?;
+    rec(&projects.id, "Thesis chapter 2", json!({"status": "Planned", "priority": "High", "area": "Uni", "due": "2027-01-15", "progress": 10}))?;
+    rec(&projects.id, "Run a 10K", json!({"status": "Idea", "priority": "Low", "area": "Health", "related": ["[[Run 3 km]]"]}))?;
+    Ok(())
 }

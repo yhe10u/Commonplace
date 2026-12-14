@@ -63,24 +63,40 @@ fn is_cache_dir(path: &Path) -> bool {
     path.join("CACHEDIR.TAG").exists()
 }
 
+/// Collection folders → collection ids, from `.ltms/modules/*.module.json`.
+#[derive(Clone, Default, Debug)]
+pub struct Registry {
+    pub folders: Vec<(String, String)>,
+}
+
+/// Folders that belong to built-in modules and can't be used by a collection.
+pub const RESERVED_FOLDERS: [&str; 5] = ["Journal", "Habits", "Templates", "Notes", "Attachments"];
+
 /// Which module a vault-relative path belongs to, or None if it is not indexed.
-pub fn module_for(rel: &str) -> Option<&'static str> {
+/// Records of a collection are reported as `record:<collection id>`.
+pub fn module_for(rel: &str, reg: &Registry) -> Option<String> {
     let first = rel.split('/').next().unwrap_or("");
     if rel.split('/').any(|c| c.starts_with('.') || IGNORED_DIRS.contains(&c)) {
         return None;
     }
     if rel.ends_with(".csv") {
-        return (rel.starts_with("Habits/_log/")).then_some("habit-log");
+        return (rel.starts_with("Habits/_log/")).then(|| "habit-log".to_string());
     }
     if !rel.ends_with(".md") {
         return None;
     }
-    Some(match first {
-        "Journal" => "journal",
-        "Habits" if !rel.starts_with("Habits/_log/") => "habit",
-        "Templates" => "template",
-        _ => "note",
-    })
+    if let Some((_, id)) = reg.folders.iter().find(|(f, _)| f == first && rel.contains('/')) {
+        return Some(format!("record:{id}"));
+    }
+    Some(
+        match first {
+            "Journal" => "journal",
+            "Habits" if !rel.starts_with("Habits/_log/") => "habit",
+            "Templates" => "template",
+            _ => "note",
+        }
+        .to_string(),
+    )
 }
 
 fn mtime_of(path: &Path) -> Option<i64> {
@@ -96,18 +112,20 @@ pub fn rel_path(root: &Path, abs: &Path) -> Option<String> {
 
 /// Index one file if it changed since it was last indexed.
 /// Returns true when the index changed.
-pub fn index_file(conn: &Connection, root: &Path, rel: &str) -> Result<bool> {
-    let Some(module) = module_for(rel) else { return Ok(false) };
+pub fn index_file(conn: &Connection, root: &Path, rel: &str, reg: &Registry) -> Result<bool> {
+    let Some(module) = module_for(rel, reg) else { return Ok(false) };
     let abs = root.join(rel);
     let Some(mtime) = mtime_of(&abs) else { return remove_file(conn, rel) };
-    let known: Option<i64> = conn
-        .query_row("SELECT mtime FROM files WHERE path=?1", [rel], |r| r.get(0))
+    // unchanged file in the same module → nothing to do (a folder that just
+    // became a collection changes the module, which forces a re-index)
+    let known: Option<(i64, String)> = conn
+        .query_row("SELECT mtime, module FROM files WHERE path=?1", [rel], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
-    if known == Some(mtime) {
+    if known.as_ref().is_some_and(|(m, md)| *m == mtime && *md == module) {
         return Ok(false);
     }
     let content = fs::read_to_string(&abs).unwrap_or_default();
-    write_rows(conn, rel, module, mtime, &content)?;
+    write_rows(conn, rel, &module, mtime, &content)?;
     Ok(true)
 }
 
@@ -145,7 +163,7 @@ fn write_rows(conn: &Connection, rel: &str, module: &str, mtime: i64, content: &
         .or_else(|| markdown::first_heading(&doc.body))
         .unwrap_or_default();
 
-    if module == "note" {
+    if module == "note" || module.starts_with("record:") {
         // a note's title is its file name (Obsidian-compatible) unless frontmatter says otherwise
         title = markdown::get_str(&doc.fm, "title").unwrap_or_else(|| stem.clone());
     }
@@ -183,7 +201,12 @@ fn write_rows(conn: &Connection, rel: &str, module: &str, mtime: i64, content: &
         _ => {}
     }
 
-    for target in markdown::wikilinks(&doc.body) {
+    // links in frontmatter (relation fields) count as links too
+    let mut targets = markdown::wikilinks(&doc.body);
+    targets.extend(markdown::wikilinks(&serde_yaml::to_string(&doc.fm).unwrap_or_default()));
+    targets.sort();
+    targets.dedup();
+    for target in targets {
         tx.execute(
             "INSERT INTO links(src,target,target_key) VALUES(?1,?2,?3)",
             params![rel, target, target.to_lowercase()],
@@ -226,7 +249,7 @@ pub struct ScanStats {
 }
 
 /// Walk the vault and bring the index up to date (only changed files are re-read).
-pub fn full_scan(conn: &Connection, root: &Path) -> Result<ScanStats> {
+pub fn full_scan(conn: &Connection, root: &Path, reg: &Registry) -> Result<ScanStats> {
     let mut stats = ScanStats::default();
     let mut seen = HashSet::new();
     let walker = walkdir::WalkDir::new(root).into_iter().filter_entry(|e| {
@@ -240,11 +263,11 @@ pub fn full_scan(conn: &Connection, root: &Path) -> Result<ScanStats> {
             continue;
         }
         let Some(rel) = rel_path(root, entry.path()) else { continue };
-        if module_for(&rel).is_none() {
+        if module_for(&rel, reg).is_none() {
             continue;
         }
         stats.files += 1;
-        if index_file(conn, root, &rel)? {
+        if index_file(conn, root, &rel, reg)? {
             stats.updated += 1;
         }
         seen.insert(rel);
@@ -264,9 +287,9 @@ pub fn full_scan(conn: &Connection, root: &Path) -> Result<ScanStats> {
 }
 
 /// Force a complete rebuild (used by Settings → Rebuild index).
-pub fn rebuild(conn: &Connection, root: &Path) -> Result<ScanStats> {
+pub fn rebuild(conn: &Connection, root: &Path, reg: &Registry) -> Result<ScanStats> {
     conn.execute_batch("DELETE FROM files; DELETE FROM journal; DELETE FROM habits; DELETE FROM checkins; DELETE FROM links; DELETE FROM fts;")?;
-    full_scan(conn, root)
+    full_scan(conn, root, reg)
 }
 
 /// Files that link to a page known by any of `keys` (stem, title, id).
@@ -313,16 +336,19 @@ mod tests {
 
     #[test]
     fn module_routing() {
-        assert_eq!(module_for("Journal/2026/12/2026-12-14.md"), Some("journal"));
-        assert_eq!(module_for("Habits/Gym.md"), Some("habit"));
-        assert_eq!(module_for("Habits/_log/2026-12.csv"), Some("habit-log"));
-        assert_eq!(module_for("Notes/idea.md"), Some("note"));
-        assert_eq!(module_for(".ltms/settings.json"), None);
-        assert_eq!(module_for("Journal/.obsidian/x.md"), None);
-        assert_eq!(module_for("Attachments/pic.png"), None);
-        assert_eq!(module_for("node_modules/solid-js/README.md"), None);
-        assert_eq!(module_for("src-tauri/target/release/notes.md"), None);
-        assert_eq!(module_for("Projects/Target practice.md"), Some("note"), "only exact folder names are ignored");
+        assert_eq!(module_for("Journal/2026/12/2026-12-14.md", &Registry::default()), Some("journal".into()));
+        assert_eq!(module_for("Habits/Gym.md", &Registry::default()), Some("habit".into()));
+        assert_eq!(module_for("Habits/_log/2026-12.csv", &Registry::default()), Some("habit-log".into()));
+        assert_eq!(module_for("Notes/idea.md", &Registry::default()), Some("note".into()));
+        assert_eq!(module_for(".ltms/settings.json", &Registry::default()), None);
+        assert_eq!(module_for("Journal/.obsidian/x.md", &Registry::default()), None);
+        assert_eq!(module_for("Attachments/pic.png", &Registry::default()), None);
+        assert_eq!(module_for("node_modules/solid-js/README.md", &Registry::default()), None);
+        assert_eq!(module_for("src-tauri/target/release/notes.md", &Registry::default()), None);
+        assert_eq!(module_for("Projects/Target practice.md", &Registry::default()), Some("note".into()), "only exact folder names are ignored");
+        let reg = Registry { folders: vec![("Books".into(), "books".into())] };
+        assert_eq!(module_for("Books/Dune.md", &reg), Some("record:books".into()));
+        assert_eq!(module_for("Books.md", &reg), Some("note".into()), "a file named like the folder is not a record");
     }
 
     #[test]
@@ -335,7 +361,7 @@ mod tests {
         fs::write(root.join("Habits/Gym.md"), "---\nid: gym\nname: Gym\nkind: check\n---\n").unwrap();
         fs::write(root.join("Habits/_log/2026-12.csv"), "date,habit,value,note\n2026-12-14,gym,1,\n").unwrap();
         let conn = open(&root.join(".ltms/index.db")).unwrap();
-        let s = full_scan(&conn, root).unwrap();
+        let s = full_scan(&conn, root, &Registry::default()).unwrap();
         assert_eq!((s.files, s.updated), (3, 3));
         let mood: i64 = conn.query_row("SELECT mood FROM journal WHERE date='2026-12-14'", [], |r| r.get(0)).unwrap();
         assert_eq!(mood, 4);
@@ -344,10 +370,10 @@ mod tests {
         let bl = backlinks(&conn, &["Gym".into(), "gym".into()], "Habits/Gym.md").unwrap();
         assert_eq!(bl.len(), 1);
         // unchanged files are skipped
-        assert_eq!(full_scan(&conn, root).unwrap().updated, 0);
+        assert_eq!(full_scan(&conn, root, &Registry::default()).unwrap().updated, 0);
         // deleting a file removes its rows
         fs::remove_file(root.join("Habits/_log/2026-12.csv")).unwrap();
-        assert_eq!(full_scan(&conn, root).unwrap().removed, 1);
+        assert_eq!(full_scan(&conn, root, &Registry::default()).unwrap().removed, 1);
         let n: i64 = conn.query_row("SELECT count(*) FROM checkins", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 0);
         // full-text search

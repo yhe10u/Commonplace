@@ -3,7 +3,7 @@
 //! `id` (timestamp, permanent), `type` (fleeting | literature | permanent | moc),
 //! `tags`, `source` (literature notes), `seq` (Luhmann-style sequence, e.g. 1a2).
 
-use crate::{index, journal, markdown, vault::Vault};
+use crate::{journal, markdown, vault::Vault};
 use anyhow::{anyhow, bail, Result};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -242,7 +242,7 @@ pub fn unlinked_mentions(v: &Vault, path: &str) -> Result<Vec<Mention>> {
     let mut st = db.prepare(
         "SELECT fts.path, f.module, f.title, snippet(fts, 2, '«', '»', '…', 12)
          FROM fts JOIN files f ON f.path = fts.path
-         WHERE fts MATCH ?1 AND fts.path != ?2 AND f.module IN ('journal','note','habit') LIMIT 50",
+         WHERE fts MATCH ?1 AND fts.path != ?2 AND (f.module IN ('journal','note','habit') OR f.module LIKE 'record:%') LIMIT 50",
     )?;
     let rows = st.query_map(params![phrase, path], |r| {
         Ok(Mention { path: r.get(0)?, module: r.get(1)?, title: r.get(2)?, snippet: r.get(3)? })
@@ -310,7 +310,7 @@ pub fn graph(v: &Vault, center: &str, depth: u32, max_nodes: usize) -> Result<Gr
     let mut files: HashMap<String, (String, String, String)> = HashMap::new(); // path → (title, module, kind)
     let mut by_key: HashMap<String, String> = HashMap::new();
     {
-        let mut st = db.prepare("SELECT path, title, module, COALESCE(id,''), fm FROM files WHERE module IN ('note','journal','habit')")?;
+        let mut st = db.prepare("SELECT path, title, module, COALESCE(id,''), fm FROM files WHERE module IN ('note','journal','habit') OR module LIKE 'record:%'")?;
         for (path, title, module, id, fm) in st
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)))?
             .flatten()
@@ -323,7 +323,7 @@ pub fn graph(v: &Vault, center: &str, depth: u32, max_nodes: usize) -> Result<Gr
             }
             // journal days are labelled by date: titles repeat, dates do not
             let label = if module == "journal" { journal::stem(&path) } else { title };
-            let kind = if module == "note" { kind_of(&fm) } else { module.clone() };
+            let kind = if module == "note" { kind_of(&fm) } else if module.starts_with("record:") { "record".into() } else { module.clone() };
             files.insert(path, (label, module, kind));
         }
     }
@@ -483,7 +483,7 @@ pub fn random(v: &Vault) -> Result<Option<NoteSummary>> {
 
 #[allow(dead_code)]
 pub fn reindex(v: &Vault) -> Result<()> {
-    index::full_scan(&v.db(), &v.root).map(|_| ())
+    v.reload_modules().map(|_| ())
 }
 
 #[cfg(test)]
@@ -524,7 +524,7 @@ mod tests {
         create(&v, "quick thought", "fleeting", "", "").unwrap();
 
         // backlinks via the index
-        let bl = index::backlinks(&v.db(), &["atomic notes".into()], &a.path).unwrap();
+        let bl = crate::index::backlinks(&v.db(), &["atomic notes".into()], &a.path).unwrap();
         assert_eq!(bl.len(), 1);
         assert_eq!(list(&v, Some("fleeting"), None).unwrap().len(), 1);
         assert_eq!(list(&v, None, None).unwrap().iter().find(|n| n.path == a.path).unwrap().links_in, 1);

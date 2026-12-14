@@ -1,0 +1,142 @@
+// Displaying and editing collection field values, one component per type.
+import { createResource, createSignal, For, Show, type JSX } from "solid-js";
+import { api, type Field } from "../lib/api";
+import { asText, linkTitles, optionColor } from "../lib/collections";
+import { shortDate } from "../lib/dates";
+import { followLink } from "../lib/store";
+import { openMenu } from "./ui";
+
+export const Pill = (p: { color: string; children: JSX.Element; onClick?: (e: MouseEvent) => void; title?: string }) => (
+  <span class="pill-opt" style={{ "--oc": p.color }} onClick={p.onClick} title={p.title}>{p.children}</span>
+);
+
+const host = (u: string) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return u; } };
+
+/** Read-only rendering of a value (cards, board, widgets). */
+export function FieldValue(p: { field: Field; value: any }) {
+  const v = () => p.value;
+  const empty = () => v() == null || v() === "" || (Array.isArray(v()) && !v().length);
+  return (
+    <Show when={!empty() || p.field.type === "checkbox"} fallback={<span class="faint">—</span>}>
+      {(() => {
+        switch (p.field.type) {
+          case "checkbox": return <span>{v() ? "☑" : "☐"}</span>;
+          case "select": case "status": return <Pill color={optionColor(p.field, String(v()))}>{String(v())}</Pill>;
+          case "multi_select": return <span class="pills"><For each={Array.isArray(v()) ? v() : [v()]}>{(x) => <Pill color={optionColor(p.field, String(x))}>{String(x)}</Pill>}</For></span>;
+          case "date": return <span>{/^\d{4}-\d{2}-\d{2}$/.test(String(v())) ? shortDate(String(v())) : String(v())}</span>;
+          case "rating": return <span class="stars">{"★".repeat(Number(v()) || 0)}<span class="faint">{"★".repeat(Math.max(0, (p.field.max ?? 5) - (Number(v()) || 0)))}</span></span>;
+          case "url": return <a class="link" onClick={(e) => { e.stopPropagation(); api.open(String(v())); }} title={String(v())}>{host(String(v()))} ↗</a>;
+          case "relation": return <span class="pills"><For each={linkTitles(v())}>{(t) => <span class="chip link" onClick={(e) => { e.stopPropagation(); followLink(t); }}>↔ {t}</span>}</For></span>;
+          case "number": return <span class="num">{String(v())}</span>;
+          default: return <span>{asText(v())}</span>;
+        }
+      })()}
+    </Show>
+  );
+}
+
+/** Editable value. `compact` is for table cells, otherwise the full record panel. */
+export function FieldEditor(p: { field: Field; value: any; onChange: (v: any) => void; compact?: boolean }) {
+  const f = () => p.field;
+  switch (p.field.type) {
+    case "text":
+    case "url":
+      return (
+        <span class="fe-row">
+          <input class="fe-input" value={p.value ?? ""} placeholder={f().type === "url" ? "https://…" : "Empty"}
+            onChange={(e) => p.onChange(e.currentTarget.value.trim() || null)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+          <Show when={f().type === "url" && p.value && !p.compact}><button class="btn sm" onClick={() => api.open(p.value)}>Open ↗</button></Show>
+        </span>
+      );
+    case "number":
+      return <input class="fe-input num" type="number" value={p.value ?? ""} placeholder="Empty"
+        onChange={(e) => p.onChange(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
+    case "date":
+      return <input class="fe-input" type="date" value={p.value ?? ""} onChange={(e) => p.onChange(e.currentTarget.value || null)} />;
+    case "checkbox":
+      return <button class={`fe-check ${p.value ? "on" : ""}`} onClick={() => p.onChange(!p.value)}>{p.value ? "✓" : ""}</button>;
+    case "rating":
+      return (
+        <span class="fe-stars">
+          <For each={Array.from({ length: f().max ?? 5 }, (_, i) => i + 1)}>
+            {(n) => <button class={(Number(p.value) || 0) >= n ? "on" : ""} onClick={() => p.onChange(Number(p.value) === n ? null : n)} title={`${n}`}>★</button>}
+          </For>
+        </span>
+      );
+    case "select":
+    case "status":
+      return p.compact ? (
+        <span class="fe-choice" onClick={(e) => openMenu(e, [
+          ...(f().options ?? []).map((o) => ({ label: o.value, icon: "●", action: () => p.onChange(o.value) })),
+          { sep: true, label: "" },
+          { label: "Clear", icon: "✕", action: () => p.onChange(null) },
+        ])}>
+          <Show when={p.value} fallback={<span class="faint">—</span>}><Pill color={optionColor(f(), p.value)}>{p.value}</Pill></Show>
+        </span>
+      ) : (
+        <span class="pills">
+          <For each={f().options ?? []}>
+            {(o) => <span class={`pill-opt pick ${p.value === o.value ? "sel" : ""}`} style={{ "--oc": o.color }} onClick={() => p.onChange(p.value === o.value ? null : o.value)}>{o.value}</span>}
+          </For>
+          <Show when={!(f().options ?? []).length}><span class="faint">No options yet. Add some in the builder.</span></Show>
+        </span>
+      );
+    case "multi_select": {
+      const list = (): string[] => (Array.isArray(p.value) ? p.value : p.value ? [p.value] : []).map(String);
+      const toggle = (v: string) => p.onChange(list().includes(v) ? list().filter((x) => x !== v) : [...list(), v]);
+      return p.compact ? (
+        <span class="fe-choice" onClick={(e) => openMenu(e, (f().options ?? []).map((o) => ({ label: o.value, icon: list().includes(o.value) ? "✓" : " ", action: () => toggle(o.value) })))}>
+          <Show when={list().length} fallback={<span class="faint">—</span>}>
+            <span class="pills"><For each={list()}>{(x) => <Pill color={optionColor(f(), x)}>{x}</Pill>}</For></span>
+          </Show>
+        </span>
+      ) : (
+        <span class="pills">
+          <For each={f().options ?? []}>
+            {(o) => <span class={`pill-opt pick ${list().includes(o.value) ? "sel" : ""}`} style={{ "--oc": o.color }} onClick={() => toggle(o.value)}>{o.value}</span>}
+          </For>
+        </span>
+      );
+    }
+    case "relation":
+      return <RelationEditor field={f()} value={p.value} onChange={p.onChange} compact={p.compact} />;
+  }
+}
+
+/** Links to other pages, stored as ["[[Title]]", …]. */
+function RelationEditor(p: { field: Field; value: any; onChange: (v: any) => void; compact?: boolean }) {
+  const [q, setQ] = createSignal("");
+  const [open, setOpen] = createSignal(false);
+  const titles = () => linkTitles(p.value);
+  const allowed = (module: string) => {
+    const to = p.field.to ?? "any";
+    if (to === "any") return true;
+    if (to === "notes") return module === "note";
+    if (to === "journal") return module === "journal";
+    if (to === "habits") return module === "habit";
+    return module === `record:${to}`;
+  };
+  const [hits] = createResource(() => (open() ? q() : null), async (query) => (await api.linkTargets(query ?? "")).filter((t) => allowed(t.module)).slice(0, 8));
+  const add = (key: string) => {
+    if (!titles().includes(key)) p.onChange([...titles(), key].map((t) => `[[${t}]]`));
+    setQ("");
+  };
+  const remove = (t: string) => p.onChange(titles().filter((x) => x !== t).map((x) => `[[${x}]]`));
+  return (
+    <span class="fe-rel">
+      <For each={titles()}>{(t) => <span class="chip link"><span onClick={() => followLink(t)}>↔ {t}</span><button onClick={() => remove(t)}>✕</button></span>}</For>
+      <span style={{ position: "relative" }}>
+        <input class="tag-input" placeholder="+ link…" value={q()} onInput={(e) => setQ(e.currentTarget.value)}
+          onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => { if (e.key === "Enter" && hits()?.[0]) add(hits()![0].key); }} />
+        <Show when={open() && hits()?.length}>
+          <div class="suggest">
+            <For each={hits()}>{(h) => <button onMouseDown={(e) => { e.preventDefault(); add(h.key); }}>{h.label}<small>{h.module.replace("record:", "")}</small></button>}</For>
+          </div>
+        </Show>
+      </span>
+    </span>
+  );
+}

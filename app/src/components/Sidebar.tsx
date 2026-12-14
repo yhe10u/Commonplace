@@ -1,21 +1,17 @@
 import { createResource, For, Show } from "solid-js";
+import { openMenu } from "./ui";
 import { api } from "../lib/api";
 import { today } from "../lib/dates";
-import { dataVersion, go, openJournal, route, setCaptureOpen, setPaletteOpen, setThemePref, themePref, vault, type View } from "../lib/store";
+import { dataVersion, go, openJournal, route, openCollection, setBuilderFor, setCaptureOpen, setPaletteOpen, setThemePref, themePref, vault, type View } from "../lib/store";
 
-const soon: [string, string, string][] = [
-  ["▦", "Calendar", "later"],
-  ["📚", "Books", "later"],
-  ["🎬", "Movies", "later"],
-  ["🌸", "Anime", "later"],
-  ["◆", "Projects", "later"],
-];
+const soon: [string, string, string][] = [["▦", "Calendar", "later"]];
 
 export default function Sidebar() {
   const [counts] = createResource(dataVersion, async () => {
     const [j, h, n] = await Promise.all([api.journalStats(today()), api.habitSummary(today()), api.noteCounts()]);
     return { entries: j.entries, habits: `${h.todayDone}/${h.todayDue}`, notes: n.total, inbox: n.byKind.fleeting ?? 0 };
   });
+  const [modules] = createResource(dataVersion, () => api.modules());
   const item = (view: View, icon: string, label: string, count?: () => string | number | undefined) => (
     <a class={route().view === view ? "on" : ""} onClick={() => (view === "journal" ? openJournal() : go(view))}>
       <span class="ic">{icon}</span>{label}
@@ -39,6 +35,18 @@ export default function Sidebar() {
           </a>
         </Show>
         {item("habits", "◉", "Habits", () => counts()?.habits)}
+        <div class="nav-h row" style={{ "padding-right": "4px" }}>Collections<button class="icon-btn spacer" style={{ width: "20px", height: "20px" }} title="New collection" onClick={() => setBuilderFor("__new")}>＋</button></div>
+        <For each={modules()}>
+          {(m) => (
+            <a class={route().view === "collection" && route().module === m.id ? "on" : ""} onClick={() => openCollection(m.id)}
+              onContextMenu={(e) => openMenu(e, [{ label: "Edit collection…", icon: "⚙", action: () => setBuilderFor(m.id) }])}>
+              <span class="ic">{m.icon}</span>{m.name}<span class="cnt">{m.count ?? 0}</span>
+            </a>
+          )}
+        </For>
+        <Show when={!modules()?.length}>
+          <a onClick={() => setBuilderFor("__new")} class="faint"><span class="ic">＋</span>New collection</a>
+        </Show>
         <div class="nav-h">Coming up</div>
         <For each={soon}>
           {([ic, label, when]) => (

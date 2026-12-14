@@ -3,6 +3,7 @@ mod habits;
 mod index;
 mod journal;
 mod markdown;
+mod modules;
 mod notes;
 mod seed;
 mod system;
@@ -44,7 +45,7 @@ struct InitInfo {
     default_vault_path: String,
 }
 
-fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool) -> Res<VaultInfo> {
+fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool, remember: bool) -> Res<VaultInfo> {
     let was_empty = !path.join(".ltms").exists();
     let v = Arc::new(Vault::open(path).map_err(err)?);
     seed::ensure_defaults(&v).map_err(err)?;
@@ -55,9 +56,11 @@ fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool) -
     v.start_watcher(app.clone()).map_err(err)?;
     let info = v.info();
     *state.vault.write().unwrap() = Some(v);
-    let mut cfg = vault::read_config(app);
-    cfg["lastVault"] = Json::String(info.path.clone());
-    vault::write_config(app, &cfg).map_err(err)?;
+    if remember {
+        let mut cfg = vault::read_config(app);
+        cfg["lastVault"] = Json::String(info.path.clone());
+        vault::write_config(app, &cfg).map_err(err)?;
+    }
     Ok(info)
 }
 
@@ -65,11 +68,18 @@ fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool) -
 fn app_init(app: AppHandle, state: State<AppState>) -> Res<InitInfo> {
     let config = vault::read_config(&app);
     let mut info = state.vault.read().unwrap().as_ref().map(|v| v.info());
+    // LTMS_VAULT=/path opens that vault for this run only (testing, a second vault)
+    // without changing which vault the app remembers.
+    if info.is_none() {
+        if let Ok(p) = std::env::var("LTMS_VAULT") {
+            info = open_vault(&app, &state, &PathBuf::from(p), false, false).ok();
+        }
+    }
     if info.is_none() {
         if let Some(p) = config.get("lastVault").and_then(|p| p.as_str()) {
             let p = PathBuf::from(p);
             if p.join(".ltms").exists() {
-                info = open_vault(&app, &state, &p, false).ok();
+                info = open_vault(&app, &state, &p, false, true).ok();
             }
         }
     }
@@ -86,14 +96,12 @@ fn vault_open(app: AppHandle, state: State<AppState>, path: String, sample: bool
     if is_new && looks_like_code && !force.unwrap_or(false) {
         return Err("CODE_FOLDER".into());
     }
-    open_vault(&app, &state, &p, sample)
+    open_vault(&app, &state, &p, sample, true)
 }
 
 #[tauri::command]
 fn vault_rebuild_index(state: State<AppState>) -> Res<index::ScanStats> {
-    let v = state.vault()?;
-    let db = v.db();
-    index::rebuild(&db, &v.root).map_err(err)
+    state.vault()?.rebuild_index().map_err(err)
 }
 
 #[tauri::command]
@@ -230,7 +238,7 @@ fn resolve_link(state: State<AppState>, target: String) -> Res<Option<LinkTarget
     let found = db
         .query_row(
             "SELECT path, module, title, COALESCE(id,'') FROM files
-             WHERE module IN ('journal','habit','note','template')
+             WHERE (module IN ('journal','habit','note','template') OR module LIKE 'record:%')
                AND (lower(title)=lower(?1) OR lower(id)=lower(?1) OR lower(path) LIKE '%/' || lower(?1) || '.md')
              ORDER BY CASE module WHEN 'habit' THEN 0 WHEN 'journal' THEN 1 ELSE 2 END LIMIT 1",
             [t],
@@ -240,13 +248,14 @@ fn resolve_link(state: State<AppState>, target: String) -> Res<Option<LinkTarget
     Ok(found.map(|(path, module, title, id)| {
         let key = match module.as_str() {
             "journal" => journal::stem(&path),
+            m if m.starts_with("record:") => path.clone(),
             _ => id,
         };
         LinkTarget { module, path: Some(path), key, label: title }
     }))
 }
 
-/// Suggestions for `[[` autocomplete: habits, recent journal days, notes.
+/// Suggestions for `[[` autocomplete: habits, collection records, notes, journal days.
 #[tauri::command]
 fn link_targets(state: State<AppState>, query: String) -> Res<Vec<LinkTarget>> {
     let v = state.vault()?;
@@ -255,8 +264,8 @@ fn link_targets(state: State<AppState>, query: String) -> Res<Vec<LinkTarget>> {
     let mut st = db
         .prepare(
             "SELECT path, module, title FROM files
-             WHERE module IN ('journal','habit','note') AND (lower(title) LIKE ?1 OR lower(path) LIKE ?1)
-             ORDER BY CASE module WHEN 'habit' THEN 0 ELSE 1 END, path DESC LIMIT 30",
+             WHERE (module IN ('journal','habit','note') OR module LIKE 'record:%') AND (lower(title) LIKE ?1 OR lower(path) LIKE ?1)
+             ORDER BY CASE WHEN module = 'habit' THEN 0 WHEN module LIKE 'record:%' THEN 1 WHEN module = 'note' THEN 2 ELSE 3 END, path DESC LIMIT 30",
         )
         .map_err(err)?;
     let rows = st
@@ -390,6 +399,58 @@ fn note_random(state: State<AppState>) -> Res<Option<notes::NoteSummary>> {
     notes::random(&*state.vault()?).map_err(err)
 }
 
+// ---------- collections ----------
+
+#[tauri::command]
+fn modules_list(state: State<AppState>) -> Res<Vec<modules::Module>> {
+    modules::list(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+fn module_save(state: State<AppState>, module: modules::Module) -> Res<modules::Module> {
+    modules::save(&*state.vault()?, &module).map_err(err)
+}
+
+#[tauri::command]
+fn module_delete(state: State<AppState>, id: String) -> Res<()> {
+    modules::delete(&*state.vault()?, &id).map_err(err)
+}
+
+#[tauri::command]
+fn module_rename_option(state: State<AppState>, id: String, field: String, old: String, new: String) -> Res<usize> {
+    modules::rename_option(&*state.vault()?, &id, &field, &old, &new).map_err(err)
+}
+
+#[tauri::command]
+fn module_templates() -> Vec<modules::Module> {
+    seed::collection_templates()
+}
+
+#[tauri::command]
+fn records_list(state: State<AppState>, module: String) -> Res<Vec<modules::Record>> {
+    modules::records(&*state.vault()?, &module).map_err(err)
+}
+
+#[tauri::command]
+fn record_get(state: State<AppState>, path: String) -> Res<modules::Record> {
+    modules::record_get(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+fn record_create(state: State<AppState>, module: String, title: String, values: Option<serde_json::Map<String, Json>>) -> Res<modules::Record> {
+    modules::record_create(&*state.vault()?, &module, &title, &values.unwrap_or_default()).map_err(err)
+}
+
+#[tauri::command]
+fn record_save(state: State<AppState>, record: modules::Record) -> Res<modules::Record> {
+    modules::record_save(&*state.vault()?, &record).map_err(err)
+}
+
+#[tauri::command]
+fn record_delete(state: State<AppState>, path: String) -> Res<()> {
+    modules::record_delete(&*state.vault()?, &path).map_err(err)
+}
+
 // ---------- home layout & system ----------
 
 #[tauri::command]
@@ -485,6 +546,16 @@ pub fn run() {
             note_sequence,
             notes_counts,
             note_random,
+            modules_list,
+            module_save,
+            module_delete,
+            module_rename_option,
+            module_templates,
+            records_list,
+            record_get,
+            record_create,
+            record_save,
+            record_delete,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LTMS");

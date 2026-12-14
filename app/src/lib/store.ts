@@ -6,8 +6,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, type VaultInfo } from "./api";
 import { today } from "./dates";
 
-export type View = "home" | "journal" | "notes" | "habits" | "settings";
-export interface Route { view: View; date?: string; habit?: string; note?: string; filter?: string }
+export type View = "home" | "journal" | "notes" | "habits" | "collection" | "settings";
+export interface Route { view: View; date?: string; habit?: string; note?: string; filter?: string; module?: string; record?: string; viewId?: string }
 
 export const [vault, setVault] = createSignal<VaultInfo | null>(null);
 export const [config, setConfig] = createSignal<Record<string, any>>({});
@@ -25,6 +25,10 @@ export const openJournal = (date = today()) => go("journal", { date });
 export const openHabit = (habit?: string) => go("habits", { habit });
 export const openNote = (note?: string, filter?: string) => go("notes", { note, filter });
 export const [captureOpen, setCaptureOpen] = createSignal(false);
+/** Open a collection, optionally with one record's panel open. */
+export const openCollection = (module: string, record?: string, viewId?: string) => go("collection", { module, record, viewId });
+/** Open the collection builder: "__new" for a new collection. */
+export const [builderFor, setBuilderFor] = createSignal<string | null>(null);
 
 // ---------- toasts ----------
 export interface Toast { id: number; text: string; kind: "info" | "error" }
@@ -72,6 +76,7 @@ export const followLink = async (target: string) => {
     if (t.module === "journal") openJournal(t.key);
     else if (t.module === "habit") openHabit(t.key);
     else if (t.module === "note" && t.path) openNote(t.path);
+    else if (t.module.startsWith("record:") && t.path) openCollection(t.module.slice(7), t.path);
     else if (t.path) api.reveal(t.path);
   } catch (e) {
     fail(e);

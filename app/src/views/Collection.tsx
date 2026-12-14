@@ -1,0 +1,373 @@
+// A collection (Books, Projects…): tabs for its views (table, board, gallery)
+// and a side panel to edit one record. Everything here is driven by the
+// collection's manifest, so new fields and views appear without code.
+import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { api, type Module, type RecordData, type View } from "../lib/api";
+import { applyView, fieldOf, groups, isChoice, isImageUrl, valueOf, viewFields } from "../lib/collections";
+import { relative, ymd } from "../lib/dates";
+import { bump, dataVersion, externalChange, fail, followLink, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
+import { FieldEditor, FieldValue, Pill } from "../components/Fields";
+import Editor from "../components/Editor";
+import { openMenu } from "../components/ui";
+import { ask } from "../components/Dialog";
+import { ViewEditor } from "./Builder";
+
+export default function Collection() {
+  const id = () => route().module ?? "";
+  const [mod, { mutate: setMod, refetch: refetchMod }] = createResource(() => [id(), dataVersion()] as const, async ([m]) => (await api.modules()).find((x) => x.id === m) ?? null);
+  const [records, { mutate: setRecords }] = createResource(() => [id(), dataVersion()] as const, ([m]) => api.records(m));
+  const [search, setSearch] = createSignal("");
+  const [editingView, setEditingView] = createSignal<View | null>(null);
+  const view = createMemo(() => mod()?.views.find((v) => v.id === route().viewId) ?? mod()?.views[0]);
+  const shown = createMemo(() => (mod() ? applyView(mod()!, view(), records() ?? [], search()) : []));
+
+  const saveModule = async (m: Module) => {
+    setMod(m); // optimistic
+    try { setMod(await api.moduleSave(m)); bump(); } catch (e) { fail(e); refetchMod(); }
+  };
+  const saveView = (v: View) => {
+    const m = mod()!;
+    saveModule({ ...m, views: m.views.map((x) => (x.id === v.id ? v : x)) });
+  };
+  const addView = (type: View["type"]) => {
+    const m = mod()!;
+    const choice = m.fields.find((f) => f.type === "status") ?? m.fields.find(isChoice);
+    const cover = m.fields.find((f) => f.type === "url");
+    const v: View = {
+      id: "", name: type === "board" ? "Board" : type === "gallery" ? "Gallery" : "Table", type, fields: [], filters: [],
+      groupBy: type === "board" ? choice?.key : undefined, cover: type === "gallery" ? cover?.key : undefined,
+    };
+    if (type === "board" && !choice) return toast("A board needs a Status or Select field to make columns. Add one in the builder first.");
+    saveModule({ ...m, views: [...m.views, v] }).then(() => {
+      const nv = mod()?.views[mod()!.views.length - 1];
+      if (nv) setRoute({ ...route(), viewId: nv.id });
+    });
+  };
+
+  /** Update one value: shown immediately, written to the file right after. */
+  const setValue = async (r: RecordData, key: string, value: any) => {
+    setRecords((rs) => rs?.map((x) => (x.path === r.path ? { ...x, values: { ...x.values, [key]: value } } : x)));
+    try { await api.recordSave({ ...r, values: { ...r.values, [key]: value }, body: null }); bump(); } catch (e) { fail(e); }
+  };
+  const create = async (title: string, values: Record<string, any> = {}) => {
+    try {
+      const r = await api.recordCreate(id(), title, values);
+      bump();
+      return r;
+    } catch (e) { fail(e); }
+  };
+  const openRecord = (path: string) => setRoute({ ...route(), record: path });
+
+  return (
+    <section class="view coll" style={{ "max-width": "none" }}>
+      <Show when={mod()} fallback={<div class="empty" style={{ padding: "60px" }}>{mod.loading ? "" : "This collection no longer exists."}</div>}>
+        {(m) => (
+          <>
+            <div class="top">
+              <div>
+                <h1><span class="coll-icon" style={{ background: `color-mix(in srgb, ${m().color || "var(--accent)"} 18%, transparent)` }}>{m().icon}</span>{m().name}</h1>
+                <div class="sub">{m().description || `${m().count ?? 0} records`} · <span class="faint">{m().folder}/</span></div>
+              </div>
+              <div class="acts">
+                <button class="btn" onClick={() => setBuilderFor(m().id)}>⚙ Edit collection</button>
+                <button class="btn pri" onClick={async () => { const r = await create(""); if (r) openRecord(r.path); }}>＋ New</button>
+              </div>
+            </div>
+
+            <div class="view-bar">
+              <div class="view-tabs">
+                <For each={m().views}>
+                  {(v) => (
+                    <button class={view()?.id === v.id ? "on" : ""} onClick={() => setRoute({ ...route(), viewId: v.id })}
+                      onDblClick={() => setEditingView(v)}
+                      onContextMenu={(e) => openMenu(e, [
+                        { label: "Edit view…", icon: "⚙", action: () => setEditingView(v) },
+                        { label: "Duplicate", icon: "⧉", action: () => saveModule({ ...m(), views: [...m().views, { ...v, id: "", name: `${v.name} copy` }] }) },
+                        ...(m().views.length > 1 ? [{ label: "Delete view", icon: "🗑", danger: true, action: () => saveModule({ ...m(), views: m().views.filter((x) => x.id !== v.id) }) }] : []),
+                      ])}>
+                      {v.type === "board" ? "▥" : v.type === "gallery" ? "▦" : "☰"} {v.name}
+                    </button>
+                  )}
+                </For>
+                <button class="add" onClick={(e) => openMenu(e, [
+                  { label: "Table", icon: "☰", action: () => addView("table") },
+                  { label: "Board", icon: "▥", action: () => addView("board") },
+                  { label: "Gallery", icon: "▦", action: () => addView("gallery") },
+                ])}>＋ View</button>
+              </div>
+              <input class="input" style={{ width: "220px" }} placeholder="⌕ Search…" value={search()} onInput={(e) => setSearch(e.currentTarget.value)} />
+              <Show when={view()}><button class="btn" onClick={() => setEditingView(view()!)} title="Sort, filter, group and choose fields">⚙ View</button></Show>
+            </div>
+            <Show when={view()?.filters.length || view()?.sortBy}>
+              <div class="view-chips">
+                <Show when={view()!.sortBy}><span class="chip">↕ {fieldOf(m(), view()!.sortBy)?.name ?? view()!.sortBy} {view()!.sortDesc ? "↓" : "↑"}</span></Show>
+                <For each={view()!.filters}>{(f) => <span class="chip">⏚ {fieldOf(m(), f.field)?.name} {f.op.replace("_", " ")} {f.op.includes("empty") ? "" : String(f.value ?? "")}</span>}</For>
+                <span class="faint">{shown().length} of {records()?.length ?? 0}</span>
+              </div>
+            </Show>
+
+            <Show when={(records()?.length ?? 0) > 0} fallback={
+              <div class="coll-empty">
+                <div style={{ "font-size": "40px" }}>{m().icon}</div>
+                <h3>No {m().name.toLowerCase()} yet</h3>
+                <p>Each one becomes a Markdown file in <code>{m().folder}/</code>, with its fields at the top.</p>
+                <button class="btn pri" onClick={async () => { const r = await create(""); if (r) openRecord(r.path); }}>＋ Add the first one</button>
+              </div>
+            }>
+              <Show when={view()?.type === "board"}><Board module={m()} view={view()!} records={shown()} setValue={setValue} create={create} open={openRecord} /></Show>
+              <Show when={view()?.type === "gallery"}><Gallery module={m()} view={view()!} records={shown()} open={openRecord} /></Show>
+              <Show when={!view() || view()!.type === "table"}><Table module={m()} view={view()} records={shown()} setValue={setValue} create={create} open={openRecord} saveView={saveView} /></Show>
+            </Show>
+
+            <Show when={route().record}>
+              {(p) => <RecordPanel module={m()} path={p()} onClose={() => setRoute({ ...route(), record: undefined })} />}
+            </Show>
+            <Show when={editingView()}>
+              {(v) => <ViewEditor module={m()} view={v()} onClose={() => setEditingView(null)} onSave={(nv) => { saveView(nv); setEditingView(null); }} />}
+            </Show>
+          </>
+        )}
+      </Show>
+    </section>
+  );
+}
+
+// ---------- table ----------
+function Table(p: {
+  module: Module; view?: View; records: RecordData[]; open: (path: string) => void; saveView: (v: View) => void;
+  setValue: (r: RecordData, k: string, v: any) => void; create: (t: string) => Promise<RecordData | undefined>;
+}) {
+  const [draft, setDraft] = createSignal("");
+  const cols = () => viewFields(p.module, p.view);
+  const sortBy = (key: string) => {
+    if (!p.view) return;
+    const desc = p.view.sortBy === key ? !p.view.sortDesc : false;
+    p.saveView({ ...p.view, sortBy: key, sortDesc: desc });
+  };
+  const arrow = (key: string) => (p.view?.sortBy === key ? (p.view.sortDesc ? " ↓" : " ↑") : "");
+  return (
+    <div class="tbl-wrap card">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th class="tcol" onClick={() => sortBy("title")}>Name{arrow("title")}</th>
+            <For each={cols()}>{(f) => <th onClick={() => sortBy(f.key)} class={`t-${f.type}`}>{f.name}{arrow(f.key)}</th>}</For>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={p.records}>
+            {(r) => (
+              <tr>
+                <td class="tcol"><a role="button" tabindex="0" onClick={() => p.open(r.path)}>{r.title}</a></td>
+                <For each={cols()}>{(f) => <td class={`t-${f.type}`}><FieldEditor compact field={f} value={valueOf(r, f.key)} onChange={(v) => p.setValue(r, f.key, v)} /></td>}</For>
+              </tr>
+            )}
+          </For>
+          <tr class="add-row">
+            <td colspan={cols().length + 1}>
+              <input class="tag-input" style={{ width: "100%" }} placeholder="＋ New — type a name and press Enter" value={draft()}
+                onInput={(e) => setDraft(e.currentTarget.value)}
+                onKeyDown={async (e) => { if (e.key === "Enter" && draft().trim()) { await p.create(draft().trim()); setDraft(""); } }} />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------- board ----------
+function Board(p: {
+  module: Module; view: View; records: RecordData[]; open: (path: string) => void;
+  setValue: (r: RecordData, k: string, v: any) => void; create: (t: string, v?: Record<string, any>) => Promise<RecordData | undefined>;
+}) {
+  const [drag, setDrag] = createSignal<RecordData | null>(null);
+  const [over, setOver] = createSignal<string | null>(null);
+  const field = () => fieldOf(p.module, p.view.groupBy);
+  const shownFields = () => viewFields(p.module, p.view).filter((f) => f.key !== p.view.groupBy).slice(0, 4);
+  return (
+    <Show when={field()} fallback={<div class="empty">This board groups by a field that no longer exists. Edit the view to pick another.</div>}>
+      <div class="board">
+        <For each={groups(p.module, p.view, p.records)}>
+          {(col) => {
+            const key = col.value ?? "__none";
+            return (
+              <div class={`bcol ${over() === key ? "over" : ""}`}
+                onDragOver={(e) => { e.preventDefault(); setOver(key); }}
+                onDragLeave={() => over() === key && setOver(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(null);
+                  const r = drag();
+                  setDrag(null);
+                  if (!r) return;
+                  const value = field()!.type === "multi_select" ? (col.value ? [col.value] : []) : col.value;
+                  p.setValue(r, field()!.key, value);
+                }}>
+                <div class="bcol-h">
+                  <Show when={col.value} fallback={<span class="faint">No {field()!.name.toLowerCase()}</span>}><Pill color={col.color}>{col.value}</Pill></Show>
+                  <span class="faint">{col.items.length}</span>
+                </div>
+                <For each={col.items}>
+                  {(r) => (
+                    <div class="bcard" draggable={true} role="button" tabindex="0"
+                      onDragStart={() => setDrag(r)} onDragEnd={() => { setDrag(null); setOver(null); }}
+                      onClick={() => p.open(r.path)}>
+                      <b>{r.title}</b>
+                      <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><FieldValue field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
+                    </div>
+                  )}
+                </For>
+                <button class="badd" onClick={async () => {
+                  const r = await p.create("", col.value ? { [field()!.key]: field()!.type === "multi_select" ? [col.value] : col.value } : {});
+                  if (r) p.open(r.path);
+                }}>＋ New</button>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+    </Show>
+  );
+}
+
+// ---------- gallery ----------
+function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (path: string) => void }) {
+  const shownFields = () => viewFields(p.module, p.view).filter((f) => f.key !== p.view.cover).slice(0, 4);
+  return (
+    <div class="gallery">
+      <For each={p.records}>
+        {(r) => {
+          const cover = () => (p.view.cover ? valueOf(r, p.view.cover) : null);
+          return (
+            <div class="gcard" role="button" tabindex="0" onClick={() => p.open(r.path)}>
+              <Show when={isImageUrl(cover())} fallback={
+                <div class="gcover" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${p.module.color || "var(--accent)"} 55%, var(--card2)), var(--card2))` }}>
+                  <span>{r.title.slice(0, 1)}</span>
+                </div>
+              }>
+                <div class="gcover"><img src={cover()} alt="" loading="lazy" /></div>
+              </Show>
+              <div class="gbody">
+                <b>{r.title}</b>
+                <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><FieldValue field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
+              </div>
+            </div>
+          );
+        }}
+      </For>
+    </div>
+  );
+}
+
+// ---------- record panel ----------
+function RecordPanel(p: { module: Module; path: string; onClose: () => void }) {
+  const [rec, setRec] = createSignal<RecordData | null>(null);
+  const [title, setTitle] = createSignal("");
+  const [key, setKey] = createSignal("");
+  const [status, setStatus] = createSignal("");
+  let queue: Promise<unknown> = Promise.resolve();
+  let bodyTimer: number | undefined;
+  let bodyDirty = false;
+
+  const load = async (path: string) => {
+    try {
+      const r = await api.recordGet(path);
+      setRec(r);
+      setTitle(r.title);
+      setKey(`${path}:${Date.now()}`);
+      setStatus("✓ Saved");
+    } catch (e) { fail(e); p.onClose(); }
+  };
+  createEffect(on(() => p.path, (path) => { if (path !== rec()?.path) load(path); }));
+  createEffect(on(externalChange, (c) => { const r = rec(); if (r && c.paths.includes(r.path) && !bodyDirty) load(r.path); }, { defer: true }));
+
+  /** Saves run one after another so a value change and a body change never race. */
+  const save = (patch: Partial<RecordData>) => {
+    queue = queue.then(async () => {
+      const r = rec();
+      if (!r) return;
+      setStatus("Saving…");
+      try {
+        const saved = await api.recordSave({ ...r, ...patch });
+        setRec((cur) => (cur ? { ...cur, path: saved.path, title: saved.title, values: patch.values ?? cur.values } : cur));
+        if (saved.path !== r.path) setRoute({ ...route(), record: saved.path });
+        setStatus("✓ Saved");
+        bump();
+      } catch (e) { setStatus("Not saved"); fail(e); }
+    });
+    return queue;
+  };
+  const setValue = (k: string, v: any) => {
+    const r = rec();
+    if (!r) return;
+    const values = { ...r.values, [k]: v };
+    setRec({ ...r, values });
+    save({ values, body: null });
+  };
+  const flushBody = () => {
+    clearTimeout(bodyTimer);
+    if (!bodyDirty) return;
+    bodyDirty = false;
+    save({ body: rec()?.body ?? "" });
+  };
+  onCleanup(flushBody);
+  const commitTitle = () => {
+    const t = title().trim();
+    if (rec() && t && t !== rec()!.title) save({ title: t, body: null }).then(() => toast("Renamed. Links were updated."));
+    else setTitle(rec()?.title ?? "");
+  };
+  const remove = async () => {
+    const r = rec();
+    if (!r || !(await ask({ title: `Delete “${r.title}”?`, message: "The file moves to your vault's .ltms/trash folder.", ok: "Delete", danger: true }))) return;
+    try { await api.recordDelete(r.path); bump(); p.onClose(); } catch (e) { fail(e); }
+  };
+  const [backlinks] = createResource(() => (rec() ? `${rec()!.path}|${dataVersion()}` : null), (k) => api.backlinks(k.split("|")[0]));
+
+  return (
+    <div class="rpanel">
+      <Show when={rec()}>
+        {(r) => (
+          <>
+            <div class="rp-top">
+              <span class="faint">{p.module.icon} {p.module.name}</span>
+              <span class="faint" style={{ "margin-left": "auto", "font-size": "11.5px" }}>{status()}</span>
+              <button class="icon-btn" onClick={(e) => openMenu(e, [
+                { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${r().title}]]`) },
+                { label: "Show file in Finder", icon: "📁", action: () => api.reveal(r().path) },
+                { sep: true, label: "" },
+                { label: "Delete", icon: "🗑", danger: true, action: remove },
+              ])}>⋯</button>
+              <button class="icon-btn" onClick={() => { flushBody(); p.onClose(); }} title="Close">✕</button>
+            </div>
+            <input class="title-input" style={{ "font-size": "26px" }} value={title()} onInput={(e) => setTitle(e.currentTarget.value)} onBlur={commitTitle}
+              onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setTitle(r().title); e.currentTarget.blur(); } }} />
+            <div class="props rp-props">
+              <For each={p.module.fields}>
+                {(f) => (
+                  <>
+                    <span class="pk" title={`${f.type} · key: ${f.key}`}>{f.name}</span>
+                    <span class="pv"><FieldEditor field={f} value={r().values[f.key]} onChange={(v) => setValue(f.key, v)} /></span>
+                  </>
+                )}
+              </For>
+              <Show when={!p.module.fields.length}><span class="faint" style={{ "grid-column": "1 / -1" }}>No fields yet. Add them with ⚙ Edit collection.</span></Show>
+            </div>
+            <Editor value={r().body ?? ""} docKey={key()} onFollow={followLink}
+              onChange={(body) => { setRec({ ...rec()!, body }); bodyDirty = true; clearTimeout(bodyTimer); bodyTimer = window.setTimeout(flushBody, 700); }}
+              placeholder="Notes, quotes, thoughts… Type [[ to link." />
+            <Show when={backlinks()?.length}>
+              <div class="card-h" style={{ "margin-top": "16px" }}>↙ Linked from<span class="more">{backlinks()!.length}</span></div>
+              <For each={backlinks()}>
+                {(b) => <div role="button" tabindex="0" class="li" onClick={() => followLink(b.date ?? b.title)}><div class="t">{b.title || b.date}</div><div class="x">{b.snippet}</div></div>}
+              </For>
+            </Show>
+            <div class="jfoot"><span>Updated {relative(ymd(new Date(r().updated || Date.now())))}</span><a class="spacer" onClick={() => api.reveal(r().path)}>{r().path}</a></div>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+export { openCollection };

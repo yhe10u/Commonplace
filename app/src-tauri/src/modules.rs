@@ -1,0 +1,523 @@
+//! Collections: user-defined modules built without code (Books, Projects…).
+//!
+//! A collection is a manifest at `.ltms/modules/<id>.module.json` with
+//! `"kind": "collection"`: its fields, views and a body template. Each record is
+//! a Markdown file `<folder>/<Title>.md`; field values live in its frontmatter,
+//! the body is free Markdown. Relation fields store `[[Title]]` links, so they
+//! show up as backlinks and in the graph like any other link.
+//!
+//! The format is documented in docs/MODULES.md so it can be written by hand or by Claude.
+
+use crate::{index::Registry, index::RESERVED_FOLDERS, journal, markdown, vault::Vault};
+use anyhow::{anyhow, bail, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value as Json};
+use std::{fs, path::Path};
+
+pub const FIELD_TYPES: [&str; 10] = ["text", "number", "checkbox", "select", "multi_select", "status", "date", "rating", "url", "relation"];
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectOption {
+    pub value: String,
+    #[serde(default)]
+    pub color: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Field {
+    /// Frontmatter key. Fixed once records exist.
+    #[serde(default)]
+    pub key: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Choices for select / multi_select / status.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<SelectOption>,
+    /// Relation target: a collection id, or "notes" | "journal" | "habits" | "any".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+    /// Max for ratings (default 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Filter {
+    pub field: String,
+    /// is | is_not | contains | empty | not_empty | gt | lt
+    pub op: String,
+    #[serde(default)]
+    pub value: Json,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    /// table | board | gallery
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_by: Option<String>,
+    #[serde(default)]
+    pub sort_desc: bool,
+    /// Field keys to show (in order). Empty = all.
+    #[serde(default)]
+    pub fields: Vec<String>,
+    /// Gallery cover: a url field holding an image address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<String>,
+    #[serde(default)]
+    pub filters: Vec<Filter>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Module {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_icon")]
+    pub icon: String,
+    #[serde(default)]
+    pub color: String,
+    /// Vault folder for records. Set on creation.
+    #[serde(default)]
+    pub folder: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default = "collection")]
+    pub kind: String,
+    #[serde(default)]
+    pub fields: Vec<Field>,
+    #[serde(default)]
+    pub views: Vec<View>,
+    /// Markdown body for new records.
+    #[serde(default)]
+    pub template: String,
+    /// Number of records (filled when listing; not stored).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<i64>,
+}
+
+fn default_icon() -> String {
+    "▤".into()
+}
+fn collection() -> String {
+    "collection".into()
+}
+
+fn manifest_dir(root: &Path) -> std::path::PathBuf {
+    root.join(".ltms/modules")
+}
+
+fn read_all(root: &Path) -> Vec<Module> {
+    let mut out: Vec<Module> = fs::read_dir(manifest_dir(root))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| {
+            let raw: Json = serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok()?;
+            (raw.get("kind").and_then(|k| k.as_str()) == Some("collection")).then_some(())?;
+            serde_json::from_value::<Module>(raw).ok()
+        })
+        .filter(|m| !m.id.is_empty() && !m.folder.is_empty())
+        .collect();
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out
+}
+
+pub fn load_registry(root: &Path) -> Registry {
+    Registry { folders: read_all(root).into_iter().map(|m| (m.folder, m.id)).collect() }
+}
+
+pub fn list(v: &Vault) -> Result<Vec<Module>> {
+    let db = v.db();
+    let mut st = db.prepare("SELECT count(*) FROM files WHERE module = ?1")?;
+    Ok(read_all(&v.root)
+        .into_iter()
+        .map(|mut m| {
+            m.count = st.query_row([format!("record:{}", m.id)], |r| r.get(0)).ok();
+            m
+        })
+        .collect())
+}
+
+pub fn get(v: &Vault, id: &str) -> Result<Module> {
+    list(v)?.into_iter().find(|m| m.id == id).ok_or_else(|| anyhow!("Collection not found: {id}"))
+}
+
+fn field_key(name: &str, taken: &[String]) -> String {
+    let base = markdown::slug(name).replace('-', "_");
+    // "title" is the file name; keep these keys free for the app itself
+    let base = if ["title", "id", "tags", "created", "type"].contains(&base.as_str()) { format!("{base}_field") } else { base };
+    let mut k = base.clone();
+    let mut n = 2;
+    while taken.contains(&k) {
+        k = format!("{base}_{n}");
+        n += 1;
+    }
+    k
+}
+
+/// Create or update a collection. New collections get an id, a folder and a
+/// default table view; new fields get a key from their name.
+pub fn save(v: &Vault, input: &Module) -> Result<Module> {
+    let mut m = input.clone();
+    m.name = m.name.trim().to_string();
+    if m.name.is_empty() {
+        bail!("Give the collection a name");
+    }
+    m.kind = "collection".into();
+    m.count = None;
+    let all = read_all(&v.root);
+    let existing = all.iter().find(|x| !m.id.is_empty() && x.id == m.id).cloned();
+    match &existing {
+        Some(old) => {
+            m.folder = old.folder.clone(); // the folder never moves under the records
+        }
+        None => {
+            let base = markdown::slug(&m.name);
+            let base = if ["journal", "habits", "notes", "templates"].contains(&base.as_str()) { format!("{base}-collection") } else { base };
+            let mut id = base.clone();
+            let mut n = 2;
+            while all.iter().any(|x| x.id == id) {
+                id = format!("{base}-{n}");
+                n += 1;
+            }
+            m.id = id;
+            let folder = markdown::safe_filename(if m.folder.trim().is_empty() { &m.name } else { m.folder.trim() });
+            if RESERVED_FOLDERS.iter().any(|r| r.eq_ignore_ascii_case(&folder)) {
+                bail!("“{folder}” is used by a built-in module. Pick another name or folder.");
+            }
+            if all.iter().any(|x| x.folder.eq_ignore_ascii_case(&folder)) {
+                bail!("Another collection already uses the folder “{folder}”.");
+            }
+            m.folder = folder;
+        }
+    }
+    // fields: keys, valid types
+    let mut taken: Vec<String> = vec![];
+    for f in m.fields.iter_mut() {
+        f.name = f.name.trim().to_string();
+        if f.name.is_empty() {
+            f.name = "Untitled".into();
+        }
+        if !FIELD_TYPES.contains(&f.kind.as_str()) {
+            f.kind = "text".into();
+        }
+        if f.key.is_empty() || taken.contains(&f.key) {
+            f.key = field_key(&f.name, &taken);
+        }
+        taken.push(f.key.clone());
+    }
+    // views: ids, at least one, references only to existing fields
+    if m.views.is_empty() {
+        m.views.push(View { id: String::new(), name: "Table".into(), kind: "table".into(), group_by: None, sort_by: None, sort_desc: false, fields: vec![], cover: None, filters: vec![] });
+    }
+    let keys: Vec<String> = m.fields.iter().map(|f| f.key.clone()).collect();
+    let mut used_ids: Vec<String> = vec![];
+    for (i, view) in m.views.iter_mut().enumerate() {
+        if view.id.is_empty() || used_ids.contains(&view.id) {
+            view.id = format!("v{}", i + 1 + used_ids.len());
+            while used_ids.contains(&view.id) {
+                view.id.push('x');
+            }
+        }
+        used_ids.push(view.id.clone());
+        if !["table", "board", "gallery"].contains(&view.kind.as_str()) {
+            view.kind = "table".into();
+        }
+        view.fields.retain(|k| keys.contains(k));
+        view.filters.retain(|f| keys.contains(&f.field));
+        let valid = |k: &Option<String>| k.as_ref().filter(|k| keys.contains(k) || k.as_str() == "title" || k.as_str() == "updated").cloned();
+        view.group_by = valid(&view.group_by);
+        view.sort_by = valid(&view.sort_by);
+        view.cover = valid(&view.cover);
+    }
+    fs::create_dir_all(manifest_dir(&v.root))?;
+    fs::create_dir_all(v.abs(&m.folder))?;
+    v.write_json(&format!("modules/{}.module.json", m.id), &serde_json::to_value(&m)?)?;
+    v.reload_modules()?;
+    get(v, &m.id)
+}
+
+/// Remove a collection's manifest (to .ltms/trash). Its record files stay in
+/// their folder and become ordinary notes.
+pub fn delete(v: &Vault, id: &str) -> Result<()> {
+    let src = manifest_dir(&v.root).join(format!("{id}.module.json"));
+    if src.exists() {
+        let dest = v.root.join(".ltms/trash").join(format!("{} {id}.module.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+        fs::create_dir_all(dest.parent().unwrap())?;
+        fs::rename(src, dest)?;
+    }
+    v.reload_modules()?;
+    Ok(())
+}
+
+/// Rename a select/status/multi-select option in the manifest and every record.
+pub fn rename_option(v: &Vault, id: &str, field: &str, old: &str, new: &str) -> Result<usize> {
+    let mut m = get(v, id)?;
+    let f = m.fields.iter_mut().find(|f| f.key == field).ok_or_else(|| anyhow!("No field {field}"))?;
+    for o in f.options.iter_mut() {
+        if o.value == old {
+            o.value = new.to_string();
+        }
+    }
+    save(v, &m)?;
+    let mut n = 0;
+    for r in records(v, id)? {
+        let Some(src) = v.read(&r.path) else { continue };
+        let mut doc = markdown::parse(&src);
+        let key = serde_yaml::Value::String(field.into());
+        let changed = match doc.fm.get_mut(&key) {
+            Some(serde_yaml::Value::String(s)) if s == old => {
+                *s = new.into();
+                true
+            }
+            Some(serde_yaml::Value::Sequence(seq)) => {
+                let mut c = false;
+                for item in seq.iter_mut() {
+                    if item.as_str() == Some(old) {
+                        *item = serde_yaml::Value::String(new.into());
+                        c = true;
+                    }
+                }
+                c
+            }
+            _ => false,
+        };
+        if changed {
+            v.write(&r.path, &markdown::render(&doc))?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+// ---------- records ----------
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Record {
+    #[serde(default)]
+    pub path: String,
+    pub title: String,
+    #[serde(default)]
+    pub module: String,
+    #[serde(default)]
+    pub values: Map<String, Json>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub updated: i64,
+    #[serde(default)]
+    pub excerpt: String,
+}
+
+pub fn records(v: &Vault, id: &str) -> Result<Vec<Record>> {
+    let db = v.db();
+    let mut st = db.prepare("SELECT path, title, fm, body, mtime FROM files WHERE module = ?1 ORDER BY title COLLATE NOCASE")?;
+    let rows = st.query_map([format!("record:{id}")], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?))
+    })?;
+    Ok(rows
+        .flatten()
+        .map(|(path, title, fm, body, mtime)| Record {
+            path,
+            title,
+            module: id.to_string(),
+            values: serde_json::from_str::<Json>(&fm).ok().and_then(|j| j.as_object().cloned()).unwrap_or_default(),
+            body: None,
+            updated: mtime,
+            excerpt: markdown::excerpt(&body, 120),
+        })
+        .collect())
+}
+
+pub fn record_get(v: &Vault, path: &str) -> Result<Record> {
+    let src = v.read(path).ok_or_else(|| anyhow!("Record not found: {path}"))?;
+    let doc = markdown::parse(&src);
+    let module = v
+        .registry()
+        .folders
+        .iter()
+        .find(|(f, _)| path.starts_with(&format!("{f}/")))
+        .map(|(_, id)| id.clone())
+        .unwrap_or_default();
+    let updated = v.db().query_row("SELECT mtime FROM files WHERE path=?1", [path], |r| r.get(0)).unwrap_or(0);
+    Ok(Record {
+        path: path.into(),
+        title: journal::stem(path),
+        module,
+        values: markdown::fm_to_json(&doc.fm).as_object().cloned().unwrap_or_default(),
+        excerpt: markdown::excerpt(&doc.body, 120),
+        body: Some(doc.body),
+        updated,
+    })
+}
+
+fn free_path(v: &Vault, folder: &str, title: &str, except: Option<&str>) -> String {
+    let base = markdown::safe_filename(title);
+    let mut n = 1;
+    loop {
+        let name = if n == 1 { base.clone() } else { format!("{base} {n}") };
+        let rel = format!("{folder}/{name}.md");
+        if !v.abs(&rel).exists() || except == Some(rel.as_str()) {
+            return rel;
+        }
+        n += 1;
+    }
+}
+
+fn write_values(v: &Vault, rel: &str, values: &Map<String, Json>, body: Option<&str>) -> Result<()> {
+    let mut doc = v.read(rel).map(|s| markdown::parse(&s)).unwrap_or_default();
+    if markdown::get(&doc.fm, "created").is_none() {
+        markdown::set(&mut doc.fm, "created", serde_yaml::Value::String(chrono::Local::now().format("%Y-%m-%d").to_string()));
+    }
+    for (k, val) in values {
+        if ["title", "created"].contains(&k.as_str()) {
+            continue;
+        }
+        let empty = val.is_null() || val.as_str() == Some("") || val.as_array().is_some_and(|a| a.is_empty());
+        let y = if empty { serde_yaml::Value::Null } else { serde_yaml::to_value(val)? };
+        markdown::set(&mut doc.fm, k, y);
+    }
+    if let Some(b) = body {
+        doc.body = b.to_string();
+    }
+    v.write(rel, &markdown::render(&doc))
+}
+
+pub fn record_create(v: &Vault, id: &str, title: &str, values: &Map<String, Json>) -> Result<Record> {
+    let m = get(v, id)?;
+    let title = title.trim();
+    let title = if title.is_empty() { format!("New {}", m.name.trim_end_matches('s')) } else { title.to_string() };
+    let rel = free_path(v, &m.folder, &title, None);
+    let body = journal::render_template(&m.template, chrono::Local::now().date_naive());
+    write_values(v, &rel, values, Some(&body))?;
+    record_get(v, &rel)
+}
+
+/// Save values (and body if given). A new title renames the file and rewrites links.
+pub fn record_save(v: &Vault, r: &Record) -> Result<Record> {
+    if !v.abs(&r.path).exists() {
+        bail!("This record no longer exists on disk");
+    }
+    let old_title = journal::stem(&r.path);
+    let folder = r.path.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default();
+    let mut rel = r.path.clone();
+    let new_title = r.title.trim();
+    if !new_title.is_empty() && markdown::safe_filename(new_title) != old_title {
+        rel = free_path(v, &folder, new_title, Some(&r.path));
+        v.rename(&r.path, &rel)?;
+    }
+    write_values(v, &rel, &r.values, r.body.as_deref())?;
+    let final_title = journal::stem(&rel);
+    if final_title != old_title {
+        v.rewrite_links(&old_title, &final_title)?;
+    }
+    record_get(v, &rel)
+}
+
+pub fn record_delete(v: &Vault, path: &str) -> Result<()> {
+    v.remove_to_trash(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn books(v: &Vault) -> Module {
+        save(v, &serde_json::from_value(json!({
+            "name": "Books", "icon": "📚",
+            "fields": [
+                {"name": "Author", "type": "text"},
+                {"name": "Status", "type": "status", "options": [{"value": "Want"}, {"value": "Reading"}, {"value": "Done"}]},
+                {"name": "Rating", "type": "rating"},
+                {"name": "Title", "type": "text"},
+                {"name": "Related", "type": "relation", "to": "notes"}
+            ],
+            "views": [{"name": "Board", "type": "board", "groupBy": "status"}, {"name": "Bad", "type": "nope", "sortBy": "missing"}],
+            "template": "## Notes\n"
+        })).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn collection_lifecycle() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let m = books(&v);
+        assert_eq!((m.id.as_str(), m.folder.as_str()), ("books", "Books"));
+        let keys: Vec<&str> = m.fields.iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(keys, vec!["author", "status", "rating", "title_field", "related"], "keys from names, 'title' reserved");
+        assert_eq!(m.views[1].kind, "table", "unknown view types fall back to table");
+        assert_eq!(m.views[1].sort_by, None, "references to missing fields are dropped");
+        assert!(v.abs("Books").is_dir());
+
+        // reserved folders and duplicates are refused
+        assert!(save(&v, &serde_json::from_value(json!({"name": "Journal"})).unwrap()).is_err(), "built-in folder names are refused");
+        assert!(save(&v, &serde_json::from_value(json!({"name": "Notes stuff", "folder": "Notes"})).unwrap()).is_err());
+        assert!(save(&v, &serde_json::from_value(json!({"name": "More books", "folder": "books"})).unwrap()).is_err());
+
+        // records: a note to relate to, then a book with values
+        crate::notes::create(&v, "Spaced repetition", "permanent", "", "").unwrap();
+        let mut vals = Map::new();
+        vals.insert("author".into(), json!("Peter Brown"));
+        vals.insert("status".into(), json!("Reading"));
+        vals.insert("rating".into(), json!(4));
+        vals.insert("related".into(), json!(["[[Spaced repetition]]"]));
+        let r = record_create(&v, "books", "Make It Stick", &vals).unwrap();
+        assert_eq!(r.path, "Books/Make It Stick.md");
+        assert_eq!(r.body.as_deref(), Some("## Notes\n"));
+        assert_eq!(r.values["status"], json!("Reading"));
+        assert_eq!(records(&v, "books").unwrap().len(), 1);
+        assert_eq!(get(&v, "books").unwrap().count, Some(1));
+
+        // the relation in frontmatter is a real link → backlink on the note
+        let bl = crate::index::backlinks(&v.db(), &["spaced repetition".into()], "Notes/Spaced repetition.md").unwrap();
+        assert_eq!(bl.len(), 1);
+        assert_eq!(bl[0].1, "record:books");
+
+        // renaming an option updates records
+        assert_eq!(rename_option(&v, "books", "status", "Reading", "In progress").unwrap(), 1);
+        assert_eq!(record_get(&v, &r.path).unwrap().values["status"], json!("In progress"));
+
+        // rename the record; clearing a value removes the key; unknown keys survive
+        let src = v.read(&r.path).unwrap().replace("---\n\n", "my_own_key: kept\n---\n\n");
+        v.write(&r.path, &src).unwrap();
+        let mut r2 = record_get(&v, &r.path).unwrap();
+        r2.title = "Make It Stick (2014)".into();
+        r2.values.insert("rating".into(), Json::Null);
+        let r2 = record_save(&v, &r2).unwrap();
+        assert_eq!(r2.path, "Books/Make It Stick (2014).md");
+        let text = v.read(&r2.path).unwrap();
+        assert!(!text.contains("rating:") && text.contains("my_own_key: kept"));
+
+        // a hand-written manifest is picked up on reload (how Claude adds collections)
+        std::fs::write(
+            v.root.join(".ltms/modules/films.module.json"),
+            r#"{"kind":"collection","id":"films","name":"Films","folder":"Films","fields":[]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(v.abs("Films")).unwrap();
+        std::fs::write(v.abs("Films/Dune.md"), "---\nyear: 2021\n---\n").unwrap();
+        v.reload_modules().unwrap();
+        assert_eq!(records(&v, "films").unwrap()[0].values["year"], json!(2021));
+
+        // deleting a collection keeps the files; they become notes
+        delete(&v, "films").unwrap();
+        assert!(v.abs("Films/Dune.md").exists());
+        assert!(crate::notes::list(&v, None, None).unwrap().iter().any(|n| n.path == "Films/Dune.md"));
+    }
+}

@@ -5,10 +5,17 @@ import { DAYS, MOODS, MOOD_LABELS, monthGrid, monthTitle, parse, today as todayS
 import { toasts } from "../lib/store";
 
 // ---------- modal ----------
+const modalStack: symbol[] = [];
 export function Modal(p: { title: JSX.Element; onClose: () => void; children: JSX.Element; class?: string; width?: number }) {
-  const onKey = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), p.onClose());
-  onMount(() => window.addEventListener("keydown", onKey, true));
-  onCleanup(() => window.removeEventListener("keydown", onKey, true));
+  // Escape closes only the top-most dialog (dialogs can open other dialogs)
+  const me = Symbol();
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || modalStack[modalStack.length - 1] !== me) return;
+    e.stopPropagation();
+    p.onClose();
+  };
+  onMount(() => { modalStack.push(me); window.addEventListener("keydown", onKey, true); });
+  onCleanup(() => { modalStack.splice(modalStack.indexOf(me), 1); window.removeEventListener("keydown", onKey, true); });
   return (
     <Portal>
       <div class="overlay" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>

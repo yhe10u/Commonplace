@@ -61,6 +61,24 @@ export interface GraphNode { path: string; title: string; module: string; kind: 
 export interface Graph { nodes: GraphNode[]; edges: [string, string][] }
 export interface NoteCounts { total: number; byKind: Record<string, number>; tags: [string, number][] }
 
+
+export type FieldType = "text" | "number" | "checkbox" | "select" | "multi_select" | "status" | "date" | "rating" | "url" | "relation";
+export interface SelectOption { value: string; color: string }
+export interface Field { key: string; name: string; type: FieldType; options?: SelectOption[]; to?: string; max?: number }
+export interface Filter { field: string; op: "is" | "is_not" | "contains" | "empty" | "not_empty" | "gt" | "lt"; value: any }
+export type ViewType = "table" | "board" | "gallery";
+export interface View {
+  id: string; name: string; type: ViewType; groupBy?: string; sortBy?: string; sortDesc?: boolean;
+  fields: string[]; cover?: string; filters: Filter[];
+}
+export interface Module {
+  id: string; name: string; icon: string; color: string; folder: string; description: string; kind?: string;
+  fields: Field[]; views: View[]; template: string; count?: number;
+}
+export interface RecordData {
+  path: string; title: string; module: string; values: Record<string, any>; body?: string | null; updated: number; excerpt: string;
+}
+
 export const api = {
   init: () => invoke<InitInfo>("app_init"),
   openVault: (path: string, sample: boolean, force = false) => invoke<VaultInfo>("vault_open", { path, sample, force }),
@@ -113,4 +131,14 @@ export const api = {
   noteSequence: (path: string) => invoke<{ parent: NoteSummary | null; children: NoteSummary[] }>("note_sequence", { path }),
   noteCounts: () => invoke<NoteCounts>("notes_counts"),
   noteRandom: () => invoke<NoteSummary | null>("note_random"),
+  modules: () => invoke<Module[]>("modules_list"),
+  moduleSave: (module: Module) => invoke<Module>("module_save", { module }),
+  moduleDelete: (id: string) => invoke<void>("module_delete", { id }),
+  moduleRenameOption: (id: string, field: string, old: string, value: string) => invoke<number>("module_rename_option", { id, field, old, new: value }),
+  moduleTemplates: () => invoke<Module[]>("module_templates"),
+  records: (module: string) => invoke<RecordData[]>("records_list", { module }),
+  recordGet: (path: string) => invoke<RecordData>("record_get", { path }),
+  recordCreate: (module: string, title: string, values?: Record<string, any>) => invoke<RecordData>("record_create", { module, title, values }),
+  recordSave: (record: RecordData) => invoke<RecordData>("record_save", { record }),
+  recordDelete: (path: string) => invoke<void>("record_delete", { path }),
 };

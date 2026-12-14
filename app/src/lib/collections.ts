@@ -1,0 +1,96 @@
+// View logic shared by the collection screen and the dashboard widgets:
+// filtering, sorting, grouping and formatting record values.
+import type { Field, Filter, Module, RecordData, View } from "./api";
+
+export const FIELD_TYPES: { type: Field["type"]; label: string; icon: string; hint: string }[] = [
+  { type: "text", label: "Text", icon: "Aa", hint: "A short line of text" },
+  { type: "number", label: "Number", icon: "#", hint: "Pages, minutes, price…" },
+  { type: "status", label: "Status", icon: "◐", hint: "One stage, shown as a board column" },
+  { type: "select", label: "Select", icon: "▾", hint: "Pick one option" },
+  { type: "multi_select", label: "Multi-select", icon: "☰", hint: "Pick several tags" },
+  { type: "date", label: "Date", icon: "📅", hint: "A day" },
+  { type: "rating", label: "Rating", icon: "★", hint: "1 to 5 stars" },
+  { type: "checkbox", label: "Checkbox", icon: "☑", hint: "Yes or no" },
+  { type: "url", label: "Link / image", icon: "🔗", hint: "A web address; image links become covers" },
+  { type: "relation", label: "Relation", icon: "↔", hint: "Links to notes, records, days or habits" },
+];
+export const OPTION_COLORS = ["#9b9aa2", "#7aa7e8", "#7cc79a", "#e8a25c", "#e87a8f", "#a98ae8", "#5cc8c0", "#e2b93b"];
+export const isChoice = (f?: Field) => !!f && (f.type === "select" || f.type === "status" || f.type === "multi_select");
+
+export const fieldOf = (m: Module, key?: string) => m.fields.find((f) => f.key === key);
+export const optionColor = (f: Field | undefined, value: string) =>
+  f?.options?.find((o) => o.value === value)?.color || "#9b9aa2";
+
+/** Plain text form of a value, for search and sorting. */
+export const asText = (v: any): string =>
+  v == null ? "" : Array.isArray(v) ? v.map(asText).join(", ") : typeof v === "string" ? v.replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, "$1") : String(v);
+
+/** `[[Title]]` strings in a relation value → titles. */
+export const linkTitles = (v: any): string[] =>
+  (Array.isArray(v) ? v : v ? [v] : []).map((x) => String(x).replace(/^\[\[|\]\]$/g, "").split("|")[0]).filter(Boolean);
+
+export const valueOf = (r: RecordData, key: string) => (key === "title" ? r.title : key === "updated" ? r.updated : r.values[key]);
+
+export function matches(r: RecordData, f: Filter): boolean {
+  const v = valueOf(r, f.field);
+  const empty = v == null || v === "" || (Array.isArray(v) && !v.length) || v === false;
+  switch (f.op) {
+    case "empty": return empty;
+    case "not_empty": return !empty;
+    case "is": return Array.isArray(v) ? v.map(String).includes(String(f.value)) : String(v ?? "") === String(f.value ?? "");
+    case "is_not": return Array.isArray(v) ? !v.map(String).includes(String(f.value)) : String(v ?? "") !== String(f.value ?? "");
+    case "contains": return asText(v).toLowerCase().includes(String(f.value ?? "").toLowerCase());
+    case "gt": return Number(v) > Number(f.value);
+    case "lt": return Number(v) < Number(f.value);
+    default: return true;
+  }
+}
+
+/** Records for a view: filters, free-text search, then sort. */
+export function applyView(m: Module, view: View | undefined, records: RecordData[], search = ""): RecordData[] {
+  let out = records.filter((r) => (view?.filters ?? []).every((f) => matches(r, f)));
+  const q = search.trim().toLowerCase();
+  if (q) out = out.filter((r) => r.title.toLowerCase().includes(q) || Object.values(r.values).some((v) => asText(v).toLowerCase().includes(q)));
+  const key = view?.sortBy;
+  if (key) {
+    const f = fieldOf(m, key);
+    const order = isChoice(f) ? new Map((f!.options ?? []).map((o, i) => [o.value, i])) : null;
+    const val = (r: RecordData) => {
+      const v = valueOf(r, key);
+      if (order) return order.get(Array.isArray(v) ? v[0] : v) ?? 999;
+      if (f?.type === "number" || f?.type === "rating" || key === "updated") return v == null || v === "" ? null : Number(v);
+      if (f?.type === "checkbox") return v ? 1 : 0;
+      return asText(v).toLowerCase() || null;
+    };
+    out = [...out].sort((a, b) => {
+      const x = val(a), y = val(b);
+      if (x == null && y == null) return 0;
+      if (x == null) return 1; // empty values last either way
+      if (y == null) return -1;
+      const c = x < y ? -1 : x > y ? 1 : 0;
+      return view?.sortDesc ? -c : c;
+    });
+  }
+  return out;
+}
+
+/** Board columns: each option of the group field, then "No value". */
+export function groups(m: Module, view: View, records: RecordData[]) {
+  const f = fieldOf(m, view.groupBy);
+  const cols = (f?.options ?? []).map((o) => ({ value: o.value as string | null, color: o.color, items: [] as RecordData[] }));
+  const none = { value: null as string | null, color: "#9b9aa2", items: [] as RecordData[] };
+  for (const r of records) {
+    const v = valueOf(r, view.groupBy ?? "");
+    const first = Array.isArray(v) ? v[0] : v;
+    const col = cols.find((c) => c.value === first);
+    (col ?? none).items.push(r);
+  }
+  return none.items.length || !cols.length ? [...cols, none] : cols;
+}
+
+/** Fields a view shows (all if the view doesn't pick). */
+export const viewFields = (m: Module, view?: View) =>
+  view?.fields?.length ? view.fields.map((k) => fieldOf(m, k)).filter((f): f is Field => !!f) : m.fields;
+
+export const isImageUrl = (s: any) => typeof s === "string" && /^https?:\/\/.+\.(png|jpe?g|webp|gif|avif)(\?.*)?$/i.test(s);
+export const uid = () => Math.random().toString(36).slice(2, 8);

@@ -1,7 +1,7 @@
 //! Habits: each habit is `Habits/<Name>.md`; check-ins are monthly CSV logs at
 //! `Habits/_log/YYYY-MM.csv` with columns `date,habit,value,note`.
 
-use crate::{index, journal::parse_date, markdown, vault::Vault};
+use crate::{journal::parse_date, markdown, vault::Vault};
 use anyhow::{bail, Result};
 use chrono::{Datelike, Duration, NaiveDate};
 use rusqlite::params;
@@ -540,7 +540,7 @@ pub fn done_on_day(v: &Vault, date: &str) -> Result<Vec<Habit>> {
 
 #[allow(dead_code)]
 pub fn reindex_logs(v: &Vault) -> Result<()> {
-    index::full_scan(&v.db(), &v.root).map(|_| ())
+    v.reload_modules().map(|_| ())
 }
 
 #[cfg(test)]

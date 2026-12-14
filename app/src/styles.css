@@ -371,3 +371,121 @@ main { overflow: auto; position: relative; min-width: 0 }
 .capture-box textarea:focus { border-color: var(--accent) }
 .capture-btn { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-weight: 500; margin-bottom: 8px; width: 100% }
 .capture-btn kbd { margin-left: auto; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent) }
+
+/* ================= collections ================= */
+.coll h1 { display: flex; align-items: center; gap: 10px }
+.coll-icon { width: 38px; height: 38px; border-radius: 10px; display: inline-grid; place-items: center; font-size: 20px }
+.view-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap }
+.view-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); flex: 1; min-width: 0; overflow-x: auto }
+.view-tabs button { padding: 7px 12px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap }
+.view-tabs button.on { color: var(--text); border-color: var(--accent) }
+.view-tabs button.add { color: var(--faint) }
+.view-chips { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; font-size: 12px; flex-wrap: wrap }
+.pill-opt { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 500; white-space: nowrap;
+  background: color-mix(in srgb, var(--oc) 20%, transparent); color: color-mix(in srgb, var(--oc) 70%, var(--text)) }
+.pill-opt.pick { cursor: pointer; opacity: .55; border: 1px solid transparent }
+.pill-opt.pick:hover { opacity: .85 }
+.pill-opt.pick.sel { opacity: 1; border-color: var(--oc) }
+.pills { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center }
+.stars { color: var(--accent); letter-spacing: 1px }
+.num { font-variant-numeric: tabular-nums }
+.link { color: var(--blue); cursor: pointer; text-decoration: none } .link:hover { text-decoration: underline }
+.coll-empty { text-align: center; padding: 60px 20px; color: var(--muted) }
+.coll-empty h3 { font: 600 20px var(--serif); color: var(--text); margin: 8px 0 4px }
+.coll-empty p { margin-bottom: 16px }
+
+/* table */
+.tbl-wrap { overflow: auto; max-height: calc(100vh - 210px) }
+.tbl { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px }
+.tbl th { position: sticky; top: 0; background: var(--card); z-index: 1; text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 9px 10px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap }
+.tbl th:hover { color: var(--text) }
+.tbl td { padding: 4px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; min-width: 90px; max-width: 280px }
+.tbl tr:hover td { background: color-mix(in srgb, var(--card2) 60%, transparent) }
+.tbl .tcol { min-width: 200px; position: sticky; left: 0; background: var(--card); z-index: 1 }
+.tbl th.tcol { z-index: 2 }
+.tbl .tcol a { font-weight: 600; cursor: pointer; color: var(--text); text-decoration: none }
+.tbl .tcol a:hover { color: var(--accent) }
+.tbl td.t-number, .tbl td.t-rating, .tbl td.t-checkbox { min-width: 70px }
+.tbl .add-row td { border-bottom: 0 }
+.fe-input { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; width: 100%; outline: none; min-width: 60px; font-size: 13px }
+.fe-input:hover { border-color: var(--line) }
+.fe-input:focus { border-color: var(--accent); background: var(--card2) }
+.fe-input.num { max-width: 110px }
+.fe-row { display: flex; gap: 6px; align-items: center; width: 100% }
+.fe-check { width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--line2); display: inline-grid; place-items: center; font-size: 12px; color: #111 }
+.fe-check.on { background: var(--green); border-color: var(--green) }
+.fe-stars button { color: var(--line2); font-size: 15px; padding: 0 1px }
+.fe-stars button.on { color: var(--accent) }
+.fe-stars button:hover { color: var(--accent) }
+.fe-choice { cursor: pointer; display: inline-flex; min-height: 24px; align-items: center; padding: 2px 4px; border-radius: 6px; width: 100% }
+.fe-choice:hover { background: var(--card2) }
+.fe-rel { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center }
+.fe-rel .chip span { cursor: pointer }
+.suggest { position: absolute; top: 100%; left: 0; z-index: 40; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: var(--shadow); min-width: 240px; padding: 4px; max-height: 240px; overflow: auto }
+.suggest button { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; font-size: 12.5px }
+.suggest button:hover { background: var(--card2) }
+.suggest small { color: var(--faint) }
+
+/* board */
+.board { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; padding-bottom: 12px; min-height: 300px }
+.bcol { flex: 0 0 270px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 220px); overflow-y: auto }
+.bcol.over { border-color: var(--accent); background: var(--accent-soft) }
+.bcol-h { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 6px; font-size: 12px }
+.bcard { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; cursor: grab; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 4px }
+.bcard:hover { border-color: var(--line2) }
+.bcard b { font-weight: 600; font-size: 13px }
+.bfield { font-size: 12px; color: var(--muted) }
+.badd { color: var(--faint); text-align: left; padding: 6px; border-radius: 7px; font-size: 12.5px }
+.badd:hover { background: var(--card); color: var(--text) }
+
+/* gallery */
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px }
+.gcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; box-shadow: var(--shadow-sm); transition: transform .12s }
+.gcard:hover { transform: translateY(-2px); border-color: var(--line2) }
+.gcover { aspect-ratio: 3 / 4; max-height: 240px; width: 100%; display: grid; place-items: center; overflow: hidden }
+.gcover img { width: 100%; height: 100%; object-fit: cover }
+.gcover span { font: 600 54px var(--serif); color: rgba(255, 255, 255, .85) }
+.gbody { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px }
+.gbody b { font-weight: 600 }
+
+/* record panel */
+.rpanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 92vw); background: var(--panel); border-left: 1px solid var(--line2); box-shadow: var(--shadow); z-index: 35; padding: 44px 26px 30px; overflow-y: auto; animation: slide .18s }
+.rp-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12.5px }
+.rp-props { grid-template-columns: 130px 1fr }
+
+/* builder */
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px }
+.tpl-card { text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 4px }
+.tpl-card:hover { border-color: var(--tc, var(--accent)) }
+.tpl-card .ti { font-size: 24px; margin-bottom: 4px }
+.tpl-card small { color: var(--muted); font-size: 12px; line-height: 1.4 }
+.tpl-card .tf { color: var(--faint); font-size: 11px; margin-top: 4px }
+.frow2 { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px }
+.ftype { width: 28px; height: 28px; border-radius: 7px; background: var(--card2); display: inline-grid; place-items: center; font-size: 12px; color: var(--muted); flex: none }
+.fhint { display: block; margin: 4px 0 0 36px; font-size: 11.5px }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 36px; align-items: center }
+.opt-edit { display: inline-flex; align-items: center; gap: 4px; background: color-mix(in srgb, var(--oc) 16%, transparent); border-radius: 99px; padding: 2px 6px }
+.opt-edit .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--oc) }
+.opt-edit input { background: transparent; border: 0; outline: none; font-size: 12px; color: var(--text) }
+.opt-edit .x { color: var(--faint); font-size: 10px }
+.vf-list { border: 1px solid var(--line); border-radius: 9px; max-height: 210px; overflow: auto }
+.vf { display: flex; align-items: center; gap: 8px; padding: 3px 8px; font-size: 13px }
+.vf + .vf { border-top: 1px solid var(--line) }
+.builder .modal { max-height: calc(100vh - 60px) }
+
+/* collection widgets */
+.hbars { display: flex; flex-direction: column; gap: 7px }
+.hbar { display: grid; grid-template-columns: minmax(70px, 30%) 1fr 28px; gap: 8px; align-items: center; font-size: 12px }
+.hbar .lbl { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hbar .track { height: 10px; background: var(--card2); border-radius: 5px; overflow: hidden }
+.hbar .track i { display: block; height: 100%; border-radius: 5px; transition: width .3s }
+.hbar .n { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums }
+.vbars { display: flex; gap: 4px; align-items: flex-end; height: 100%; min-height: 100px; padding-bottom: 16px }
+.vbar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; position: relative }
+.vbar i { width: 70%; min-height: 2px; border-radius: 3px 3px 0 0 }
+.vbar span { position: absolute; bottom: -16px; font-size: 9.5px; color: var(--faint) }
+.mini-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px }
+.mini-book { display: flex; flex-direction: column; gap: 4px; cursor: pointer; font-size: 11px; color: var(--muted); min-width: 0 }
+.mini-book span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.mini-cover { width: 100%; aspect-ratio: 2 / 3; border-radius: 6px; object-fit: cover; display: grid; place-items: center; font: 600 24px var(--serif); color: rgba(255,255,255,.85); box-shadow: 2px 2px 0 rgba(0,0,0,.15) }
+.mini-book:hover span { color: var(--text) }
