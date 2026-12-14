@@ -1,4 +1,5 @@
 #![recursion_limit = "256"]
+mod calendar;
 mod habits;
 mod index;
 mod journal;
@@ -451,6 +452,58 @@ fn record_delete(state: State<AppState>, path: String) -> Res<()> {
     modules::record_delete(&*state.vault()?, &path).map_err(err)
 }
 
+// ---------- calendar ----------
+
+#[tauri::command]
+fn calendar_events(state: State<AppState>, from: String, to: String) -> Res<Vec<calendar::Event>> {
+    calendar::events(&*state.vault()?, &from, &to).map_err(err)
+}
+
+#[tauri::command]
+fn calendar_layers(state: State<AppState>) -> Res<Json> {
+    calendar::layers(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+fn calendar_config(state: State<AppState>) -> Res<calendar::Config> {
+    Ok(calendar::config(&*state.vault()?))
+}
+
+#[tauri::command]
+fn calendar_config_save(state: State<AppState>, config: calendar::Config) -> Res<calendar::Config> {
+    calendar::save_config(&*state.vault()?, &config).map_err(err)
+}
+
+/// Downloads subscriptions on a background thread so the window stays responsive.
+#[tauri::command]
+async fn calendar_sync(state: State<'_, AppState>, id: Option<String>) -> Res<Vec<calendar::SyncResult>> {
+    let v = state.vault()?;
+    tauri::async_runtime::spawn_blocking(move || calendar::sync(&v, id.as_deref()))
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
+#[tauri::command]
+fn event_get(state: State<AppState>, path: String) -> Res<calendar::Event> {
+    calendar::get(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+fn event_save(state: State<AppState>, event: calendar::Event) -> Res<calendar::Event> {
+    calendar::save(&*state.vault()?, &event).map_err(err)
+}
+
+#[tauri::command]
+fn event_skip(state: State<AppState>, path: String, date: String) -> Res<()> {
+    calendar::skip_occurrence(&*state.vault()?, &path, &date).map_err(err)
+}
+
+#[tauri::command]
+fn event_delete(state: State<AppState>, path: String) -> Res<()> {
+    calendar::delete(&*state.vault()?, &path).map_err(err)
+}
+
 // ---------- home layout & system ----------
 
 #[tauri::command]
@@ -556,6 +609,15 @@ pub fn run() {
             record_create,
             record_save,
             record_delete,
+            calendar_events,
+            calendar_layers,
+            calendar_config,
+            calendar_config_save,
+            calendar_sync,
+            event_get,
+            event_save,
+            event_skip,
+            event_delete,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LTMS");

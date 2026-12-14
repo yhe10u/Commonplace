@@ -43,7 +43,7 @@ impl Vault {
     pub fn open(root: &Path) -> Result<Vault> {
         fs::create_dir_all(root.join(".ltms/layouts"))
             .with_context(|| format!("cannot create vault at {}", root.display()))?;
-        for dir in ["Journal", "Notes", "Habits/_log", "Templates", "Attachments"] {
+        for dir in ["Journal", "Notes", "Calendar", "Habits/_log", "Templates", "Attachments"] {
             fs::create_dir_all(root.join(dir))?;
         }
         let conn = index::open(&root.join(".ltms/index.db"))?;

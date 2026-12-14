@@ -70,7 +70,7 @@ pub struct Registry {
 }
 
 /// Folders that belong to built-in modules and can't be used by a collection.
-pub const RESERVED_FOLDERS: [&str; 5] = ["Journal", "Habits", "Templates", "Notes", "Attachments"];
+pub const RESERVED_FOLDERS: [&str; 6] = ["Journal", "Habits", "Templates", "Notes", "Attachments", "Calendar"];
 
 /// Which module a vault-relative path belongs to, or None if it is not indexed.
 /// Records of a collection are reported as `record:<collection id>`.
@@ -93,6 +93,7 @@ pub fn module_for(rel: &str, reg: &Registry) -> Option<String> {
             "Journal" => "journal",
             "Habits" if !rel.starts_with("Habits/_log/") => "habit",
             "Templates" => "template",
+            "Calendar" => "event",
             _ => "note",
         }
         .to_string(),
@@ -163,7 +164,7 @@ fn write_rows(conn: &Connection, rel: &str, module: &str, mtime: i64, content: &
         .or_else(|| markdown::first_heading(&doc.body))
         .unwrap_or_default();
 
-    if module == "note" || module.starts_with("record:") {
+    if module == "note" || module == "event" || module.starts_with("record:") {
         // a note's title is its file name (Obsidian-compatible) unless frontmatter says otherwise
         title = markdown::get_str(&doc.fm, "title").unwrap_or_else(|| stem.clone());
     }
