@@ -11,6 +11,7 @@ import Editor from "../components/Editor";
 import { openMenu } from "../components/ui";
 import { ask } from "../components/Dialog";
 import { ViewEditor } from "./Builder";
+import { startPointerDrag } from "../lib/drag";
 
 export default function Collection() {
   const id = () => route().module ?? "";
@@ -181,7 +182,6 @@ function Board(p: {
   module: Module; view: View; records: RecordData[]; open: (path: string) => void;
   setValue: (r: RecordData, k: string, v: any) => void; create: (t: string, v?: Record<string, any>) => Promise<RecordData | undefined>;
 }) {
-  const [drag, setDrag] = createSignal<RecordData | null>(null);
   const [over, setOver] = createSignal<string | null>(null);
   const field = () => fieldOf(p.module, p.view.groupBy);
   const shownFields = () => viewFields(p.module, p.view).filter((f) => f.key !== p.view.groupBy).slice(0, 4);
@@ -192,26 +192,22 @@ function Board(p: {
           {(col) => {
             const key = col.value ?? "__none";
             return (
-              <div class={`bcol ${over() === key ? "over" : ""}`}
-                onDragOver={(e) => { e.preventDefault(); setOver(key); }}
-                onDragLeave={() => over() === key && setOver(null)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setOver(null);
-                  const r = drag();
-                  setDrag(null);
-                  if (!r) return;
-                  const value = field()!.type === "multi_select" ? (col.value ? [col.value] : []) : col.value;
-                  p.setValue(r, field()!.key, value);
-                }}>
+              <div class={`bcol ${over() === key ? "over" : ""}`} data-drop={key}>
                 <div class="bcol-h">
                   <Show when={col.value} fallback={<span class="faint">No {field()!.name.toLowerCase()}</span>}><Pill color={col.color}>{col.value}</Pill></Show>
                   <span class="faint">{col.items.length}</span>
                 </div>
                 <For each={col.items}>
                   {(r) => (
-                    <div class="bcard" draggable={true} role="button" tabindex="0"
-                      onDragStart={() => setDrag(r)} onDragEnd={() => { setDrag(null); setOver(null); }}
+                    <div class="bcard" role="button" tabindex="0"
+                      onPointerDown={(e) => startPointerDrag(e, {
+                        onOver: setOver,
+                        onDrop: (target) => {
+                          const c = groups(p.module, p.view, p.records).find((g) => (g.value ?? "__none") === target);
+                          if (!c || c.value === (Array.isArray(valueOf(r, field()!.key)) ? valueOf(r, field()!.key)[0] : valueOf(r, field()!.key) ?? null)) return;
+                          p.setValue(r, field()!.key, field()!.type === "multi_select" ? (c.value ? [c.value] : []) : c.value);
+                        },
+                      })}
                       onClick={() => p.open(r.path)}>
                       <b>{r.title}</b>
                       <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><FieldValue field={f} value={valueOf(r, f.key)} /></div></Show>}</For>

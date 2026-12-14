@@ -54,7 +54,7 @@ export function FieldEditor(p: { field: Field; value: any; onChange: (v: any) =>
         onChange={(e) => p.onChange(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
     case "date":
-      return <input class="fe-input" type="date" value={p.value ?? ""} onChange={(e) => p.onChange(e.currentTarget.value || null)} />;
+      return <DateEditor value={p.value} onChange={p.onChange} compact={p.compact} />;
     case "checkbox":
       return <button class={`fe-check ${p.value ? "on" : ""}`} onClick={() => p.onChange(!p.value)}>{p.value ? "✓" : ""}</button>;
     case "rating":
@@ -138,5 +138,24 @@ function RelationEditor(p: { field: Field; value: any; onChange: (v: any) => voi
         </Show>
       </span>
     </span>
+  );
+}
+
+/** Safari's date box shows today's date when empty, which looks like a real
+ * value. Show "Set date" until there is one; then the normal date box. */
+function DateEditor(p: { value: any; onChange: (v: any) => void; compact?: boolean }) {
+  const [editing, setEditing] = createSignal(false);
+  return (
+    <Show when={p.value || editing()} fallback={
+      <button class={p.compact ? "fe-choice faint" : "btn sm ghost"} onClick={() => setEditing(true)}>{p.compact ? "—" : "＋ Set date"}</button>
+    }>
+      <span class="fe-row">
+        <input class="fe-input" type="date" value={p.value ?? ""}
+          ref={(el) => editing() && !p.value && queueMicrotask(() => { el.focus(); try { (el as any).showPicker?.(); } catch {} })}
+          onChange={(e) => { p.onChange(e.currentTarget.value || null); setEditing(false); }}
+          onBlur={() => !p.value && setEditing(false)} />
+        <Show when={p.value && !p.compact}><button class="icon-btn" title="Clear" onClick={() => p.onChange(null)}>✕</button></Show>
+      </span>
+    </Show>
   );
 }

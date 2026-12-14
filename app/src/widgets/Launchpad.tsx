@@ -4,6 +4,7 @@ import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { api, type AppEntry, type Tile, type TileIcon } from "../lib/api";
 import { fail, toast } from "../lib/store";
 import { Modal, openMenu } from "../components/ui";
+import { startPointerDrag } from "../lib/drag";
 import { type WidgetProps } from "./basic";
 
 const COLORS = ["#d4473a", "#e8a25c", "#e2b93b", "#5cae6d", "#2a9d8f", "#3b7ae0", "#7c5bd6", "#c94f9a", "#2b3137", "#8a8a8a"];
@@ -63,7 +64,7 @@ export function Launchpad(p: WidgetProps) {
   };
 
   const open = (t: Tile, parent: string[]) => {
-    if (drag()) return;
+    // a click right after a drag is swallowed by startPointerDrag
     if (t.kind === "folder") return setPath([...parent, t.id]);
     if (t.target) api.open(t.target).catch(fail);
   };
@@ -86,19 +87,23 @@ export function Launchpad(p: WidgetProps) {
             role="button"
             tabindex="0"
             class="tile"
-            classList={{ drop: over() === t.id && t.kind === "folder" && drag() !== t.id, "drop-before": over() === t.id && t.kind !== "folder" && drag() !== t.id }}
-            draggable={!p.editing}
-            onDragStart={(e) => { setDrag(t.id); e.dataTransfer!.effectAllowed = "move"; }}
-            onDragEnd={() => { setDrag(null); setOver(null); }}
-            onDragOver={(e) => { e.preventDefault(); setOver(t.id); }}
-            onDragLeave={() => over() === t.id && setOver(null)}
-            onDrop={(e) => {
-              e.preventDefault();
-              const id = drag();
-              setOver(null);
-              setDrag(null);
-              if (!id || id === t.id) return;
-              move(id, t.kind === "folder" ? { folder: t.id } : { before: t.id });
+            classList={{ drop: over() === `tile:${t.id}` && t.kind === "folder" && drag() !== t.id, "drop-before": over() === `tile:${t.id}` && t.kind !== "folder" && drag() !== t.id }}
+            data-drop={`tile:${t.id}`}
+            onPointerDown={(e) => {
+              if (p.editing) return;
+              setDrag(t.id);
+              startPointerDrag(e, {
+                onOver: setOver,
+                onDrop: (target) => {
+                  setDrag(null);
+                  const [kind, id] = target.split(":");
+                  if (kind === "crumb") return move(t.id, { folder: id === "root" ? null : id });
+                  if (id === t.id) return;
+                  const dest = findTile(tiles(), id);
+                  move(t.id, dest?.kind === "folder" ? { folder: id } : { before: id });
+                },
+              });
+              window.addEventListener("pointerup", () => setTimeout(() => setDrag(null)), { once: true });
             }}
             onClick={() => open(t, parent)}
             onContextMenu={(e) => menu(e, t, parent)}
@@ -129,19 +134,13 @@ export function Launchpad(p: WidgetProps) {
       <Show when={path()}>
         <Modal class="folder-modal" title={<>📁 {crumbs()[crumbs().length - 1]?.name}</>} onClose={() => setPath(null)}>
           <div class="crumb">
-            <a onClick={() => setPath(null)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => { const id = drag(); setDrag(null); if (id) move(id, { folder: null }); }}
-            >⌂ {p.widget.config.title || "Launchpad"}</a>
+            <a onClick={() => setPath(null)} data-drop="crumb:root" classList={{ "crumb-over": over() === "crumb:root" }}>⌂ {p.widget.config.title || "Launchpad"}</a>
             <For each={crumbs()}>
               {(c, i) => (
                 <>
                   <span>›</span>
                   {i() === crumbs().length - 1 ? <b>{c.name}</b> : (
-                    <a onClick={() => setPath(c.path)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => { const id = drag(); setDrag(null); if (id) move(id, { folder: c.id }); }}
-                    >{c.name}</a>
+                    <a onClick={() => setPath(c.path)} data-drop={`crumb:${c.id}`} classList={{ "crumb-over": over() === `crumb:${c.id}` }}>{c.name}</a>
                   )}
                 </>
               )}

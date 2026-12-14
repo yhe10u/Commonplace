@@ -489,3 +489,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .mini-book span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .mini-cover { width: 100%; aspect-ratio: 2 / 3; border-radius: 6px; object-fit: cover; display: grid; place-items: center; font: 600 24px var(--serif); color: rgba(255,255,255,.85); box-shadow: 2px 2px 0 rgba(0,0,0,.15) }
 .mini-book:hover span { color: var(--text) }
+/* pointer drag */
+.drag-src { opacity: .35 }
+body.dragging-any, body.dragging-any * { cursor: grabbing !important; user-select: none !important }
+.crumb-over { color: var(--accent); text-decoration: underline }
