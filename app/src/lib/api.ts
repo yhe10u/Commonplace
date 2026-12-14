@@ -1,0 +1,116 @@
+// Typed wrappers around the Rust commands in src-tauri/src/lib.rs.
+import { invoke } from "@tauri-apps/api/core";
+
+export interface VaultInfo { path: string; name: string }
+export interface InitInfo { config: Record<string, any>; vault: VaultInfo | null; defaultVaultPath: string }
+
+export interface Entry {
+  date: string; path: string; exists: boolean; title: string;
+  mood: number | null; energy: number | null; tags: string[]; body: string;
+}
+export interface EntrySummary {
+  date: string; path: string; title: string; mood: number | null; energy: number | null; words: number; excerpt: string;
+}
+export interface DayPoint { date: string; mood: number | null; energy: number | null; words: number }
+export interface JournalStats {
+  streak: number; bestStreak: number; entries: number; words: number;
+  moodAvg30: number | null; energyAvg30: number | null; writtenToday: boolean;
+}
+export interface Template { name: string; path: string; icon: string }
+export interface SearchHit { path: string; module: string; title: string; date: string | null; snippet: string }
+export interface Backlink { path: string; module: string; title: string; date: string | null; snippet: string }
+export interface LinkTarget { module: string; path: string | null; key: string; label: string }
+
+export interface Schedule { type: "daily" | "weekdays" | "per_week"; days: number[]; times: number }
+export interface Habit {
+  id: string; path: string; name: string; icon: string; color: string;
+  kind: "check" | "count" | "duration"; target: number; unit: string; schedule: Schedule;
+  area: string; archived: boolean; created: string; order: number; notes?: string | null;
+}
+export interface Checkin { date: string; habit: string; value: number; note: string }
+export interface HabitStats {
+  id: string; streak: number; best: number; rate30: number | null; weekDone: number;
+  dueToday: boolean; doneToday: boolean; valueToday: number;
+}
+export interface HabitSummary {
+  habits: HabitStats[]; todayDue: number; todayDone: number; perfectDays: number;
+  rate30: number | null; longestStreak: number;
+}
+export interface HeatDay { date: string; ratio: number | null }
+export interface AppEntry { name: string; path: string }
+
+export interface TileIcon { type: "auto" | "emoji" | "letter"; value?: string; color?: string }
+export interface Tile {
+  id: string; kind: "link" | "app" | "folder"; name: string; target?: string;
+  icon?: TileIcon; children?: Tile[];
+}
+export interface Widget { id: string; type: string; x: number; y: number; w: number; h: number; config: Record<string, any> }
+export interface Layout { widgets: Widget[] }
+
+
+export type NoteKind = "fleeting" | "literature" | "permanent" | "moc";
+export interface Note {
+  id: string; path: string; title: string; kind: NoteKind; tags: string[]; source: string;
+  seq: string; created: string; updated: number; body: string;
+}
+export interface NoteSummary {
+  path: string; title: string; kind: NoteKind; tags: string[]; seq: string; updated: number; excerpt: string; linksIn: number;
+}
+export interface Mention { path: string; module: string; title: string; snippet: string }
+export interface GraphNode { path: string; title: string; module: string; kind: string; depth: number }
+export interface Graph { nodes: GraphNode[]; edges: [string, string][] }
+export interface NoteCounts { total: number; byKind: Record<string, number>; tags: [string, number][] }
+
+export const api = {
+  init: () => invoke<InitInfo>("app_init"),
+  openVault: (path: string, sample: boolean, force = false) => invoke<VaultInfo>("vault_open", { path, sample, force }),
+  rebuildIndex: () => invoke<{ files: number; updated: number; removed: number }>("vault_rebuild_index"),
+  setConfig: (patch: Record<string, any>) => invoke<Record<string, any>>("config_set", { patch }),
+
+  journalGet: (date: string) => invoke<Entry>("journal_get", { date }),
+  journalSave: (entry: Entry) => invoke<Entry>("journal_save", { entry }),
+  journalDelete: (date: string) => invoke<void>("journal_delete", { date }),
+  journalList: (limit: number, before?: string) => invoke<EntrySummary[]>("journal_list", { limit, before }),
+  journalRange: (from: string, to: string) => invoke<DayPoint[]>("journal_range", { from, to }),
+  journalStats: (today: string) => invoke<JournalStats>("journal_stats", { today }),
+  onThisDay: (date: string) => invoke<EntrySummary[]>("journal_on_this_day", { date }),
+  templates: () => invoke<Template[]>("journal_templates"),
+  applyTemplate: (name: string, date: string) => invoke<string>("journal_apply_template", { name, date }),
+  search: (query: string, module?: string, limit?: number) => invoke<SearchHit[]>("search", { query, module, limit }),
+
+  backlinks: (path: string) => invoke<Backlink[]>("backlinks", { path }),
+  resolveLink: (target: string) => invoke<LinkTarget | null>("resolve_link", { target }),
+  linkTargets: (query: string) => invoke<LinkTarget[]>("link_targets", { query }),
+
+  habits: () => invoke<Habit[]>("habits_list"),
+  habitGet: (id: string) => invoke<Habit>("habit_get", { id }),
+  habitSave: (habit: Habit, today: string) => invoke<Habit>("habit_save", { habit, today }),
+  habitDelete: (id: string) => invoke<void>("habit_delete", { id }),
+  habitsReorder: (ids: string[]) => invoke<void>("habits_reorder", { ids }),
+  checkins: (from: string, to: string) => invoke<Checkin[]>("checkins_range", { from, to }),
+  setCheckin: (date: string, habit: string, value: number | null, note?: string) =>
+    invoke<void>("checkin_set", { date, habit, value, note }),
+  habitSummary: (today: string) => invoke<HabitSummary>("habits_summary", { today }),
+  habitHeatmap: (from: string, to: string, habit?: string) => invoke<HeatDay[]>("habits_heatmap", { from, to, habit }),
+  habitsDoneOn: (date: string) => invoke<Habit[]>("habits_done_on", { date }),
+
+  layoutGet: (name = "home") => invoke<Layout>("layout_get", { name }),
+  layoutSave: (layout: Layout, name = "home") => invoke<void>("layout_save", { name, layout }),
+  layoutReset: (name = "home") => invoke<Layout>("layout_reset", { name }),
+  open: (target: string) => invoke<void>("open_target", { target }),
+  reveal: (path: string) => invoke<void>("reveal", { path }),
+  listApps: () => invoke<AppEntry[]>("list_apps"),
+  appIcon: (path: string) => invoke<string | null>("app_icon", { path }),
+  notes: (kind?: NoteKind, tag?: string) => invoke<NoteSummary[]>("notes_list", { kind, tag }),
+  noteGet: (path: string) => invoke<Note>("note_get", { path }),
+  noteCreate: (title: string, kind: NoteKind, body?: string) => invoke<Note>("note_create", { title, kind, body }),
+  noteSave: (note: Note) => invoke<Note>("note_save", { note }),
+  noteDelete: (path: string) => invoke<void>("note_delete", { path }),
+  noteUnlinked: (path: string) => invoke<Mention[]>("note_unlinked", { path }),
+  noteLinkMention: (src: string, title: string) => invoke<boolean>("note_link_mention", { src, title }),
+  noteGraph: (path: string, depth = 2) => invoke<Graph>("note_graph", { path, depth }),
+  noteContinue: (path: string, title: string) => invoke<Note>("note_continue", { path, title }),
+  noteSequence: (path: string) => invoke<{ parent: NoteSummary | null; children: NoteSummary[] }>("note_sequence", { path }),
+  noteCounts: () => invoke<NoteCounts>("notes_counts"),
+  noteRandom: () => invoke<NoteSummary | null>("note_random"),
+};

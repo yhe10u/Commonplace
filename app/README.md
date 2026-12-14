@@ -1,0 +1,64 @@
+# LTMS
+
+A local-first journal, habit tracker and second brain (Zettelkasten) for macOS. Built with Tauri 2 (Rust) and SolidJS. The app is about 7.6 MB.
+
+See [../docs/PLAN.md](../docs/PLAN.md) for the full product plan and roadmap.
+
+## Run it
+
+```bash
+npm install
+npm run tauri dev                      # development, hot reload
+npm run tauri build -- --bundles app   # builds src-tauri/target/release/bundle/macos/LTMS.app
+```
+
+Needs Rust (`rustup`), Node 20+, and Xcode Command Line Tools.
+
+## Where your data lives
+
+Everything is plain files in the vault folder you choose on first launch:
+
+```
+Your Vault/
+├─ Journal/2026/12/2026-12-14.md   one file per day: mood, energy, tags in frontmatter
+├─ Notes/Atomic notes.md           one file per idea: type, tags, source, seq in frontmatter
+├─ Habits/Gym.md                   one file per habit: settings + your notes
+├─ Habits/_log/2026-12.csv         check-ins: date,habit,value,note
+├─ Templates/*.md                  journal templates ({{date}}, {{weekday}}, {{yesterday}}…)
+└─ .ltms/                          index.db (rebuildable), layouts/home.json, modules/, trash/
+```
+
+Pick an empty folder for a vault; the app warns if a folder looks like a code project. `node_modules`, `target`, `dist` and `build` folders are never indexed.
+
+`.ltms/index.db` is only a SQLite index. Delete it and the app rebuilds it from your files. Edits made in Obsidian, VS Code or a spreadsheet are picked up live.
+
+## Code map
+
+| Path | What |
+|---|---|
+| `src-tauri/src/markdown.rs` | frontmatter parse/write (keeps unknown keys and order), `[[wikilinks]]`, rename rewriting |
+| `src-tauri/src/index.rs` | SQLite schema, incremental indexing, full-text search, backlinks |
+| `src-tauri/src/vault.rs` | atomic file writes, file watcher, app config |
+| `src-tauri/src/journal.rs` | entries, templates, streaks, search |
+| `src-tauri/src/notes.rs` | notes, unlinked mentions, local graph, Luhmann sequences |
+| `src-tauri/src/habits.rs` | habit files, CSV check-ins, streak/rate/heatmap engine |
+| `src-tauri/src/seed.rs` | default templates, module manifests, Home layout, sample data |
+| `src-tauri/src/lib.rs` | Tauri commands (the API the UI calls) |
+| `src/lib/api.ts` | typed wrappers for those commands |
+| `src/views/` | Home (grid canvas), Journal, Notes, Habits, Settings, Welcome |
+| `src/components/Dialog.tsx` | in-app confirm/text dialogs (the macOS web view ignores `window.confirm`/`prompt`) |
+| `src/widgets/` | Home widgets, including the Launchpad with nested folders |
+
+## Tests
+
+```bash
+cd src-tauri && cargo test
+```
+
+20 tests cover frontmatter round-trips, link rewriting, indexing and rebuilds, journal streaks, habit streaks for every schedule type, notes (rename, unlinked mentions, graph, sequences), and an end-to-end sample vault.
+
+A throwaway sample vault for experiments:
+
+```bash
+cd src-tauri && cargo run --example sample_vault -- "/tmp/Test Vault"
+```

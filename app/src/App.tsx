@@ -1,0 +1,91 @@
+import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { api } from "./lib/api";
+import {
+  applyTheme, captureOpen, fail, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setVault, startWatching, vault,
+} from "./lib/store";
+import Sidebar from "./components/Sidebar";
+import Palette from "./components/Palette";
+import { ContextMenuHost, Toasts } from "./components/ui";
+import { HabitInputHost } from "./components/HabitInput";
+import Welcome from "./views/Welcome";
+import Home from "./views/Home";
+import Capture from "./components/Capture";
+import { DialogHost } from "./components/Dialog";
+
+// Less-used screens load on demand to keep startup light.
+const Journal = lazy(() => import("./views/Journal"));
+const Notes = lazy(() => import("./views/Notes"));
+const Habits = lazy(() => import("./views/Habits"));
+const Settings = lazy(() => import("./views/Settings"));
+
+export default function App() {
+  const [ready, setReady] = createSignal(false);
+  const [defaultPath, setDefaultPath] = createSignal("");
+
+  onMount(async () => {
+    applyTheme();
+    try {
+      const info = await api.init();
+      setConfig(info.config);
+      setDefaultPath(info.defaultVaultPath);
+      setVault(info.vault);
+    } catch (e) {
+      fail(e);
+    }
+    setReady(true);
+    const unlisten = await startWatching();
+    onCleanup(unlisten);
+  });
+
+  const onKey = (e: KeyboardEvent) => {
+    // Enter/Space activates custom role="button" elements (rows, tiles, cells)
+    const el = e.target as HTMLElement;
+    if ((e.key === "Enter" || e.key === " ") && el?.getAttribute?.("role") === "button" && el.tagName !== "BUTTON") {
+      e.preventDefault();
+      el.click();
+      return;
+    }
+    if (!vault() || !e.metaKey) return;
+    const k = e.key.toLowerCase();
+    if (k === "k") { e.preventDefault(); setPaletteOpen(!paletteOpen()); }
+    else if (k === "j") { e.preventDefault(); openJournal(); }
+    else if (k === ",") { e.preventDefault(); go("settings"); }
+    else if (k === "n" && e.shiftKey) { e.preventDefault(); setCaptureOpen(true); }
+    else if (k === "n") { e.preventDefault(); import("./views/Notes").then((m) => m.newNote()); }
+    else if (k === "1") { e.preventDefault(); go("home"); }
+    else if (k === "2") { e.preventDefault(); openJournal(); }
+    else if (k === "3") { e.preventDefault(); go("notes"); }
+    else if (k === "4") { e.preventDefault(); go("habits"); }
+  };
+  onMount(() => window.addEventListener("keydown", onKey));
+  onCleanup(() => window.removeEventListener("keydown", onKey));
+
+  return (
+    <>
+      <div class="drag" data-tauri-drag-region />
+      <Show when={ready()}>
+        <Show when={vault()} fallback={<Welcome defaultPath={defaultPath()} />}>
+          <div class="app">
+            <Sidebar />
+            <main>
+                {/* no <Suspense> here: refetching data must never unmount the page (it steals focus) */}
+                <Switch>
+                  <Match when={route().view === "home"}><Home /></Match>
+                  <Match when={route().view === "journal"}><Journal /></Match>
+                  <Match when={route().view === "notes"}><Notes /></Match>
+                  <Match when={route().view === "habits"}><Habits /></Match>
+                  <Match when={route().view === "settings"}><Settings /></Match>
+                </Switch>
+            </main>
+          </div>
+          <Show when={paletteOpen()}><Palette /></Show>
+          <Show when={captureOpen()}><Capture /></Show>
+        </Show>
+      </Show>
+      <ContextMenuHost />
+      <HabitInputHost />
+      <DialogHost />
+      <Toasts />
+    </>
+  );
+}

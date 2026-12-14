@@ -1,0 +1,21 @@
+# --- build output & dependencies ---
+node_modules/
+app/dist/
+app/src-tauri/target/
+app/src-tauri/gen/
+*.log
+
+# --- personal vault data: never commit journal, notes or habits ---
+# (an earlier vault was created inside app/ by accident; the real vault lives in ~/Documents/LTMS Vault)
+app/Journal/
+app/Notes/
+app/Habits/
+app/Templates/
+app/Attachments/
+app/.ltms/
+.ltms/
+
+# --- OS / editor ---
+.DS_Store
+.vscode/*
+!.vscode/extensions.json

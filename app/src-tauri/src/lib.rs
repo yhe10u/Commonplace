@@ -1,0 +1,498 @@
+#![recursion_limit = "256"]
+mod habits;
+mod index;
+mod journal;
+mod markdown;
+mod notes;
+mod seed;
+mod system;
+mod vault;
+
+use serde::Serialize;
+use serde_json::Value as Json;
+use std::{
+    path::PathBuf,
+    sync::{Arc, RwLock},
+};
+use tauri::{AppHandle, State};
+use vault::{Vault, VaultInfo};
+
+type Res<T> = Result<T, String>;
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+#[derive(Default)]
+struct AppState {
+    vault: RwLock<Option<Arc<Vault>>>,
+}
+
+impl AppState {
+    fn vault(&self) -> Res<Arc<Vault>> {
+        self.vault.read().unwrap().clone().ok_or_else(|| "No vault is open".to_string())
+    }
+}
+
+// ---------- app & vault ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InitInfo {
+    config: Json,
+    vault: Option<VaultInfo>,
+    default_vault_path: String,
+}
+
+fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool) -> Res<VaultInfo> {
+    let was_empty = !path.join(".ltms").exists();
+    let v = Arc::new(Vault::open(path).map_err(err)?);
+    seed::ensure_defaults(&v).map_err(err)?;
+    if sample && was_empty {
+        let today = chrono::Local::now().date_naive();
+        seed::sample_data(&v, today).map_err(err)?;
+    }
+    v.start_watcher(app.clone()).map_err(err)?;
+    let info = v.info();
+    *state.vault.write().unwrap() = Some(v);
+    let mut cfg = vault::read_config(app);
+    cfg["lastVault"] = Json::String(info.path.clone());
+    vault::write_config(app, &cfg).map_err(err)?;
+    Ok(info)
+}
+
+#[tauri::command]
+fn app_init(app: AppHandle, state: State<AppState>) -> Res<InitInfo> {
+    let config = vault::read_config(&app);
+    let mut info = state.vault.read().unwrap().as_ref().map(|v| v.info());
+    if info.is_none() {
+        if let Some(p) = config.get("lastVault").and_then(|p| p.as_str()) {
+            let p = PathBuf::from(p);
+            if p.join(".ltms").exists() {
+                info = open_vault(&app, &state, &p, false).ok();
+            }
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    Ok(InitInfo { config: vault::read_config(&app), vault: info, default_vault_path: format!("{home}/Documents/LTMS Vault") })
+}
+
+#[tauri::command]
+fn vault_open(app: AppHandle, state: State<AppState>, path: String, sample: bool, force: Option<bool>) -> Res<VaultInfo> {
+    let p = PathBuf::from(&path);
+    // A brand-new vault inside a code project mixes your notes with source files.
+    let is_new = !p.join(".ltms").exists();
+    let looks_like_code = ["package.json", "Cargo.toml", "node_modules", ".git", "pyproject.toml"].iter().any(|f| p.join(f).exists());
+    if is_new && looks_like_code && !force.unwrap_or(false) {
+        return Err("CODE_FOLDER".into());
+    }
+    open_vault(&app, &state, &p, sample)
+}
+
+#[tauri::command]
+fn vault_rebuild_index(state: State<AppState>) -> Res<index::ScanStats> {
+    let v = state.vault()?;
+    let db = v.db();
+    index::rebuild(&db, &v.root).map_err(err)
+}
+
+#[tauri::command]
+fn config_set(app: AppHandle, patch: Json) -> Res<Json> {
+    let mut cfg = vault::read_config(&app);
+    if let (Some(c), Some(p)) = (cfg.as_object_mut(), patch.as_object()) {
+        for (k, v) in p {
+            c.insert(k.clone(), v.clone());
+        }
+    }
+    vault::write_config(&app, &cfg).map_err(err)?;
+    Ok(cfg)
+}
+
+// ---------- journal ----------
+
+#[tauri::command]
+fn journal_get(state: State<AppState>, date: String) -> Res<journal::Entry> {
+    journal::get(&*state.vault()?, &date).map_err(err)
+}
+
+#[tauri::command]
+fn journal_save(state: State<AppState>, entry: journal::Entry) -> Res<journal::Entry> {
+    journal::save(&*state.vault()?, &entry).map_err(err)
+}
+
+#[tauri::command]
+fn journal_delete(state: State<AppState>, date: String) -> Res<()> {
+    journal::delete(&*state.vault()?, &date).map_err(err)
+}
+
+#[tauri::command]
+fn journal_list(state: State<AppState>, limit: i64, before: Option<String>) -> Res<Vec<journal::EntrySummary>> {
+    journal::list(&*state.vault()?, limit, before.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+fn journal_range(state: State<AppState>, from: String, to: String) -> Res<Vec<journal::DayPoint>> {
+    journal::range(&*state.vault()?, &from, &to).map_err(err)
+}
+
+#[tauri::command]
+fn journal_stats(state: State<AppState>, today: String) -> Res<journal::Stats> {
+    journal::stats(&*state.vault()?, &today).map_err(err)
+}
+
+#[tauri::command]
+fn journal_on_this_day(state: State<AppState>, date: String) -> Res<Vec<journal::EntrySummary>> {
+    journal::on_this_day(&*state.vault()?, &date).map_err(err)
+}
+
+#[tauri::command]
+fn journal_templates(state: State<AppState>) -> Res<Vec<journal::Template>> {
+    journal::templates(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+fn journal_apply_template(state: State<AppState>, name: String, date: String) -> Res<String> {
+    journal::apply_template(&*state.vault()?, &name, &date).map_err(err)
+}
+
+#[tauri::command]
+fn search(state: State<AppState>, query: String, module: Option<String>, limit: Option<i64>) -> Res<Vec<journal::SearchHit>> {
+    journal::search(&*state.vault()?, &query, module.as_deref(), limit.unwrap_or(20)).map_err(err)
+}
+
+// ---------- links ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Backlink {
+    path: String,
+    module: String,
+    title: String,
+    date: Option<String>,
+    snippet: String,
+}
+
+/// Pages that link to `path`. A page is known by its file name, title and id.
+#[tauri::command]
+fn backlinks(state: State<AppState>, path: String) -> Res<Vec<Backlink>> {
+    let v = state.vault()?;
+    let stem = journal::stem(&path);
+    let mut keys = vec![stem.clone()];
+    {
+        let db = v.db();
+        if let Ok((title, id)) = db.query_row(
+            "SELECT title, COALESCE(id,'') FROM files WHERE path=?1",
+            [&path],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        ) {
+            keys.push(title);
+            keys.push(id);
+        }
+    }
+    let rows = index::backlinks(&v.db(), &keys, &path).map_err(err)?;
+    let needles: Vec<String> = keys.iter().filter(|k| !k.is_empty()).map(|k| k.to_lowercase()).collect();
+    Ok(rows
+        .into_iter()
+        .map(|(p, module, title, body)| {
+            // the line that contains the link, as context
+            let snippet = body
+                .lines()
+                .find(|l| {
+                    let ll = l.to_lowercase();
+                    needles.iter().any(|n| ll.contains(&format!("[[{n}")))
+                })
+                .map(|l| markdown::excerpt(l, 160))
+                .unwrap_or_default();
+            let date = (module == "journal").then(|| journal::stem(&p));
+            Backlink { path: p, module, title, date, snippet }
+        })
+        .collect())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkTarget {
+    module: String,
+    path: Option<String>,
+    key: String,
+    label: String,
+}
+
+/// Where a `[[target]]` points. Dates always resolve to a journal day.
+#[tauri::command]
+fn resolve_link(state: State<AppState>, target: String) -> Res<Option<LinkTarget>> {
+    let v = state.vault()?;
+    let t = target.trim();
+    if journal::parse_date(t).is_ok() {
+        return Ok(Some(LinkTarget { module: "journal".into(), path: None, key: t.into(), label: t.into() }));
+    }
+    let db = v.db();
+    let found = db
+        .query_row(
+            "SELECT path, module, title, COALESCE(id,'') FROM files
+             WHERE module IN ('journal','habit','note','template')
+               AND (lower(title)=lower(?1) OR lower(id)=lower(?1) OR lower(path) LIKE '%/' || lower(?1) || '.md')
+             ORDER BY CASE module WHEN 'habit' THEN 0 WHEN 'journal' THEN 1 ELSE 2 END LIMIT 1",
+            [t],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)),
+        )
+        .ok();
+    Ok(found.map(|(path, module, title, id)| {
+        let key = match module.as_str() {
+            "journal" => journal::stem(&path),
+            _ => id,
+        };
+        LinkTarget { module, path: Some(path), key, label: title }
+    }))
+}
+
+/// Suggestions for `[[` autocomplete: habits, recent journal days, notes.
+#[tauri::command]
+fn link_targets(state: State<AppState>, query: String) -> Res<Vec<LinkTarget>> {
+    let v = state.vault()?;
+    let db = v.db();
+    let q = format!("%{}%", query.to_lowercase());
+    let mut st = db
+        .prepare(
+            "SELECT path, module, title FROM files
+             WHERE module IN ('journal','habit','note') AND (lower(title) LIKE ?1 OR lower(path) LIKE ?1)
+             ORDER BY CASE module WHEN 'habit' THEN 0 ELSE 1 END, path DESC LIMIT 30",
+        )
+        .map_err(err)?;
+    let rows = st
+        .query_map([q], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
+        .map_err(err)?;
+    Ok(rows
+        .flatten()
+        .map(|(path, module, title)| {
+            let stem = journal::stem(&path);
+            let (key, label) = match module.as_str() {
+                "journal" => (stem.clone(), if title.is_empty() { stem } else { format!("{stem} · {title}") }),
+                "habit" => (title.clone(), title),
+                _ => (stem.clone(), if title.is_empty() { stem } else { title }),
+            };
+            LinkTarget { module, path: Some(path), key, label }
+        })
+        .collect())
+}
+
+// ---------- habits ----------
+
+#[tauri::command]
+fn habits_list(state: State<AppState>) -> Res<Vec<habits::Habit>> {
+    habits::list(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+fn habit_get(state: State<AppState>, id: String) -> Res<habits::Habit> {
+    habits::get(&*state.vault()?, &id).map_err(err)
+}
+
+#[tauri::command]
+fn habit_save(state: State<AppState>, habit: habits::Habit, today: String) -> Res<habits::Habit> {
+    habits::save(&*state.vault()?, &habit, &today).map_err(err)
+}
+
+#[tauri::command]
+fn habit_delete(state: State<AppState>, id: String) -> Res<()> {
+    habits::delete(&*state.vault()?, &id).map_err(err)
+}
+
+#[tauri::command]
+fn habits_reorder(state: State<AppState>, ids: Vec<String>) -> Res<()> {
+    habits::reorder(&*state.vault()?, &ids).map_err(err)
+}
+
+#[tauri::command]
+fn checkins_range(state: State<AppState>, from: String, to: String) -> Res<Vec<habits::Checkin>> {
+    habits::checkins(&*state.vault()?, &from, &to).map_err(err)
+}
+
+#[tauri::command]
+fn checkin_set(state: State<AppState>, date: String, habit: String, value: Option<f64>, note: Option<String>) -> Res<()> {
+    habits::set_checkin(&*state.vault()?, &date, &habit, value, note.as_deref().unwrap_or("")).map_err(err)
+}
+
+#[tauri::command]
+fn habits_summary(state: State<AppState>, today: String) -> Res<habits::Summary> {
+    habits::summary(&*state.vault()?, &today).map_err(err)
+}
+
+#[tauri::command]
+fn habits_heatmap(state: State<AppState>, from: String, to: String, habit: Option<String>) -> Res<Vec<habits::HeatDay>> {
+    habits::heatmap(&*state.vault()?, &from, &to, habit.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+fn habits_done_on(state: State<AppState>, date: String) -> Res<Vec<habits::Habit>> {
+    habits::done_on_day(&*state.vault()?, &date).map_err(err)
+}
+
+// ---------- notes ----------
+
+#[tauri::command]
+fn notes_list(state: State<AppState>, kind: Option<String>, tag: Option<String>) -> Res<Vec<notes::NoteSummary>> {
+    notes::list(&*state.vault()?, kind.as_deref(), tag.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+fn note_get(state: State<AppState>, path: String) -> Res<notes::Note> {
+    notes::get(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+fn note_create(state: State<AppState>, title: String, kind: String, body: Option<String>) -> Res<notes::Note> {
+    notes::create(&*state.vault()?, &title, &kind, body.as_deref().unwrap_or(""), "").map_err(err)
+}
+
+#[tauri::command]
+fn note_save(state: State<AppState>, note: notes::Note) -> Res<notes::Note> {
+    notes::save(&*state.vault()?, &note).map_err(err)
+}
+
+#[tauri::command]
+fn note_delete(state: State<AppState>, path: String) -> Res<()> {
+    notes::delete(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+fn note_unlinked(state: State<AppState>, path: String) -> Res<Vec<notes::Mention>> {
+    notes::unlinked_mentions(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+fn note_link_mention(state: State<AppState>, src: String, title: String) -> Res<bool> {
+    notes::link_mention(&*state.vault()?, &src, &title).map_err(err)
+}
+
+#[tauri::command]
+fn note_graph(state: State<AppState>, path: String, depth: Option<u32>) -> Res<notes::Graph> {
+    notes::graph(&*state.vault()?, &path, depth.unwrap_or(2), 60).map_err(err)
+}
+
+#[tauri::command]
+fn note_continue(state: State<AppState>, path: String, title: String) -> Res<notes::Note> {
+    notes::continue_from(&*state.vault()?, &path, &title).map_err(err)
+}
+
+#[tauri::command]
+fn note_sequence(state: State<AppState>, path: String) -> Res<notes::Sequence> {
+    notes::sequence(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+fn notes_counts(state: State<AppState>) -> Res<notes::Counts> {
+    notes::counts(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+fn note_random(state: State<AppState>) -> Res<Option<notes::NoteSummary>> {
+    notes::random(&*state.vault()?).map_err(err)
+}
+
+// ---------- home layout & system ----------
+
+#[tauri::command]
+fn layout_get(state: State<AppState>, name: String) -> Res<Json> {
+    let v = state.vault()?;
+    Ok(v.read_json(&format!("layouts/{}.json", markdown::slug(&name))).unwrap_or_else(seed::default_layout))
+}
+
+#[tauri::command]
+fn layout_save(state: State<AppState>, name: String, layout: Json) -> Res<()> {
+    state.vault()?.write_json(&format!("layouts/{}.json", markdown::slug(&name)), &layout).map_err(err)
+}
+
+#[tauri::command]
+fn layout_reset(state: State<AppState>, name: String) -> Res<Json> {
+    let layout = seed::default_layout();
+    state.vault()?.write_json(&format!("layouts/{}.json", markdown::slug(&name)), &layout).map_err(err)?;
+    Ok(layout)
+}
+
+#[tauri::command]
+fn open_target(target: String) -> Res<()> {
+    system::open_target(&target).map_err(err)
+}
+
+#[tauri::command]
+fn reveal(state: State<AppState>, path: String) -> Res<()> {
+    let p = if path.starts_with('/') { path } else { state.vault()?.abs(&path).to_string_lossy().to_string() };
+    system::reveal(&p).map_err(err)
+}
+
+#[tauri::command]
+fn list_apps() -> Vec<system::AppEntry> {
+    system::list_apps()
+}
+
+#[tauri::command]
+async fn app_icon(state: State<'_, AppState>, path: String) -> Res<Option<String>> {
+    let cache = state.vault()?.root.join(".ltms/cache");
+    Ok(system::app_icon(&path, &cache))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            app_init,
+            vault_open,
+            vault_rebuild_index,
+            config_set,
+            journal_get,
+            journal_save,
+            journal_delete,
+            journal_list,
+            journal_range,
+            journal_stats,
+            journal_on_this_day,
+            journal_templates,
+            journal_apply_template,
+            search,
+            backlinks,
+            resolve_link,
+            link_targets,
+            habits_list,
+            habit_get,
+            habit_save,
+            habit_delete,
+            habits_reorder,
+            checkins_range,
+            checkin_set,
+            habits_summary,
+            habits_heatmap,
+            habits_done_on,
+            layout_get,
+            layout_save,
+            layout_reset,
+            open_target,
+            reveal,
+            list_apps,
+            app_icon,
+            notes_list,
+            note_get,
+            note_create,
+            note_save,
+            note_delete,
+            note_unlinked,
+            note_link_mention,
+            note_graph,
+            note_continue,
+            note_sequence,
+            notes_counts,
+            note_random,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running LTMS");
+}
+
+/// Create a vault with sample data at `path` (used by `cargo run --example sample_vault`).
+pub fn create_sample_vault(path: &std::path::Path, today: chrono::NaiveDate) -> anyhow::Result<()> {
+    let v = Vault::open(path)?;
+    seed::ensure_defaults(&v)?;
+    seed::sample_data(&v, today)
+}
