@@ -2,7 +2,7 @@
 
 A local-first journal, habit tracker and second brain (Zettelkasten) for macOS. Built with Tauri 2 (Rust) and SolidJS. The app is about 7.6 MB.
 
-See [../docs/PLAN.md](../docs/PLAN.md) for the full product plan and roadmap.
+See [../docs/PLAN.md](../docs/PLAN.md) for the plan, [../docs/MODULES.md](../docs/MODULES.md) for the collection format, and [../docs/CLAUDE.md](../docs/CLAUDE.md) for connecting Claude.
 
 ## Run it
 
@@ -46,6 +46,9 @@ Pick an empty folder for a vault; the app warns if a folder looks like a code pr
 | `src-tauri/src/modules.rs` | collections: manifests, records, option renames |
 | `src-tauri/src/habits.rs` | habit files, CSV check-ins, streak/rate/heatmap engine |
 | `src-tauri/src/seed.rs` | default templates, module manifests, Home layout, sample data |
+| `src-tauri/src/mcp.rs` | MCP server for Claude (`ltms mcp --vault <folder>`) |
+| `src-tauri/src/desktop.rs` | global quick-capture shortcut, capture window, menu-bar icon |
+| `src-tauri/src/lookup.rs` | Open Library, AniList, TVmaze, TMDB/Wikipedia lookups and cover downloads |
 | `src-tauri/src/lib.rs` | Tauri commands (the API the UI calls) |
 | `src/lib/api.ts` | typed wrappers for those commands |
 | `src/views/` | Home (grid canvas), Journal, Notes, Habits, Settings, Welcome |

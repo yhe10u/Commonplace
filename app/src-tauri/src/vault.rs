@@ -21,6 +21,9 @@ pub struct Vault {
     pub root: PathBuf,
     db: Mutex<Connection>,
     registry: std::sync::RwLock<Registry>,
+    /// Paths this process wrote in the last few seconds. Watcher events for
+    /// any other path come from outside (an editor, sync, or the Claude server).
+    touched: Mutex<std::collections::HashMap<String, std::time::Instant>>,
     watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
 }
 
@@ -49,7 +52,7 @@ impl Vault {
         let conn = index::open(&root.join(".ltms/index.db"))?;
         let registry = crate::modules::load_registry(root);
         index::full_scan(&conn, root, &registry)?;
-        Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), watcher: Mutex::new(None) })
+        Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), touched: Mutex::new(Default::default()), watcher: Mutex::new(None) })
     }
 
     pub fn info(&self) -> VaultInfo {
@@ -72,6 +75,17 @@ impl Vault {
         let reg = crate::modules::load_registry(&self.root);
         *self.registry.write().unwrap_or_else(|e| e.into_inner()) = reg.clone();
         index::full_scan(&self.db(), &self.root, &reg)
+    }
+
+    fn touch(&self, rel: &str) {
+        let mut t = self.touched.lock().unwrap_or_else(|e| e.into_inner());
+        let now = std::time::Instant::now();
+        t.retain(|_, at| now.duration_since(*at).as_secs() < 10);
+        t.insert(rel.to_string(), now);
+    }
+
+    fn touched_recently(&self, rel: &str) -> bool {
+        self.touched.lock().unwrap_or_else(|e| e.into_inner()).get(rel).is_some_and(|at| at.elapsed().as_secs() < 5)
     }
 
     pub fn index(&self, rel: &str) -> Result<bool> {
@@ -101,6 +115,7 @@ impl Vault {
             "{}.ltms-tmp",
             abs.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default()
         ));
+        self.touch(rel);
         fs::write(&tmp, content)?;
         fs::rename(&tmp, &abs)?;
         self.index(rel)?;
@@ -108,6 +123,7 @@ impl Vault {
     }
 
     pub fn remove_to_trash(&self, rel: &str) -> Result<()> {
+        self.touch(rel);
         let abs = self.abs(rel);
         if abs.exists() {
             let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
@@ -125,6 +141,8 @@ impl Vault {
         if let Some(dir) = b.parent() {
             fs::create_dir_all(dir)?;
         }
+        self.touch(from);
+        self.touch(to);
         fs::rename(a, b)?;
         index::remove_file(&self.db(), from)?;
         self.index(to)?;
@@ -175,7 +193,9 @@ impl Vault {
                         } else {
                             index::remove_file(&v.db(), &rel).unwrap_or(false)
                         };
-                        if changed {
+                        // another process (e.g. Claude's MCP server) may already have
+                        // indexed it; still tell the UI when the change wasn't ours
+                        if changed || !v.touched_recently(&rel) {
                             if !modules.contains(&module.to_string()) {
                                 modules.push(module.to_string());
                             }

@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createResource, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
@@ -7,6 +7,15 @@ import { bump, config, fail, setConfig, setThemePref, setVault, themePref, toast
 export default function Settings() {
   const [name, setName] = createSignal<string>(config().name ?? "");
   const [tmdb, setTmdb] = createSignal<string>(config().tmdbKey ?? "");
+  const [claude, { refetch: refetchClaude }] = createResource(() => api.claudeStatus());
+  const claudeCodeCmd = () => `claude mcp add ltms --scope user -- "${claude()?.exe ?? "/Applications/LTMS.app/Contents/MacOS/ltms"}" mcp --vault "${vault()?.path ?? ""}"`;
+  const connectDesktop = async () => {
+    try {
+      await api.claudeDesktopConnect();
+      toast("Connected. Quit and reopen Claude Desktop, then ask it about your journal.");
+      refetchClaude();
+    } catch (e) { fail(e); }
+  };
   const [shortcut, setShortcut] = createSignal("");
   const [recording, setRecording] = createSignal(false);
   api.captureShortcutGet().then(setShortcut).catch(() => {});
@@ -74,6 +83,34 @@ export default function Settings() {
           <input class="input" style={{ width: "260px" }} value={name()} placeholder="e.g. Sam" onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && saveName()} />
           <button class="btn" onClick={saveName}>Save</button>
         </div>
+      </div>
+
+      <div class="card">
+        <h3>✳ Connect Claude</h3>
+        <p>Let Claude read and update this vault: “add Dune to my books”, “log meditation”, “how was my week?”, “make me a recipe tracker”. Claude starts LTMS's built-in connection (an MCP server) and works on your files directly; it can create and change things but has no way to delete. Nothing leaves your Mac except what you send to Claude in that conversation.</p>
+        <Show when={claude()}>
+          {(c) => (
+            <>
+              <Show when={!c().installedInApplications}>
+                <p style={{ color: "var(--rose)" }}>This copy of LTMS isn't in your Applications folder. Connect from the installed app so Claude keeps working after updates.</p>
+              </Show>
+              <div class="row" style={{ "flex-wrap": "wrap", "margin-bottom": "10px" }}>
+                <b style={{ width: "120px" }}>Claude Desktop</b>
+                <Show when={c().desktopFound} fallback={<span class="faint">Not installed on this Mac</span>}>
+                  <span class={c().desktopConnected ? "" : "faint"} style={c().desktopConnected ? { color: "var(--green)" } : undefined}>{c().desktopConnected ? "✓ Connected" : "Not connected"}</span>
+                  <button class="btn sm" onClick={connectDesktop}>{c().desktopConnected ? "Update connection" : "Connect"}</button>
+                </Show>
+              </div>
+              <div class="row" style={{ "align-items": "flex-start" }}>
+                <b style={{ width: "120px", "padding-top": "6px" }}>Claude Code</b>
+                <div class="grow" style={{ "min-width": 0 }}>
+                  <div class="path">{claudeCodeCmd()}</div>
+                  <button class="btn sm" style={{ "margin-top": "6px" }} onClick={() => { navigator.clipboard.writeText(claudeCodeCmd()); toast("Copied. Paste it in Terminal."); }}>Copy command</button>
+                </div>
+              </div>
+            </>
+          )}
+        </Show>
       </div>
 
       <div class="card">

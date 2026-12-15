@@ -172,4 +172,6 @@ export const api = {
   captureOpen: () => invoke<void>("capture_open"),
   captureShortcutGet: () => invoke<string>("capture_shortcut_get"),
   captureShortcutSet: (accel: string) => invoke<string>("capture_shortcut_set", { accel }),
+  claudeStatus: () => invoke<{ exe: string; installedInApplications: boolean; desktopFound: boolean; desktopConnected: boolean }>("claude_status"),
+  claudeDesktopConnect: () => invoke<string>("claude_desktop_connect"),
 };
