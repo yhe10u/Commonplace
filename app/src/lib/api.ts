@@ -1,5 +1,6 @@
 // Typed wrappers around the Rust commands in src-tauri/src/lib.rs.
 import { invoke } from "@tauri-apps/api/core";
+import { sfx } from "./sound";
 
 export interface VaultInfo { path: string; name: string }
 export interface InitInfo { config: Record<string, any>; vault: VaultInfo | null; defaultVaultPath: string }
@@ -108,7 +109,7 @@ export const api = {
 
   journalGet: (date: string) => invoke<Entry>("journal_get", { date }),
   journalSave: (entry: Entry) => invoke<Entry>("journal_save", { entry }),
-  journalDelete: (date: string) => invoke<void>("journal_delete", { date }),
+  journalDelete: (date: string) => invoke<void>("journal_delete", { date }).then((r) => { sfx("delete"); return r; }),
   journalList: (limit: number, before?: string) => invoke<EntrySummary[]>("journal_list", { limit, before }),
   journalRange: (from: string, to: string) => invoke<DayPoint[]>("journal_range", { from, to }),
   journalStats: (today: string) => invoke<JournalStats>("journal_stats", { today }),
@@ -124,11 +125,11 @@ export const api = {
   habits: () => invoke<Habit[]>("habits_list"),
   habitGet: (id: string) => invoke<Habit>("habit_get", { id }),
   habitSave: (habit: Habit, today: string) => invoke<Habit>("habit_save", { habit, today }),
-  habitDelete: (id: string) => invoke<void>("habit_delete", { id }),
+  habitDelete: (id: string) => invoke<void>("habit_delete", { id }).then((r) => { sfx("delete"); return r; }),
   habitsReorder: (ids: string[]) => invoke<void>("habits_reorder", { ids }),
   checkins: (from: string, to: string) => invoke<Checkin[]>("checkins_range", { from, to }),
   setCheckin: (date: string, habit: string, value: number | null, note?: string) =>
-    invoke<void>("checkin_set", { date, habit, value, note }),
+    invoke<void>("checkin_set", { date, habit, value, note }).then((r) => { sfx(value ? "check" : "uncheck"); return r; }),
   habitSummary: (today: string) => invoke<HabitSummary>("habits_summary", { today }),
   habitHeatmap: (from: string, to: string, habit?: string) => invoke<HeatDay[]>("habits_heatmap", { from, to, habit }),
   habitsDoneOn: (date: string) => invoke<Habit[]>("habits_done_on", { date }),
@@ -144,7 +145,7 @@ export const api = {
   noteGet: (path: string) => invoke<Note>("note_get", { path }),
   noteCreate: (title: string, kind: NoteKind, body?: string) => invoke<Note>("note_create", { title, kind, body }),
   noteSave: (note: Note) => invoke<Note>("note_save", { note }),
-  noteDelete: (path: string) => invoke<void>("note_delete", { path }),
+  noteDelete: (path: string) => invoke<void>("note_delete", { path }).then((r) => { sfx("delete"); return r; }),
   noteUnlinked: (path: string) => invoke<Mention[]>("note_unlinked", { path }),
   noteLinkMention: (src: string, title: string) => invoke<boolean>("note_link_mention", { src, title }),
   noteGraph: (path: string, depth = 2) => invoke<Graph>("note_graph", { path, depth }),
@@ -157,14 +158,14 @@ export const api = {
   noteRelated: (path: string) => invoke<(Omit<NoteSummary, "kind"> & { kind: NoteKind | "journal" | "record" })[]>("note_related", { path }),
   modules: () => invoke<Module[]>("modules_list"),
   moduleSave: (module: Module) => invoke<Module>("module_save", { module }),
-  moduleDelete: (id: string) => invoke<void>("module_delete", { id }),
+  moduleDelete: (id: string) => invoke<void>("module_delete", { id }).then((r) => { sfx("delete"); return r; }),
   moduleRenameOption: (id: string, field: string, old: string, value: string) => invoke<number>("module_rename_option", { id, field, old, new: value }),
   moduleTemplates: () => invoke<Module[]>("module_templates"),
   records: (module: string) => invoke<RecordData[]>("records_list", { module }),
   recordGet: (path: string) => invoke<RecordData>("record_get", { path }),
   recordCreate: (module: string, title: string, values?: Record<string, any>) => invoke<RecordData>("record_create", { module, title, values }),
   recordSave: (record: RecordData) => invoke<RecordData>("record_save", { record }),
-  recordDelete: (path: string) => invoke<void>("record_delete", { path }),
+  recordDelete: (path: string) => invoke<void>("record_delete", { path }).then((r) => { sfx("delete"); return r; }),
   calEvents: (from: string, to: string) => invoke<CalEvent[]>("calendar_events", { from, to }),
   calLayers: () => invoke<CalLayer[]>("calendar_layers"),
   calConfig: () => invoke<CalConfig>("calendar_config"),
@@ -179,7 +180,7 @@ export const api = {
   eventGet: (path: string) => invoke<CalEvent>("event_get", { path }),
   eventSave: (event: Partial<CalEvent> & { title: string; date: string }) => invoke<CalEvent>("event_save", { event }),
   eventSkip: (path: string, date: string) => invoke<void>("event_skip", { path, date }),
-  eventDelete: (path: string) => invoke<void>("event_delete", { path }),
+  eventDelete: (path: string) => invoke<void>("event_delete", { path }).then((r) => { sfx("delete"); return r; }),
   lookupSearch: (provider: LookupProvider, query: string) => invoke<LookupItem[]>("lookup_search", { provider, query }),
   coverDownload: (url: string, title: string) => invoke<string>("cover_download", { url, title }),
   journalAppend: (date: string, text: string) => invoke<Entry>("journal_append", { date, text }),

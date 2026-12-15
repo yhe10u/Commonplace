@@ -79,7 +79,7 @@ kbd { font: 11px var(--sans); color: var(--faint); border: 1px solid var(--line2
 .side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 46px 10px 12px; min-height: 0 }
 .drag { position: fixed; top: 0; left: 0; right: 0; height: 38px; z-index: 1 }
 .vault-badge { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; margin-bottom: 10px }
-.vault-badge b { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, var(--accent), var(--pink, #c76b4a)); display: grid; place-items: center; font-size: 12px; color: #1a1208; flex: none }
+.vault-badge b { width: 26px; height: 26px; border-radius: 7px; background: var(--text); display: grid; place-items: center; font-size: 12px; color: var(--bg); flex: none }
 .vault-badge div { min-width: 0 } .vault-badge .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500 }
 .vault-badge small { color: var(--faint); display: block; font-size: 11px }
 .search-btn { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; color: var(--faint); margin-bottom: 14px; width: 100%; text-align: left }
@@ -108,9 +108,11 @@ main { overflow: auto; position: relative; min-width: 0 }
 .modal .foot { display: flex; gap: 8px; margin-top: 16px; align-items: center }
 @keyframes fade { from { opacity: 0 } }
 @keyframes pop { from { opacity: 0; transform: scale(.97) translateY(4px) } }
-.toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 80; align-items: center }
-.toast { background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 14px; box-shadow: var(--shadow); animation: pop .15s; max-width: 520px }
-.toast.error { border-color: var(--rose); color: var(--rose) }
+/* Sonner toasts, in the theme's colours */
+[data-sonner-toaster] { --width: 380px; font-family: var(--sans) }
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: var(--shadow); font: 13px/1.4 var(--sans); padding: 10px 14px }
+[data-sonner-toaster] [data-sonner-toast][data-type="error"] { color: var(--rose) }
+[data-sonner-toaster] [data-sonner-toast] [data-button] { background: var(--accent); color: var(--accent-ink); border-radius: 6px; font: 600 12px var(--sans) }
 .ctx { position: fixed; z-index: 70; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; padding: 4px; box-shadow: var(--shadow); min-width: 160px; animation: pop .1s }
 .ctx button { display: flex; width: 100%; text-align: left; padding: 6px 10px; border-radius: 6px; gap: 8px }
 .ctx button:hover { background: var(--card2) }
@@ -132,7 +134,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .welcome .box { width: 520px }
 .welcome h1 { font: 600 34px/1.15 var(--serif); margin: 18px 0 8px }
 .welcome p { color: var(--muted); margin-bottom: 22px; font-size: 14.5px; line-height: 1.55 }
-.welcome .logo { width: 54px; height: 54px; border-radius: 15px; background: linear-gradient(135deg, var(--accent), var(--pink, #c76b4a)); display: grid; place-items: center; font: 700 22px var(--serif); color: #1a1208 }
+.welcome .logo { width: 54px; height: 54px; border-radius: 15px; background: var(--text); color: var(--bg); display: grid; place-items: center; font: 700 22px var(--serif); color: var(--bg) }
 .choice { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 10px; cursor: pointer; width: 100%; text-align: left }
 .choice:hover { border-color: var(--accent) }
 .choice .i { font-size: 20px; width: 30px; text-align: center }
@@ -166,7 +168,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .pw small { display: block; color: var(--faint); font-size: 11px }
 
 /* greeting */
-.w.greet { background: linear-gradient(135deg, var(--hero) 0%, var(--card) 62%) }
+.w.greet { background: var(--hero) }
 .greet .date { color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase }
 .greet h2 { font: 500 23px/1.25 var(--serif); margin: 6px 0 auto }
 .greet h2 span { color: var(--muted) }
@@ -176,7 +178,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .moods { display: flex; gap: 4px }
 .moods button { width: 32px; height: 32px; border-radius: 8px; font-size: 17px; background: var(--inset); border: 1px solid transparent; transition: transform .1s }
 .moods button:hover { transform: scale(1.1) }
-.moods button.sel { border-color: var(--accent); background: var(--accent-soft) }
+.moods button.sel { border-color: var(--data, var(--accent)); background: var(--data-soft, var(--accent-soft)) }
 .moods.sm button { width: 28px; height: 28px; font-size: 15px }
 
 /* scorecard */
@@ -229,8 +231,8 @@ main { overflow: auto; position: relative; min-width: 0 }
 .mcal button { padding: 4px 0; border-radius: 6px; position: relative; color: var(--muted); font-size: 11.5px }
 .mcal button:hover { background: var(--card2) }
 .mcal button.o { color: var(--line2) }
-.mcal button.j::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent) }
-.mcal button.t { color: var(--accent); font-weight: 700 }
+.mcal button.j::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--data, var(--accent)) }
+.mcal button.t { color: var(--data, var(--accent)); font-weight: 700 }
 .mcal button.sel { background: var(--accent); color: var(--accent-ink); font-weight: 700 }
 .mcal-h { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; font-weight: 600 }
 
@@ -290,7 +292,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .cm-wikilink { border-bottom: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); cursor: pointer }
 .cm-wikilink:hover { background: var(--accent-soft); border-radius: 3px }
 .cm-task { display: inline-grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid var(--line2); border-radius: 4px; vertical-align: -2px; margin-right: 2px; cursor: pointer; font-size: 11px; color: transparent; font-family: var(--sans) }
-.cm-task.done { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+.cm-task.done { background: var(--data, var(--accent)); border-color: var(--data, var(--accent)); color: var(--accent-ink) }
 .cm-task-done-line { color: var(--faint); text-decoration: line-through }
 .cm-tooltip-autocomplete { background: var(--panel) !important; border: 1px solid var(--line2) !important; border-radius: 10px !important; box-shadow: var(--shadow); overflow: hidden; font: 13px var(--sans) }
 .cm-tooltip-autocomplete ul li { padding: 5px 10px !important; color: var(--text) }
@@ -301,7 +303,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .hgrid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); gap: 16px; align-items: start }
 .htable { width: 100%; border-collapse: collapse; font-size: 12.5px }
 .htable th { font-weight: 500; color: var(--faint); font-size: 11px; padding: 0 0 8px; text-align: center }
-.htable th.t { color: var(--accent) }
+.htable th.t { color: var(--data, var(--accent)) }
 .htable th:first-child { text-align: left }
 .htable td { padding: 6px 0; text-align: center; border-top: 1px solid var(--line) }
 .htable td:first-child { text-align: left }
@@ -316,8 +318,8 @@ main { overflow: auto; position: relative; min-width: 0 }
 .cell.part { background: color-mix(in srgb, var(--hc) 35%, transparent); border-color: var(--hc); color: var(--text) }
 .cell.off { border-style: dashed; opacity: .45 }
 .cell.fut { opacity: .3; cursor: default; transform: none }
-.cell.t { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent) }
-.streak { font-weight: 600; color: var(--accent); white-space: nowrap }
+.cell.t { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--data, var(--accent)) }
+.streak { font-weight: 600; color: var(--data, var(--accent)); white-space: nowrap }
 .ring { display: flex; gap: 18px; align-items: center }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px }
 .stat { background: var(--card2); border-radius: 10px; padding: 10px 12px }
@@ -391,7 +393,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .pill-opt.pick:hover { opacity: .85 }
 .pill-opt.pick.sel { opacity: 1; border-color: var(--oc) }
 .pills { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center }
-.stars { color: var(--accent); letter-spacing: 1px }
+.stars { color: var(--data, var(--accent)); letter-spacing: 1px }
 .num { font-variant-numeric: tabular-nums }
 .link { color: var(--blue); cursor: pointer; text-decoration: none } .link:hover { text-decoration: underline }
 .coll-empty { text-align: center; padding: 60px 20px; color: var(--muted) }
@@ -419,8 +421,8 @@ main { overflow: auto; position: relative; min-width: 0 }
 .fe-check { width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--line2); display: inline-grid; place-items: center; font-size: 12px; color: #111 }
 .fe-check.on { background: var(--green); border-color: var(--green) }
 .fe-stars button { color: var(--line2); font-size: 15px; padding: 0 1px }
-.fe-stars button.on { color: var(--accent) }
-.fe-stars button:hover { color: var(--accent) }
+.fe-stars button.on { color: var(--data, var(--accent)) }
+.fe-stars button:hover { color: var(--data, var(--accent)) }
 .fe-choice { cursor: pointer; display: inline-flex; min-height: 24px; align-items: center; padding: 2px 4px; border-radius: 6px; width: 100% }
 .fe-choice:hover { background: var(--card2) }
 .fe-rel { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center }
@@ -535,15 +537,15 @@ body.dragging-any, body.dragging-any * { cursor: grabbing !important; user-selec
 /* year */
 .yg { display: grid; grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)); gap: 14px 16px; justify-items: center }
 .ym h5 { font-size: 11.5px; margin-bottom: 4px; font-weight: 600; cursor: pointer }
-.ym h5.cur { color: var(--accent) }
+.ym h5.cur { color: var(--data, var(--accent)) }
 .ym .dd { display: grid; grid-template-columns: repeat(7, 16px); grid-auto-rows: 16px; gap: 2px }
 .ym .dd span { border-radius: 3px; font-size: 8.5px; display: grid; place-items: center; color: var(--muted); position: relative }
 .ym .dd .dn { color: var(--faint) }
 .ym .dd .d { cursor: pointer }
 .ym .dd .d:hover { outline: 1px solid var(--line2) }
 .ym .dd .d.ev::after { content: ""; position: absolute; bottom: 1px; width: 3px; height: 3px; border-radius: 50%; background: var(--blue) }
-.ym .dd .d.wk { box-shadow: inset 0 0 0 1px var(--accent) }
-.ym .dd .d.t { color: var(--accent); font-weight: 700 }
+.ym .dd .d.wk { box-shadow: inset 0 0 0 1px var(--data, var(--accent)) }
+.ym .dd .d.t { color: var(--data, var(--accent)); font-weight: 700 }
 .ym .dd .d.sel { background: var(--accent) !important; color: var(--accent-ink); font-weight: 700 }
 /* month */
 .mhd { display: grid; grid-template-columns: repeat(7, 1fr); font-size: 10.5px; color: var(--faint); text-align: center; padding: 6px 0; flex: none }
@@ -553,10 +555,10 @@ body.dragging-any, body.dragging-any * { cursor: grabbing !important; user-selec
 .mc:hover { background: var(--card2) }
 .mc .n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; color: var(--muted) }
 .mc.o .n { color: var(--line2) }
-.mc.wk { background: color-mix(in srgb, var(--accent) 5%, transparent) }
+.mc.wk { background: color-mix(in srgb, var(--data, var(--accent)) 5%, transparent) }
 .mc.sel { background: var(--accent-soft) }
-.mc.today .n { background: var(--accent); color: var(--accent-ink); font-weight: 700 }
-.mchip { display: block; font-size: 10.5px; border-radius: 4px; padding: 0 5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--c) 20%, transparent); border-left: 2px solid var(--c) }
+.mc.today .n { background: var(--data, var(--accent)); color: var(--accent-ink); font-weight: 700 }
+.mchip { display: block; font-size: 10.5px; border-radius: 4px; padding: 0 5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--c) 20%, transparent) }
 .mc .more { font-size: 10px; color: var(--faint); padding-left: 5px }
 .mdots { display: none; gap: 2px; justify-content: center; margin-top: 1px }
 .mdots i { width: 4px; height: 4px; border-radius: 50% }
@@ -565,7 +567,7 @@ body.dragging-any, body.dragging-any * { cursor: grabbing !important; user-selec
 .tlh { display: grid; position: sticky; top: 0; background: var(--card); z-index: 3; border-bottom: 1px solid var(--line) }
 .tlh span { padding: 6px 0; text-align: center; font-size: 10.5px; color: var(--faint); cursor: pointer; border-radius: 8px }
 .tlh b { display: block; font-size: 16px; color: var(--text); font-weight: 600 }
-.tlh .today b { color: var(--accent) }
+.tlh .today b { color: var(--data, var(--accent)) }
 .tlh .sel { background: var(--accent-soft) }
 .tla { display: grid; border-bottom: 1px solid var(--line); font-size: 10.5px; position: sticky; top: 46px; background: var(--card); z-index: 2 }
 .cal-pane:last-child .tla, .tla:first-child { top: 0 }
@@ -577,8 +579,8 @@ body.dragging-any, body.dragging-any * { cursor: grabbing !important; user-selec
 .hrs { position: relative }
 .hrs span { position: absolute; right: 6px; font-size: 9.5px; color: var(--faint); transform: translateY(-50%) }
 .tcol { position: relative; border-left: 1px solid var(--line); cursor: copy }
-.tcol.today { background: color-mix(in srgb, var(--accent) 4%, transparent) }
-.ev { position: absolute; border-radius: 6px; padding: 2px 6px; font-size: 11px; line-height: 1.25; background: color-mix(in srgb, var(--c) 24%, var(--card)); border-left: 3px solid var(--c); overflow: hidden; cursor: pointer; z-index: 1 }
+.tcol.today { background: color-mix(in srgb, var(--data, var(--accent)) 4%, transparent) }
+.ev { position: absolute; border-radius: 6px; padding: 2px 6px; font-size: 11px; line-height: 1.25; background: color-mix(in srgb, var(--c) 22%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); overflow: hidden; cursor: pointer; z-index: 1 }
 .ev:hover { filter: brightness(1.08) }
 .ev small { display: block; color: var(--muted); font-size: 10px }
 .now { position: absolute; left: 0; right: 0; height: 2px; background: var(--rose); z-index: 2; pointer-events: none }
@@ -643,8 +645,8 @@ body.capture-body { background: var(--panel) }
 .gcanvas:active { cursor: grabbing }
 .gleg { padding: 8px 12px; border-top: 1px solid var(--line) }
 /* embeds & block ids */
-.cm-embed { margin: 4px 0 10px; border-left: 3px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; padding: 6px 12px 8px; font-size: .9em }
-.cm-embed-h { font: 600 11px var(--sans); color: var(--accent); cursor: pointer; margin-bottom: 4px; letter-spacing: .02em }
+.cm-embed { margin: 4px 0 10px; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 12px 8px; font-size: .9em }
+.cm-embed-h { font: 600 11px var(--sans); color: var(--muted); cursor: pointer; margin-bottom: 4px; letter-spacing: .02em }
 .cm-embed-h:hover { text-decoration: underline }
 .cm-embed-b { white-space: pre-wrap; color: var(--body); line-height: 1.6 }
 .cm-embed-b.missing { color: var(--faint); font-style: italic }
@@ -656,3 +658,14 @@ body.capture-body { background: var(--panel) }
 /* Google Calendar section in Calendar → ⚙ */
 .gsync { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--card2) }
 .gsync .card-h { margin-bottom: 6px }
+
+/* Lucide icons */
+.lic { flex: none; vertical-align: -2.5px }
+.icon-btn .lic, .nav .ic .lic { vertical-align: middle }
+.fe-stars button.on .lic { fill: currentColor }
+
+/* Kobalte dialogs: backdrop and centring (the dialog itself keeps .modal) */
+.k-overlay { animation: fade .12s }
+.k-pos { position: fixed; inset: 0; display: grid; place-items: center; z-index: 51; pointer-events: none }
+.k-pos > .modal { pointer-events: auto; animation: none }
+.ctx, .num-pop, [data-sonner-toaster] { pointer-events: auto }

@@ -13,6 +13,7 @@ import { ask } from "../components/Dialog";
 import { ViewEditor } from "./Builder";
 import { startPointerDrag } from "../lib/drag";
 import LookupDialog, { providerName } from "../components/Lookup";
+import { G } from "../components/Icon";
 
 export default function Collection() {
   const id = () => route().module ?? "";
@@ -74,11 +75,11 @@ export default function Collection() {
           <>
             <div class="top">
               <div>
-                <h1><span class="coll-icon" style={{ background: `color-mix(in srgb, ${m().color || "var(--accent)"} 18%, transparent)` }}>{m().icon}</span>{m().name}</h1>
+                <h1><span class="coll-icon" style={{ background: `color-mix(in srgb, ${m().color || "var(--data, var(--accent))"} 18%, transparent)` }}>{m().icon}</span>{m().name}</h1>
                 <div class="sub">{m().description || `${m().count ?? 0} records`} · <span class="faint">{m().folder}/</span></div>
               </div>
               <div class="acts">
-                <button class="btn" onClick={() => setBuilderFor(m().id)}>⚙ Edit collection</button>
+                <button class="btn" onClick={() => setBuilderFor(m().id)}><G c="⚙" /> Edit collection</button>
                 <button class="btn pri" onClick={addNew}>{m().lookup ? "＋ Add with lookup" : "＋ New"}</button>
               </div>
             </div>
@@ -102,10 +103,10 @@ export default function Collection() {
                   { label: "Table", icon: "☰", action: () => addView("table") },
                   { label: "Board", icon: "▥", action: () => addView("board") },
                   { label: "Gallery", icon: "▦", action: () => addView("gallery") },
-                ])}>＋ View</button>
+                ])}><G c="＋" /> View</button>
               </div>
               <input class="input" style={{ width: "220px" }} placeholder="⌕ Search…" value={search()} onInput={(e) => setSearch(e.currentTarget.value)} />
-              <Show when={view()}><button class="btn" onClick={() => setEditingView(view()!)} title="Sort, filter, group and choose fields">⚙ View</button></Show>
+              <Show when={view()}><button class="btn" onClick={() => setEditingView(view()!)} title="Sort, filter, group and choose fields"><G c="⚙" /> View</button></Show>
             </div>
             <Show when={view()?.filters.length || view()?.sortBy}>
               <div class="view-chips">
@@ -120,7 +121,7 @@ export default function Collection() {
                 <div style={{ "font-size": "40px" }}>{m().icon}</div>
                 <h3>No {m().name.toLowerCase()} yet</h3>
                 <p>Each one becomes a Markdown file in <code>{m().folder}/</code>, with its fields at the top.</p>
-                <button class="btn pri" onClick={addNew}>＋ Add the first one</button>
+                <button class="btn pri" onClick={addNew}><G c="＋" /> Add the first one</button>
               </div>
             }>
               <Show when={view()?.type === "board"}><Board module={m()} view={view()!} records={shown()} setValue={setValue} create={create} open={openRecord} /></Show>
@@ -228,7 +229,7 @@ function Board(p: {
                 <button class="badd" onClick={async () => {
                   const r = await p.create("", col.value ? { [field()!.key]: field()!.type === "multi_select" ? [col.value] : col.value } : {});
                   if (r) p.open(r.path);
-                }}>＋ New</button>
+                }}><G c="＋" /> New</button>
               </div>
             );
           }}
@@ -313,7 +314,7 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
               style={{ "grid-column": `span ${size()[0]}`, "grid-row": `span ${size()[1]}` }}
               onClick={() => p.open(r.path)} onContextMenu={(e) => menu(e, r.path)}>
               <Show when={isImageUrl(cover())} fallback={
-                <div class="gcover" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${p.module.color || "var(--accent)"} 55%, var(--card2)), var(--card2))` }}>
+                <div class="gcover" style={{ background: `color-mix(in srgb, ${p.module.color || "var(--data, var(--accent))"} 30%, var(--card2))` }}>
                   <span>{r.title.slice(0, 1)}</span>
                 </div>
               }>
@@ -410,14 +411,14 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
             <div class="rp-top">
               <span class="faint">{p.module.icon} {p.module.name}</span>
               <span class="faint" style={{ "margin-left": "auto", "font-size": "11.5px" }}>{status()}</span>
-              <Show when={p.module.lookup}><button class="btn sm" onClick={() => { flushBody(); p.onLookup(r()); }} title={`Fill fields from ${providerName(p.module.lookup!.provider)?.source}`}>⟳ Look up</button></Show>
+              <Show when={p.module.lookup}><button class="btn sm" onClick={() => { flushBody(); p.onLookup(r()); }} title={`Fill fields from ${providerName(p.module.lookup!.provider)?.source}`}><G c="⟳" /> Look up</button></Show>
               <button class="icon-btn" onClick={(e) => openMenu(e, [
                 { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${r().title}]]`) },
                 { label: "Show file in Finder", icon: "📁", action: () => api.reveal(r().path) },
                 { sep: true, label: "" },
                 { label: "Delete", icon: "🗑", danger: true, action: remove },
-              ])}>⋯</button>
-              <button class="icon-btn" onClick={() => { flushBody(); p.onClose(); }} title="Close">✕</button>
+              ])}><G c="⋯" /></button>
+              <button class="icon-btn" onClick={() => { flushBody(); p.onClose(); }} title="Close"><G c="✕" /></button>
             </div>
             <input class="title-input" style={{ "font-size": "26px" }} value={title()} onInput={(e) => setTitle(e.currentTarget.value)} onBlur={commitTitle}
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setTitle(r().title); e.currentTarget.blur(); } }} />
@@ -436,7 +437,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
               onChange={(body) => { setRec({ ...rec()!, body }); bodyDirty = true; clearTimeout(bodyTimer); bodyTimer = window.setTimeout(flushBody, 700); }}
               placeholder="Notes, quotes, thoughts… Type [[ to link." />
             <Show when={backlinks()?.length}>
-              <div class="card-h" style={{ "margin-top": "16px" }}>↙ Linked from<span class="more">{backlinks()!.length}</span></div>
+              <div class="card-h" style={{ "margin-top": "16px" }}><G c="↙" /> Linked from<span class="more">{backlinks()!.length}</span></div>
               <For each={backlinks()}>
                 {(b) => <div role="button" tabindex="0" class="li" onClick={() => followLink(b.date ?? b.title)}><div class="t">{b.title || b.date}</div><div class="x">{b.snippet}</div></div>}
               </For>

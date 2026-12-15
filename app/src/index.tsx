@@ -1,6 +1,7 @@
 /* @refresh reload */
 import { render } from "solid-js/web";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import "solid-sonner/styles.css";
 import "./styles.css";
 import "./themes.css";
 import App from "./App";

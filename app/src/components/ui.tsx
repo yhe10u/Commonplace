@@ -1,8 +1,10 @@
 import { createSignal, For, onCleanup, onMount, Show, createMemo, type JSX } from "solid-js";
-import { Portal } from "solid-js/web";
 import { type HeatDay } from "../lib/api";
 import { DAYS, MOODS, MOOD_LABELS, monthGrid, monthTitle, parse, today as todayStr, addDays, shortDate } from "../lib/dates";
-import { toasts } from "../lib/store";
+import { Toaster } from "solid-sonner";
+import { Dialog } from "@kobalte/core/dialog";
+import { Motion } from "solid-motionone";
+import { G } from "../components/Icon";
 
 // ---------- modal ----------
 const modalStack: symbol[] = [];
@@ -16,15 +18,28 @@ export function Modal(p: { title: JSX.Element; onClose: () => void; children: JS
   };
   onMount(() => { modalStack.push(me); window.addEventListener("keydown", onKey, true); });
   onCleanup(() => { modalStack.splice(modalStack.indexOf(me), 1); window.removeEventListener("keydown", onKey, true); });
+  // Kobalte (MIT) Dialog: focus trap, focus return, screen-reader labelling.
+  // Our own context menus, number pop-ups and toasts live outside the dialog;
+  // using them must not close it.
+  const ours = (e: Event) => {
+    const t = e.target as Element | null;
+    if (t?.closest?.(".ctx, .num-pop, [data-sonner-toaster]")) e.preventDefault();
+  };
   return (
-    <Portal>
-      <div class="overlay" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>
-        <div class={`modal ${p.class ?? ""}`} style={p.width ? { width: `${p.width}px` } : undefined}>
-          <h3>{p.title}<button class="icon-btn spacer" onClick={p.onClose} title="Close">✕</button></h3>
-          {p.children}
+    <Dialog open onOpenChange={(o) => !o && p.onClose()} preventScroll={false}>
+      <Dialog.Portal>
+        <Dialog.Overlay class="overlay k-overlay" />
+        <div class="k-pos">
+          <Dialog.Content class={`modal ${p.class ?? ""}`} style={p.width ? { width: `${p.width}px` } : undefined}
+            onInteractOutside={ours} onFocusOutside={ours} onEscapeKeyDown={(e) => e.preventDefault()}>
+            <Motion.div initial={{ opacity: 0, scale: 0.97, y: 6 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.16, easing: [0.2, 0.8, 0.2, 1] }}>
+              <Dialog.Title as="h3">{p.title}<Dialog.CloseButton class="icon-btn spacer" aria-label="Close"><G c="✕" /></Dialog.CloseButton></Dialog.Title>
+              {p.children}
+            </Motion.div>
+          </Dialog.Content>
         </div>
-      </div>
-    </Portal>
+      </Dialog.Portal>
+    </Dialog>
   );
 }
 
@@ -54,7 +69,7 @@ export function ContextMenuHost() {
             {(it) =>
               it.sep ? <hr /> : (
                 <button style={it.danger ? { color: "var(--rose)" } : undefined} onClick={() => { close(); it.action?.(); }}>
-                  <span style={{ width: "16px" }}>{it.icon}</span>{it.label}
+                  <span style={{ width: "16px", display: "inline-grid", "place-items": "center" }}><G c={it.icon} size={14} /></span>{it.label}
                 </button>
               )
             }
@@ -66,11 +81,7 @@ export function ContextMenuHost() {
 }
 
 export function Toasts() {
-  return (
-    <div class="toasts">
-      <For each={toasts()}>{(t) => <div class={`toast ${t.kind}`}>{t.text}</div>}</For>
-    </div>
-  );
+  return <Toaster position="bottom-center" gap={8} visibleToasts={4} closeButton={false} toastOptions={{ class: "ltms-toast" }} />;
 }
 
 // ---------- mood ----------
@@ -105,9 +116,9 @@ export function MiniCalendar(p: { selected?: string; marks?: Set<string>; onPick
     <div>
       <div class="mcal-h">
         <span class="grow">{monthTitle(month())}</span>
-        <button class="icon-btn" onClick={() => shift(-1)}>‹</button>
+        <button class="icon-btn" onClick={() => shift(-1)}><G c="‹" /></button>
         <button class="icon-btn" onClick={() => { setMonth(t); p.onMonth?.(t); }} title="This month">•</button>
-        <button class="icon-btn" onClick={() => shift(1)}>›</button>
+        <button class="icon-btn" onClick={() => shift(1)}><G c="›" /></button>
       </div>
       <div class="mcal">
         <For each={DAYS}>{(d) => <span class="dn">{d[0]}</span>}</For>

@@ -8,6 +8,7 @@ import { FIELD_TYPES, isChoice, OPTION_COLORS } from "../lib/collections";
 import { bump, fail, openCollection, setBuilderFor, toast } from "../lib/store";
 import { Modal } from "../components/ui";
 import { ask } from "../components/Dialog";
+import { G } from "../components/Icon";
 
 const ICONS = ["📚", "🎬", "🌸", "◆", "🎮", "🎧", "🍳", "✈️", "💡", "👥", "🏋️", "🪴", "💰", "🎓", "🧪", "📝", "🗂", "⭐"];
 const COLORS = ["#7aa7e8", "#e87a8f", "#a98ae8", "#e8a25c", "#7cc79a", "#5cc8c0", "#e2b93b", "#9b9aa2"];
@@ -99,7 +100,7 @@ export default function Builder(p: { id: string }) {
               </button>
             )}
           </For>
-          <button class="tpl-card" onClick={() => pick(null)}><span class="ti">＋</span><b>Blank</b><small>Your own fields from scratch.</small><span class="tf">Status</span></button>
+          <button class="tpl-card" onClick={() => pick(null)}><span class="ti"><G c="＋" /></span><b>Blank</b><small>Your own fields from scratch.</small><span class="tf">Status</span></button>
         </div>
       </Show>
 
@@ -171,12 +172,12 @@ export default function Builder(p: { id: string }) {
                     }}>
                     <For each={FIELD_TYPES}>{(t) => <option value={t.type}>{t.label}</option>}</For>
                   </select>
-                  <button class="icon-btn" onClick={() => moveField(i(), -1)} title="Move up">↑</button>
-                  <button class="icon-btn" onClick={() => moveField(i(), 1)} title="Move down">↓</button>
+                  <button class="icon-btn" onClick={() => moveField(i(), -1)} title="Move up"><G c="↑" /></button>
+                  <button class="icon-btn" onClick={() => moveField(i(), 1)} title="Move down"><G c="↓" /></button>
                   <button class="icon-btn" title="Remove field" onClick={() => {
                     set({ fields: draft()!.fields.filter((_, j) => j !== i()) });
                     if (savedKey(f)) toast("Removed. Existing values stay in the record files.");
-                  }}>✕</button>
+                  }}><G c="✕" /></button>
                 </div>
                 <Show when={isChoice(f)}>
                   <div class="opts">
@@ -185,11 +186,11 @@ export default function Builder(p: { id: string }) {
                         <span class="opt-edit" style={{ "--oc": o.color }}>
                           <button class="dot" title="Change color" onClick={() => setField(i(), { options: f.options!.map((x, k) => (k === oi() ? { ...x, color: OPTION_COLORS[(OPTION_COLORS.indexOf(x.color) + 1) % OPTION_COLORS.length] } : x)) })} />
                           <input value={o.value} size={Math.max(4, o.value.length)} onChange={(e) => renameOption(f, i(), oi(), e.currentTarget.value)} />
-                          <button class="x" onClick={() => setField(i(), { options: f.options!.filter((_, k) => k !== oi()) })}>✕</button>
+                          <button class="x" onClick={() => setField(i(), { options: f.options!.filter((_, k) => k !== oi()) })}><G c="✕" /></button>
                         </span>
                       )}
                     </For>
-                    <button class="btn sm ghost" onClick={() => setField(i(), { options: [...(f.options ?? []), { value: `Option ${(f.options?.length ?? 0) + 1}`, color: OPTION_COLORS[(f.options?.length ?? 0) % OPTION_COLORS.length] }] })}>＋ option</button>
+                    <button class="btn sm ghost" onClick={() => setField(i(), { options: [...(f.options ?? []), { value: `Option ${(f.options?.length ?? 0) + 1}`, color: OPTION_COLORS[(f.options?.length ?? 0) % OPTION_COLORS.length] }] })}><G c="＋" /> option</button>
                   </div>
                 </Show>
                 <Show when={f.type === "relation"}>
@@ -205,7 +206,7 @@ export default function Builder(p: { id: string }) {
               </div>
             )}
           </For>
-          <button class="btn" onClick={() => set({ fields: [...draft()!.fields, { key: "", name: `Field ${draft()!.fields.length + 1}`, type: "text" }] })}>＋ Add field</button>
+          <button class="btn" onClick={() => set({ fields: [...draft()!.fields, { key: "", name: `Field ${draft()!.fields.length + 1}`, type: "text" }] })}><G c="＋" /> Add field</button>
         </Show>
 
         <Show when={tab() === "views"}>
@@ -217,19 +218,19 @@ export default function Builder(p: { id: string }) {
                 <b class="grow" style={{ "font-weight": 500 }}>{v.name}</b>
                 <span class="faint" style={{ "font-size": "12px" }}>{v.type}{v.groupBy ? ` · by ${draft()!.fields.find((f) => f.key === v.groupBy)?.name ?? v.groupBy}` : ""}</span>
                 <button class="btn sm" onClick={() => setEditingView({ ...v, id: v.id || `__${i()}` })}>Edit</button>
-                <Show when={draft()!.views.length > 1}><button class="icon-btn" onClick={() => set({ views: draft()!.views.filter((_, j) => j !== i()) })}>✕</button></Show>
+                <Show when={draft()!.views.length > 1}><button class="icon-btn" onClick={() => set({ views: draft()!.views.filter((_, j) => j !== i()) })}><G c="✕" /></button></Show>
               </div>
             )}
           </For>
           <div class="row">
-            <button class="btn" onClick={() => set({ views: [...draft()!.views, { id: "", name: "Table", type: "table", fields: [], filters: [] }] })}>＋ Table</button>
+            <button class="btn" onClick={() => set({ views: [...draft()!.views, { id: "", name: "Table", type: "table", fields: [], filters: [] }] })}><G c="＋" /> Table</button>
             <button class="btn" onClick={() => {
               const g = draft()!.fields.find((f) => f.type === "status") ?? draft()!.fields.find(isChoice);
               if (!g) return toast("Add a Status or Select field first: a board needs it for columns.");
               set({ views: [...draft()!.views, { id: "", name: "Board", type: "board", groupBy: g.key || undefined, fields: [], filters: [] }] });
               if (!g.key) toast("Save first, then pick the board's column field with Edit.");
-            }}>＋ Board</button>
-            <button class="btn" onClick={() => set({ views: [...draft()!.views, { id: "", name: "Gallery", type: "gallery", cover: draft()!.fields.find((f) => f.type === "url")?.key, fields: [], filters: [] }] })}>＋ Gallery</button>
+            }}><G c="＋" /> Board</button>
+            <button class="btn" onClick={() => set({ views: [...draft()!.views, { id: "", name: "Gallery", type: "gallery", cover: draft()!.fields.find((f) => f.type === "url")?.key, fields: [], filters: [] }] })}><G c="＋" /> Gallery</button>
           </div>
         </Show>
 
@@ -240,7 +241,7 @@ export default function Builder(p: { id: string }) {
 
         <div class="foot">
           <Show when={!isNew}><button class="btn danger" onClick={remove}>Delete collection</button></Show>
-          <Show when={isNew}><button class="btn ghost" onClick={() => setStep("pick")}>‹ Templates</button></Show>
+          <Show when={isNew}><button class="btn ghost" onClick={() => setStep("pick")}><G c="‹" /> Templates</button></Show>
           <button class="btn spacer" onClick={close}>Cancel</button>
           <button class="btn pri" disabled={busy()} onClick={save}>{isNew ? "Create collection" : "Save"}</button>
         </div>
@@ -310,8 +311,8 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
             <For each={fields()}>{(f) => <option value={f.key}>{f.name}</option>}</For>
           </select>
           <div class="seg">
-            <button class={!v().sortDesc ? "on" : ""} onClick={() => set({ sortDesc: false })}>↑ Ascending</button>
-            <button class={v().sortDesc ? "on" : ""} onClick={() => set({ sortDesc: true })}>↓ Descending</button>
+            <button class={!v().sortDesc ? "on" : ""} onClick={() => set({ sortDesc: false })}><G c="↑" /> Ascending</button>
+            <button class={v().sortDesc ? "on" : ""} onClick={() => set({ sortDesc: true })}><G c="↓" /> Descending</button>
           </div>
         </div>
       </div>
@@ -323,8 +324,8 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
                 <input type="checkbox" checked={shown().includes(f.key)} onChange={() => toggleField(f.key)} />
                 <span class="grow">{f.name}</span>
                 <Show when={shown().includes(f.key)}>
-                  <button class="icon-btn" onClick={() => moveField(f.key, -1)}>↑</button>
-                  <button class="icon-btn" onClick={() => moveField(f.key, 1)}>↓</button>
+                  <button class="icon-btn" onClick={() => moveField(f.key, -1)}><G c="↑" /></button>
+                  <button class="icon-btn" onClick={() => moveField(f.key, 1)}><G c="↓" /></button>
                 </Show>
               </div>
             )}
@@ -351,12 +352,12 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
                     </select>
                   </Show>
                 </Show>
-                <button class="icon-btn" onClick={() => set({ filters: v().filters.filter((_, j) => j !== i()) })}>✕</button>
+                <button class="icon-btn" onClick={() => set({ filters: v().filters.filter((_, j) => j !== i()) })}><G c="✕" /></button>
               </div>
             );
           }}
         </For>
-        <button class="btn sm" style={{ "align-self": "flex-start" }} disabled={!fields().length} onClick={() => set({ filters: [...v().filters, { field: fields()[0].key, op: "is", value: "" }] })}>＋ Filter</button>
+        <button class="btn sm" style={{ "align-self": "flex-start" }} disabled={!fields().length} onClick={() => set({ filters: [...v().filters, { field: fields()[0].key, op: "is", value: "" }] })}><G c="＋" /> Filter</button>
       </div>
       <div class="foot">
         <button class="btn spacer" onClick={p.onClose}>Cancel</button>

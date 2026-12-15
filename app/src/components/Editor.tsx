@@ -13,6 +13,7 @@ import { tags as t } from "@lezer/highlight";
 import { api } from "../lib/api";
 import { toast } from "../lib/store";
 import { openMenu } from "./ui";
+import { sfx } from "../lib/sound";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading1, class: "cm-h1" },
@@ -240,7 +241,7 @@ export default function Editor(p: EditorProps) {
     }),
   ];
   const makeState = (doc: string) => EditorState.create({ doc, extensions: extensions() });
-  const copy = (t: string) => { navigator.clipboard.writeText(t); toast(`Copied ${t}. Paste it anywhere to link here.`); };
+  const copy = (t: string) => { navigator.clipboard.writeText(t); sfx("copy"); toast(`Copied ${t}. Paste it anywhere to link here.`); };
   followEmbed = (t) => p.onFollow(t);
 
   onMount(() => {

@@ -6,6 +6,7 @@ import { addDays, greeting, longDate, MOODS, parse, relative, today } from "../l
 import { bump, config, dataVersion, fail, go, openCalendar, openCollection, openHabit, openJournal, openNote, setCaptureOpen } from "../lib/store";
 import { type ChartPoint, Heatmap, HeatLegend, MiniCalendar, MoodChart, MoodPicker, range } from "../components/ui";
 import { logHabit, unitLabel } from "../components/HabitInput";
+import { G } from "../components/Icon";
 
 export interface WidgetProps { widget: Widget; update: (config: Record<string, any>) => void; editing: boolean }
 
@@ -109,18 +110,18 @@ export function HabitsToday(_: WidgetProps) {
   const pct = () => (data()?.sum.todayDue ? Math.round((data()!.sum.todayDone / data()!.sum.todayDue) * 100) : 0);
   return (
     <>
-      <div class="w-h"><span class="t">◉ Today's habits</span><span class="more">{pct()}%</span></div>
+      <div class="w-h"><span class="t"><G c="◉" /> Today's habits</span><span class="more">{pct()}%</span></div>
       <div class="prog"><i style={{ width: `${pct()}%` }} /></div>
       <div class="w-body">
         <For each={rows()} fallback={<div class="empty">No habits yet. <a style={{ color: "var(--accent)", cursor: "pointer" }} onClick={() => go("habits", { habit: "__new" })}>Add one</a></div>}>
           {({ h, s }) => (
             <div role="button" tabindex="0" class={`hrow ${s.doneToday ? "done" : ""}`} style={{ "--hc": h.color, opacity: s.dueToday || s.doneToday ? 1 : 0.5 }} onClick={(e) => logHabit(e, h, today(), s.valueToday)}>
-              <span class="chk">✓</span>
+              <span class="chk"><G c="✓" /></span>
               <span>{h.icon}</span>
               <span class="hn" onDblClick={(e) => { e.stopPropagation(); openHabit(h.id); }}>{h.name}</span>
               <Show when={h.kind !== "check"}><span class="cnt">{s.valueToday}/{h.target} {unitLabel(h)}</span></Show>
               <Show when={h.schedule.type === "per_week"}><span class="cnt">{s.weekDone}/{h.schedule.times} wk</span></Show>
-              <span class="st">🔥 {s.streak}</span>
+              <span class="st"><G c="🔥" /> {s.streak}</span>
             </div>
           )}
         </For>
@@ -241,7 +242,7 @@ export function InboxWidget(p: WidgetProps) {
           )}
         </For>
       </div>
-      <button class="btn sm" style={{ "margin-top": "6px", "align-self": "flex-start" }} onClick={() => setCaptureOpen(true)}>✦ Capture</button>
+      <button class="btn sm" style={{ "margin-top": "6px", "align-self": "flex-start" }} onClick={() => setCaptureOpen(true)}><G c="✦" /> Capture</button>
     </>
   );
 }
@@ -251,7 +252,7 @@ export function RandomNoteWidget(p: WidgetProps) {
   const [note, { refetch }] = createResource(dataVersion, () => api.noteRandom());
   return (
     <>
-      <div class="w-h"><span class="t">{p.widget.config.title || "✦ Rediscover"}</span><button class="more icon-btn" onClick={refetch} title="Another note">↻</button></div>
+      <div class="w-h"><span class="t">{p.widget.config.title || "✦ Rediscover"}</span><button class="more icon-btn" onClick={refetch} title="Another note"><G c="↻" /></button></div>
       <div class="w-body">
         <Show when={note()} fallback={<div class="empty">Write a few notes and they'll resurface here.</div>}>
           {(n) => (

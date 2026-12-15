@@ -6,6 +6,7 @@ import { fail, toast } from "../lib/store";
 import { Modal, openMenu } from "../components/ui";
 import { startPointerDrag } from "../lib/drag";
 import { type WidgetProps } from "./basic";
+import { G } from "../components/Icon";
 
 const COLORS = ["#d4473a", "#e8a25c", "#e2b93b", "#5cae6d", "#2a9d8f", "#3b7ae0", "#7c5bd6", "#c94f9a", "#2b3137", "#8a8a8a"];
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -116,7 +117,7 @@ export function Launchpad(p: WidgetProps) {
         )}
       </For>
       <div role="button" tabindex="0" class="tile add" onClick={() => setEditing({ tile: null, parent })} title="Add a link, app or folder">
-        <div class="ico">＋</div><span class="lbl">Add</span>
+        <div class="ico"><G c="＋" /></div><span class="lbl">Add</span>
       </div>
     </div>
   );
@@ -128,17 +129,17 @@ export function Launchpad(p: WidgetProps) {
 
   return (
     <>
-      <div class="w-h"><span class="t">⌘ {p.widget.config.title || "Launchpad"}</span><span class="more">right-click to edit</span></div>
+      <div class="w-h"><span class="t"><G c="⌘" /> {p.widget.config.title || "Launchpad"}</span><span class="more">right-click to edit</span></div>
       <div class="w-body">{grid(tiles(), [])}</div>
 
       <Show when={path()}>
-        <Modal class="folder-modal" title={<>📁 {crumbs()[crumbs().length - 1]?.name}</>} onClose={() => setPath(null)}>
+        <Modal class="folder-modal" title={<><G c="📁" /> {crumbs()[crumbs().length - 1]?.name}</>} onClose={() => setPath(null)}>
           <div class="crumb">
-            <a onClick={() => setPath(null)} data-drop="crumb:root" classList={{ "crumb-over": over() === "crumb:root" }}>⌂ {p.widget.config.title || "Launchpad"}</a>
+            <a onClick={() => setPath(null)} data-drop="crumb:root" classList={{ "crumb-over": over() === "crumb:root" }}><G c="⌂" /> {p.widget.config.title || "Launchpad"}</a>
             <For each={crumbs()}>
               {(c, i) => (
                 <>
-                  <span>›</span>
+                  <span><G c="›" /></span>
                   {i() === crumbs().length - 1 ? <b>{c.name}</b> : (
                     <a onClick={() => setPath(c.path)} data-drop={`crumb:${c.id}`} classList={{ "crumb-over": over() === `crumb:${c.id}` }}>{c.name}</a>
                   )}
@@ -240,9 +241,9 @@ export function TileEditor(p: { tile: Tile | null; onClose: () => void; onSave: 
     <Modal title={t ? "Edit tile" : "Add to Launchpad"} onClose={p.onClose}>
       <div class="field"><span>Type</span>
         <div class="seg">
-          <button class={kind() === "link" ? "on" : ""} onClick={() => setKind("link")}>🔗 Website</button>
+          <button class={kind() === "link" ? "on" : ""} onClick={() => setKind("link")}><G c="🔗" /> Website</button>
           <button class={kind() === "app" ? "on" : ""} onClick={() => setKind("app")}>▣ App or file</button>
-          <button class={kind() === "folder" ? "on" : ""} onClick={() => setKind("folder")}>📁 Folder</button>
+          <button class={kind() === "folder" ? "on" : ""} onClick={() => setKind("folder")}><G c="📁" /> Folder</button>
         </div>
       </div>
       <Show when={kind() === "link"}>

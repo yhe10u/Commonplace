@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, type VaultInfo } from "../lib/api";
 import { fail, setVault } from "../lib/store";
 import { ask } from "../components/Dialog";
+import { G } from "../components/Icon";
 
 /** Open a vault, asking first if the folder looks like a code project. */
 export async function openVaultSafely(path: string, sample: boolean): Promise<VaultInfo | null> {
@@ -50,15 +51,15 @@ export default function Welcome(p: { defaultPath: string }) {
           You can open the same folder in Obsidian or any text editor.
         </p>
         <button class="choice" disabled={busy()} onClick={() => start(p.defaultPath, sample())}>
-          <span class="i">✦</span>
+          <span class="i"><G c="✦" /></span>
           <div><b>Create a new vault</b><small>{p.defaultPath.replace(/^\/Users\/[^/]+/, "~")}</small></div>
         </button>
         <button class="choice" disabled={busy()} onClick={() => pick(sample())}>
-          <span class="i">📁</span>
+          <span class="i"><G c="📁" /></span>
           <div><b>Create in another folder…</b><small>Pick any folder, e.g. one in iCloud Drive</small></div>
         </button>
         <button class="choice" disabled={busy()} onClick={() => pick(false)}>
-          <span class="i">↺</span>
+          <span class="i"><G c="↺" /></span>
           <div><b>Open an existing vault</b><small>A folder you used with LTMS (or Obsidian) before</small></div>
         </button>
         <label class="check">

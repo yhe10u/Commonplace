@@ -1,3 +1,5 @@
+import { toast as sonner } from "solid-sonner";
+import { sfx } from "./sound";
 // App-wide state: vault, routing, theme, toasts, and a data version that
 // every view watches so it refetches after changes (ours or external edits).
 import { createSignal } from "solid-js";
@@ -33,13 +35,13 @@ export const openCollection = (module: string, record?: string, viewId?: string)
 export const [builderFor, setBuilderFor] = createSignal<string | null>(null);
 
 // ---------- toasts ----------
-export interface Toast { id: number; text: string; kind: "info" | "error" }
-export const [toasts, setToasts] = createSignal<Toast[]>([]);
-let toastId = 0;
-export const toast = (text: string, kind: Toast["kind"] = "info") => {
-  const id = ++toastId;
-  setToasts((t) => [...t, { id, text, kind }]);
-  setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === "error" ? 6000 : 3000);
+// Sonner (solid-sonner, MIT): stacked, swipe-to-dismiss, optional action button
+export type ToastKind = "info" | "error" | "success";
+export const toast = (text: string, kind: ToastKind = "info", action?: { label: string; onClick: () => void }) => {
+  const opts = { action, duration: kind === "error" ? 6000 : 3000 };
+  if (kind === "error") { sonner.error(text, opts); sfx("error"); }
+  else if (kind === "success") sonner.success(text, opts);
+  else sonner(text, opts);
 };
 export const fail = (e: unknown) => toast(String(e), "error");
 
@@ -52,7 +54,7 @@ export const [themePref, setThemePrefSignal] = createSignal<ThemePref>(
 /** Themes ("skins"). Some have a fixed light or dark look; the others follow Light / Auto / Dark. */
 export type Skin = "default" | "minimal" | "paper" | "xp" | "aqua" | "tile" | "terminal";
 export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "dark" }[] = [
-  { id: "default", name: "LTMS", desc: "Teal and pink, light or dark" },
+  { id: "default", name: "LTMS", desc: "Neutral, with teal and pink for your data" },
   { id: "minimal", name: "Minimal", desc: "Hairlines, no boxes, lots of space" },
   { id: "paper", name: "Paper", desc: "Cream notebook with ruled lines", scheme: "light" },
   { id: "xp", name: "Windows XP", desc: "Luna blue, beige, glossy buttons", scheme: "light" },

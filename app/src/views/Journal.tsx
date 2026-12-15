@@ -7,6 +7,7 @@ import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, ope
 import Editor from "../components/Editor";
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
+import { G } from "../components/Icon";
 
 const PROMPTS = [
   "What would make tomorrow feel like a good day?",
@@ -171,9 +172,9 @@ export default function Journal() {
       <div class="top">
         <div><h1>Journal</h1><div class="sub">{stats()?.entries ?? 0} entries · {(stats()?.words ?? 0).toLocaleString()} words · one Markdown file per day</div></div>
         <div class="acts">
-          <button class="btn" onClick={() => nav(-1)} title="Previous day (⌘[)">‹</button>
+          <button class="btn" onClick={() => nav(-1)} title="Previous day (⌘[)"><G c="‹" /></button>
           <button class="btn" onClick={() => openJournal(today())} disabled={date() === today()}>Today</button>
-          <button class="btn" onClick={() => nav(1)} title="Next day (⌘])">›</button>
+          <button class="btn" onClick={() => nav(1)} title="Next day (⌘])"><G c="›" /></button>
         </div>
       </div>
       <div class="jwrap">
@@ -222,13 +223,13 @@ export default function Journal() {
                     { label: "Copy link to this day", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${e().date}]]`) },
                     { sep: true, label: "" },
                     { label: "Delete entry", icon: "🗑", danger: true, action: remove },
-                  ])}>⋯</button>
+                  ])}><G c="⋯" /></button>
                 </div>
                 <input class="title-input" placeholder="Give today a title…" value={e().title} onInput={(ev) => change({ title: ev.currentTarget.value })} />
                 <div class="props">
                   <span class="pk">🙂 Mood</span>
                   <span class="pv"><MoodPicker small value={e().mood} onChange={(m) => change({ mood: m }, true)} /></span>
-                  <span class="pk">⚡ Energy</span>
+                  <span class="pk"><G c="⚡" /> Energy</span>
                   <span class="pv">
                     <span class="dots">
                       <For each={[1, 2, 3, 4, 5]}>{(n) => <button class={(e().energy ?? 0) >= n ? "f" : ""} title={`${n}/5`} onClick={() => change({ energy: e().energy === n ? null : n }, true)} />}</For>
@@ -237,7 +238,7 @@ export default function Journal() {
                   </span>
                   <span class="pk"># Tags</span>
                   <span class="pv">
-                    <For each={e().tags}>{(t) => <span class="chip">{t}<button onClick={() => change({ tags: e().tags.filter((x) => x !== t) }, true)}>✕</button></span>}</For>
+                    <For each={e().tags}>{(t) => <span class="chip">{t}<button onClick={() => change({ tags: e().tags.filter((x) => x !== t) }, true)}><G c="✕" /></button></span>}</For>
                     <input class="tag-input" placeholder="+ add tag" value={tagDraft()}
                       onInput={(ev) => { const v = ev.currentTarget.value; v.endsWith(",") ? (setTagDraft(v), addTag()) : setTagDraft(v); }}
                       onKeyDown={(ev) => {
@@ -247,7 +248,7 @@ export default function Journal() {
                       onBlur={addTag}
                     />
                   </span>
-                  <span class="pk">◉ Habits</span>
+                  <span class="pk"><G c="◉" /> Habits</span>
                   <span class="pv">
                     <For each={habitsDone()} fallback={<span class="faint">None logged</span>}>
                       {(h) => <span class="chip link" onClick={() => openHabit(h.id)}>{h.icon} {h.name}</span>}
@@ -277,14 +278,14 @@ export default function Journal() {
         {/* ---------- right: context ---------- */}
         <div class="jcol jside">
           <div class="card">
-            <div class="card-h">🔥 Streak<span class="more">best {stats()?.bestStreak ?? 0}</span></div>
+            <div class="card-h"><G c="🔥" /> Streak<span class="more">best {stats()?.bestStreak ?? 0}</span></div>
             <div class="big">{stats()?.streak ?? 0} {stats()?.streak === 1 ? "day" : "days"}</div>
             <div class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>{stats()?.writtenToday ? "You wrote today ✓" : "Write today to keep it going"}</div>
-            <Show when={heat()}><Heatmap days={heat()!} color="var(--accent)" cell={10} onPick={(d) => openJournal(d)} label={(d) => `${shortDate(d.date)}: ${d.ratio ? "written" : "no entry"}`} /></Show>
+            <Show when={heat()}><Heatmap days={heat()!} color="var(--data, var(--accent))" cell={10} onPick={(d) => openJournal(d)} label={(d) => `${shortDate(d.date)}: ${d.ratio ? "written" : "no entry"}`} /></Show>
           </div>
 
           <div class="card">
-            <div class="card-h">↺ Linked mentions<span class="more">{backlinks()?.length ?? 0}</span></div>
+            <div class="card-h"><G c="↺" /> Linked mentions<span class="more">{backlinks()?.length ?? 0}</span></div>
             <For each={backlinks()} fallback={<div class="faint" style={{ "font-size": "12px" }}>No other page links here yet. Link this day from another with <code>[[{date()}]]</code>.</div>}>
               {(b) => (
                 <div role="button" tabindex="0" class="li" onClick={() => (b.date ? openJournal(b.date) : followLink(b.title))}>
@@ -298,7 +299,7 @@ export default function Journal() {
 
           <Show when={otd()?.length}>
             <div class="card">
-              <div class="card-h">✦ On this day</div>
+              <div class="card-h"><G c="✦" /> On this day</div>
               <For each={otd()}>
                 {(o) => (
                   <div role="button" tabindex="0" class="li" onClick={() => openJournal(o.date)}>
@@ -312,7 +313,7 @@ export default function Journal() {
           </Show>
 
           <div class="card">
-            <div class="card-h">✎ Prompt<button class="more icon-btn" title="Another prompt" onClick={() => setPrompt(PROMPTS[(PROMPTS.indexOf(prompt()) + 1) % PROMPTS.length])}>↻</button></div>
+            <div class="card-h"><G c="✎" /> Prompt<button class="more icon-btn" title="Another prompt" onClick={() => setPrompt(PROMPTS[(PROMPTS.indexOf(prompt()) + 1) % PROMPTS.length])}><G c="↻" /></button></div>
             <div class="prompt-text">“{prompt()}”</div>
             <button class="btn sm" onClick={() => editorApi?.insert(`\n## ${prompt()}\n`)}>Insert into entry</button>
           </div>

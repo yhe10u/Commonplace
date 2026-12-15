@@ -1,3 +1,4 @@
+import { sfx } from "./sound";
 // Drag and drop built on pointer events. HTML5 drag-and-drop is unreliable in
 // the macOS web view Tauri uses, so cards and tiles use this instead.
 //
@@ -55,6 +56,7 @@ export function startPointerDrag(e: PointerEvent, opts: DragOptions) {
     source.classList.remove("drag-src");
     document.body.classList.remove("dragging-any");
     opts.onOver?.(null);
+    if (targetAt(ev.clientX, ev.clientY)) sfx("drop");
     // Swallow the click the browser may send with this release, so the card
     // doesn't also open. Only for this moment: if no click comes (it usually
     // doesn't when the pointer ended over another element), the next real

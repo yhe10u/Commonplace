@@ -152,6 +152,17 @@
 .skins .nm { padding: 6px 9px 0; font-weight: 600; font-size: 12.5px }
 .skins .ds { padding: 0 9px 8px; font-size: 11px; color: var(--faint) }
 
-/* ================= LTMS (default): teal and pink ================= */
-[data-skin="default"] .w.greet { background: linear-gradient(135deg, var(--hero) 0%, var(--card) 55%, color-mix(in srgb, var(--accent) 14%, var(--card)) 100%) }
-[data-skin="default"] .nav a.on { box-shadow: inset 2px 0 0 var(--pink) }
+
+/* LTMS: a neutral interface; colour only where it carries meaning (--data,
+   charts, mood, streaks, calendars, collections) */
+:root[data-skin="default"] {
+  --accent: #e8f3f2; --accent-ink: #0e1b1b; --accent-soft: rgba(232, 243, 242, .08);
+  --data: #32c9ca; --data-soft: rgba(50, 201, 202, .16);
+  --hero: var(--card);
+}
+:root[data-skin="default"][data-theme="light"] {
+  --accent: #132f2e; --accent-ink: #ffffff; --accent-soft: rgba(19, 47, 46, .07);
+  --data: #178a88; --data-soft: rgba(23, 138, 136, .12);
+  --hero: var(--card);
+}
+[data-skin="default"] .vault-badge b, [data-skin="default"] .welcome .logo { background: var(--text); color: var(--bg) }

@@ -12,6 +12,7 @@ import { Launchpad } from "../widgets/Launchpad";
 import { CollectionChart, CollectionList, CollectionSettings, CollectionStat } from "../widgets/collections";
 import { CustomSettings, CustomWidget } from "../widgets/Custom";
 import { ask } from "../components/Dialog";
+import { G } from "../components/Icon";
 
 interface Kind {
   name: string; icon: string; desc: string; component: Component<WidgetProps>;
@@ -184,8 +185,8 @@ export default function Home() {
                     onPointerDown={(e) => startPointer(e, live(), "move")}
                   >
                     <div class="w-tools" onPointerDown={(e) => e.stopPropagation()}>
-                      <Show when={k().settings}><button class="icon-btn" title="Settings" onClick={() => setConfiguring(live())}>⚙</button></Show>
-                      <button class="icon-btn" title="Remove" onClick={() => remove(id)}>✕</button>
+                      <Show when={k().settings}><button class="icon-btn" title="Settings" onClick={() => setConfiguring(live())}><G c="⚙" /></button></Show>
+                      <button class="icon-btn" title="Remove" onClick={() => remove(id)}><G c="✕" /></button>
                     </div>
                     <Dynamic component={k().component} widget={live()} editing={editing()} update={(c: Record<string, any>) => updateConfig(id, c)} />
                     <div class="rs" onPointerDown={(e) => startPointer(e, live(), "resize")} />
@@ -204,7 +205,7 @@ export default function Home() {
           <For each={Object.entries(KINDS)}>
             {([type, k]) => (
               <button class="pw" onClick={() => add(type)}>
-                <span class="i">{k.icon}</span><div>{k.name}<small>{k.desc}</small></div>
+                <span class="i"><G c={k.icon} /></span><div>{k.name}<small>{k.desc}</small></div>
               </button>
             )}
           </For>
@@ -224,7 +225,7 @@ function WidgetSettings(p: { widget: Widget; kind: Kind; onClose: () => void; on
   const set = (k: string, v: any) => setCfg({ ...cfg(), [k]: v });
   const has = (s: "title" | "metric" | "days" | "collection" | "custom") => p.kind.settings?.includes(s);
   return (
-    <Modal title={<>{p.kind.icon} {p.kind.name}</>} onClose={p.onClose} width={p.widget.type === "custom" ? 680 : undefined}>
+    <Modal title={<><G c={p.kind.icon} /> {p.kind.name}</>} onClose={p.onClose} width={p.widget.type === "custom" ? 680 : undefined}>
       <Show when={has("custom")}>
         <CustomSettings config={cfg()} set={set} />
       </Show>

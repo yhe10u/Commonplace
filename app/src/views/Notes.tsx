@@ -11,6 +11,7 @@ import LocalGraph, { GRAPH_LEGEND, kindColor } from "../components/Graph";
 import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
+import { G } from "../components/Icon";
 
 export const KIND_LABEL: Record<NoteKind, string> = { fleeting: "Fleeting", literature: "Literature", permanent: "Permanent", moc: "Map of content" };
 const KIND_HELP: Record<NoteKind, string> = {
@@ -194,9 +195,9 @@ export default function Notes() {
       <div class="top">
         <div><h1>Notes</h1><div class="sub">{counts()?.total ?? 0} notes · {counts()?.byKind.fleeting ?? 0} in the inbox · one Markdown file per idea</div></div>
         <div class="acts">
-          <button class={`btn ${filter() === "graph" ? "on" : ""}`} onClick={() => setRoute({ ...route(), filter: filter() === "graph" ? "all" : "graph", note: undefined })} title="Map of every page and link">◎ Graph</button>
-          <button class="btn" onClick={() => setCaptureOpen(true)} title="⌘⇧N">✦ Capture</button>
-          <button class="btn pri" onClick={() => newNote()} title="⌘N">＋ New note</button>
+          <button class={`btn ${filter() === "graph" ? "on" : ""}`} onClick={() => setRoute({ ...route(), filter: filter() === "graph" ? "all" : "graph", note: undefined })} title="Map of every page and link"><G c="◎" /> Graph</button>
+          <button class="btn" onClick={() => setCaptureOpen(true)} title="⌘⇧N"><G c="✦" /> Capture</button>
+          <button class="btn pri" onClick={() => newNote()} title="⌘N"><G c="＋" /> New note</button>
         </div>
       </div>
       <Show when={filter() === "graph"}><GraphView /></Show>
@@ -228,7 +229,7 @@ export default function Notes() {
                 <div role="button" tabindex="0" class={`li ${n.path === note()?.path ? "on" : ""}`} onClick={() => openNote(n.path, filter())}>
                   <div class="d"><i class="kdot" style={{ background: kindColor(n.kind) }} />{relative(ymd(new Date(n.updated)))}
                     <Show when={n.seq}><span class="seq">{n.seq}</span></Show>
-                    <Show when={n.linksIn}><span class="spacer" title="Linked from">↙ {n.linksIn}</span></Show>
+                    <Show when={n.linksIn}><span class="spacer" title="Linked from"><G c="↙" /> {n.linksIn}</span></Show>
                   </div>
                   <div class="t">{n.title}</div>
                   <div class="x">{n.excerpt || <span class="faint">Empty</span>}</div>
@@ -265,7 +266,7 @@ export default function Notes() {
                     { label: "Show file in Finder", icon: "📁", action: () => api.reveal(n().path) },
                     { sep: true, label: "" },
                     { label: "Delete note", icon: "🗑", danger: true, action: remove },
-                  ])}>⋯</button>
+                  ])}><G c="⋯" /></button>
                 </div>
                 <input
                   class="title-input"
@@ -277,17 +278,17 @@ export default function Notes() {
                 />
                 <Show when={n().kind === "fleeting"}>
                   <div class="process">
-                    <span>📥 In your inbox.</span>
+                    <span><G c="📥" /> In your inbox.</span>
                     <span class="faint">Process it:</span>
-                    <button class="btn sm" onClick={() => setKind("permanent")}>→ Permanent</button>
-                    <button class="btn sm" onClick={() => setKind("literature")}>→ Literature</button>
+                    <button class="btn sm" onClick={() => setKind("permanent")}><G c="→" /> Permanent</button>
+                    <button class="btn sm" onClick={() => setKind("literature")}><G c="→" /> Literature</button>
                     <button class="btn sm ghost danger" onClick={remove}>Delete</button>
                   </div>
                 </Show>
                 <div class="props">
                   <span class="pk"># Tags</span>
                   <span class="pv">
-                    <For each={n().tags}>{(t) => <span class="chip">{t}<button onClick={() => change({ tags: n().tags.filter((x) => x !== t) }, true)}>✕</button></span>}</For>
+                    <For each={n().tags}>{(t) => <span class="chip">{t}<button onClick={() => change({ tags: n().tags.filter((x) => x !== t) }, true)}><G c="✕" /></button></span>}</For>
                     <input class="tag-input" placeholder="+ add tag" value={tagDraft()}
                       onInput={(e) => { const v = e.currentTarget.value; v.endsWith(",") ? (setTagDraft(v), addTag()) : setTagDraft(v); }}
                       onKeyDown={(e) => { if (e.key === "Enter") addTag(); if (e.key === "Backspace" && !tagDraft() && n().tags.length) change({ tags: n().tags.slice(0, -1) }, true); }}
@@ -295,7 +296,7 @@ export default function Notes() {
                     />
                   </span>
                   <Show when={n().kind === "literature" || n().source}>
-                    <span class="pk">📚 Source</span>
+                    <span class="pk"><G c="📚" /> Source</span>
                     <span class="pv"><input class="tag-input" style={{ width: "100%" }} placeholder="Book, article, video, URL…" value={n().source} onInput={(e) => change({ source: e.currentTarget.value })} /></span>
                   </Show>
                 </div>
@@ -323,7 +324,7 @@ export default function Notes() {
         <div class="jcol jside">
           <Show when={note()} fallback={<div class="card" style={{ padding: "14px" }}><div class="card-h">Connections</div><div class="faint" style={{ "font-size": "12px" }}>Open a note to see what links to it, what mentions it, and its neighbourhood.</div></div>}>
             <div class="card">
-              <div class="card-h">◎ Local graph<span class="more">2 links deep</span></div>
+              <div class="card-h"><G c="◎" /> Local graph<span class="more">2 links deep</span></div>
               <Show when={graph()?.nodes.length && graph()!.nodes.length > 1} fallback={<div class="faint" style={{ "font-size": "12px" }}>No links yet. Link this note to others with [[…]].</div>}>
                 <LocalGraph graph={graph()!} center={note()!.path} onOpen={(p, m) => openAny(p, m)} />
                 <div class="graph-legend"><For each={GRAPH_LEGEND}>{([k, l]) => <span><i style={{ background: kindColor(k) }} />{l}</span>}</For></div>
@@ -331,7 +332,7 @@ export default function Notes() {
             </div>
 
             <div class="card">
-              <div class="card-h">↙ Linked mentions<span class="more">{backlinks()?.length ?? 0}</span></div>
+              <div class="card-h"><G c="↙" /> Linked mentions<span class="more">{backlinks()?.length ?? 0}</span></div>
               <For each={backlinks()} fallback={<div class="faint" style={{ "font-size": "12px" }}>Nothing links here yet.</div>}>
                 {(b) => (
                   <div role="button" tabindex="0" class="li" onClick={() => openAny(b.path, b.module, b.title)}>
@@ -345,7 +346,7 @@ export default function Notes() {
 
             <Show when={unlinked()?.length}>
               <div class="card">
-                <div class="card-h">⋯ Unlinked mentions<span class="more">{unlinked()!.length}</span></div>
+                <div class="card-h"><G c="⋯" /> Unlinked mentions<span class="more">{unlinked()!.length}</span></div>
                 <For each={unlinked()}>
                   {(m) => (
                     <div class="li" style={{ cursor: "default" }}>
@@ -360,12 +361,12 @@ export default function Notes() {
 
             <Show when={related()?.length}>
               <div class="card">
-                <div class="card-h">✦ Related<span class="more">not linked yet</span></div>
+                <div class="card-h"><G c="✦" /> Related<span class="more">not linked yet</span></div>
                 <For each={related()}>
                   {(r) => (
                     <div class="li" style={{ cursor: "default" }}>
                       <div class="d"><i class="kdot" style={{ background: kindColor(r.kind) }} />{r.kind === "journal" ? "Journal" : r.kind === "record" ? "Collection" : r.kind}
-                        <button class="btn sm spacer" title="Add a link to it at the end of this note" onClick={() => editorApi?.insert(`\n- Related: [[${r.kind === "journal" ? r.path.split("/").pop()!.replace(".md", "") : r.title}]]`)}>＋ link</button>
+                        <button class="btn sm spacer" title="Add a link to it at the end of this note" onClick={() => editorApi?.insert(`\n- Related: [[${r.kind === "journal" ? r.path.split("/").pop()!.replace(".md", "") : r.title}]]`)}><G c="＋" /> link</button>
                       </div>
                       <div class="t" role="button" tabindex="0" style={{ cursor: "pointer" }} onClick={() => openAny(r.path, r.kind === "journal" ? "journal" : r.kind === "record" ? "record" : "note", r.title)}>{r.title}</div>
                       <div class="x">{r.excerpt}</div>
@@ -376,7 +377,7 @@ export default function Notes() {
             </Show>
 
             <div class="card">
-              <div class="card-h">↳ Sequence</div>
+              <div class="card-h"><G c="↳" /> Sequence</div>
               <Show when={sequence()?.parent}>
                 {(p) => <div role="button" tabindex="0" class="li" onClick={() => openNote(p().path)}><div class="d">Continues <span class="seq">{p().seq}</span></div><div class="t">{p().title}</div></div>}
               </Show>
@@ -386,7 +387,7 @@ export default function Notes() {
               <Show when={!sequence()?.parent && !sequence()?.children.length}>
                 <div class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>Build a chain of thought: each continuation gets a Luhmann-style number (1 → 1a → 1a1).</div>
               </Show>
-              <button class="btn sm" onClick={continueThought}>↳ Continue this thought</button>
+              <button class="btn sm" onClick={continueThought}><G c="↳" /> Continue this thought</button>
             </div>
           </Show>
         </div>
@@ -409,14 +410,14 @@ function NotesHome(p: { onNew: () => void }) {
       <Show when={random()}>
         {(r) => (
           <div class="card" style={{ padding: "14px", "margin-top": "18px" }}>
-            <div class="card-h">✦ Rediscover<button class="more icon-btn" onClick={refetch} title="Another">↻</button></div>
+            <div class="card-h"><G c="✦" /> Rediscover<button class="more icon-btn" onClick={refetch} title="Another"><G c="↻" /></button></div>
             <div role="button" tabindex="0" class="li" onClick={() => openNote(r().path)}>
               <div class="t">{r().title}</div><div class="x">{r().excerpt}</div>
             </div>
           </div>
         )}
       </Show>
-      <button class="btn pri" style={{ "margin-top": "18px" }} onClick={p.onNew}>＋ New note</button>
+      <button class="btn pri" style={{ "margin-top": "18px" }} onClick={p.onNew}><G c="＋" /> New note</button>
     </div>
   );
 }

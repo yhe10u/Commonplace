@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "../lib/api";
 import { today } from "../lib/dates";
 import { applyTheme } from "../lib/store";
+import { G } from "../components/Icon";
 
 type Dest = "inbox" | "journal";
 
@@ -61,10 +62,10 @@ export default function CaptureWindow() {
   return (
     <div class="capwin" onKeyDown={onKey}>
       <div class="capwin-top" data-tauri-drag-region>
-        <span data-tauri-drag-region>✦ Quick capture</span>
+        <span data-tauri-drag-region><G c="✦" /> Quick capture</span>
         <div class="seg">
-          <button class={dest() === "inbox" ? "on" : ""} onClick={() => pick("inbox")} title="⌘1">📥 Notes inbox</button>
-          <button class={dest() === "journal" ? "on" : ""} onClick={() => pick("journal")} title="⌘2">✎ Today's journal</button>
+          <button class={dest() === "inbox" ? "on" : ""} onClick={() => pick("inbox")} title="⌘1"><G c="📥" /> Notes inbox</button>
+          <button class={dest() === "journal" ? "on" : ""} onClick={() => pick("journal")} title="⌘2"><G c="✎" /> Today's journal</button>
         </div>
       </div>
       <textarea ref={area} value={text()} onInput={(e) => setText(e.currentTarget.value)}

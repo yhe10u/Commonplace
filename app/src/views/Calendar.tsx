@@ -8,6 +8,7 @@ import { bump, dataVersion, fail, followLink, openCollection, openJournal, route
 import { Modal, openMenu } from "../components/ui";
 import { ask } from "../components/Dialog";
 import { startPointerDrag } from "../lib/drag";
+import { G } from "../components/Icon";
 
 type Pane = "year" | "month" | "week" | "day";
 interface Prefs { on: Record<Pane, boolean>; hidden: string[]; yearColor: "habits" | "mood" | "events"; saved: { name: string; panes: Pane[] }[] }
@@ -197,7 +198,7 @@ export default function Calendar() {
     const bg = (d: string) => {
       const mode = prefs().yearColor;
       if (mode === "habits") { const r = heat().get(d); return r == null ? "" : `color-mix(in srgb, var(--green) ${Math.round(r * 70)}%, transparent)`; }
-      if (mode === "mood") { const m = moodMap().get(d); return m == null ? "" : `color-mix(in srgb, var(--accent) ${m * 14}%, transparent)`; }
+      if (mode === "mood") { const m = moodMap().get(d); return m == null ? "" : `color-mix(in srgb, var(--rose) ${m * 14}%, transparent)`; }
       const n = byDate().get(d)?.length ?? 0;
       return n ? `color-mix(in srgb, var(--blue) ${Math.min(70, 15 + n * 15)}%, transparent)` : "";
     };
@@ -208,7 +209,7 @@ export default function Calendar() {
           <select class="pane-sel" value={prefs().yearColor} onChange={(e) => setPrefs({ ...prefs(), yearColor: e.currentTarget.value as Prefs["yearColor"] })} title="What the colors show">
             <option value="habits">Color: habits</option><option value="mood">Color: mood</option><option value="events">Color: events</option>
           </select>
-          <span class="x" onClick={() => toggle("year")}>✕</span>
+          <span class="x" onClick={() => toggle("year")}><G c="✕" /></span>
         </header>
         <div class="pbody" ref={(el) => setTimeout(() => el.querySelector(".ym h5.cur")?.parentElement?.scrollIntoView({ block: "nearest" }), 30)}>
           <div class="yg">
@@ -245,7 +246,7 @@ export default function Calendar() {
     const ws = () => weekStart(sel());
     return (
       <div class="cal-pane" style={paneStyle("month")}>
-        <header>Month <b>{MONTHS[parse(sel()).getMonth()]} {sel().slice(0, 4)}</b><span class="x" onClick={() => toggle("month")}>✕</span></header>
+        <header>Month <b>{MONTHS[parse(sel()).getMonth()]} {sel().slice(0, 4)}</b><span class="x" onClick={() => toggle("month")}><G c="✕" /></span></header>
         <div class="pbody flush">
           <div class="mhd"><For each={DAYS}>{(d) => <span>{d}</span>}</For></div>
           <div class="mg">
@@ -357,7 +358,7 @@ export default function Calendar() {
             {(d) => (
               <span data-drop={`day:${d}`} onDblClick={() => newEvent(d)}>
                 <For each={(byDate().get(d) ?? []).filter((e) => e.allDay)}>{(e) => <span class="pill" style={{ "--c": e.color }} onPointerDown={(pe) => dragDay(pe, e)} onClick={() => openEvent(e)} title={`${e.title} · ${e.calendar}`}>{e.layer === "journal" ? "✎ " : ""}{e.title}</span>}</For>
-                <Show when={d <= today() && heat().get(d) != null}><span class="pill hb" style={{ "--c": "var(--green)" }} title="Habits done">◉ {Math.round(heat().get(d)! * 100)}%</span></Show>
+                <Show when={d <= today() && heat().get(d) != null}><span class="pill hb" style={{ "--c": "var(--green)" }} title="Habits done"><G c="◉" /> {Math.round(heat().get(d)! * 100)}%</span></Show>
               </span>
             )}
           </For>
@@ -389,7 +390,7 @@ export default function Calendar() {
     const days = () => Array.from({ length: 7 }, (_, i) => addDays(weekStart(sel()), i));
     return (
       <div class="cal-pane" style={paneStyle("week")}>
-        <header>Week <b>{shortDate(days()[0])} – {shortDate(days()[6])}</b><span class="x" onClick={() => toggle("week")}>✕</span></header>
+        <header>Week <b>{shortDate(days()[0])} – {shortDate(days()[6])}</b><span class="x" onClick={() => toggle("week")}><G c="✕" /></span></header>
         <div class="pbody flush tl-scroll"><Timeline days={days()} /></div>
       </div>
     );
@@ -400,15 +401,15 @@ export default function Calendar() {
     const [done] = createResource(() => [sel(), dataVersion()] as const, ([d]) => api.habitsDoneOn(d));
     return (
       <div class="cal-pane" style={paneStyle("day")}>
-        <header>Day <b>{parse(sel()).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</b><span class="x" onClick={() => toggle("day")}>✕</span></header>
+        <header>Day <b>{parse(sel()).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</b><span class="x" onClick={() => toggle("day")}><G c="✕" /></span></header>
         <div class="dsum">
           <div role="button" tabindex="0" onClick={() => openJournal(sel())}>
-            <small>✎ Journal</small>
+            <small><G c="✎" /> Journal</small>
             <b>{entry()?.exists ? (entry()!.title || "Entry written") : sel() > today() ? "Not yet" : "No entry"}</b>
             <Show when={entry()?.mood}> {MOODS[entry()!.mood! - 1]}</Show>
           </div>
           <div>
-            <small>◉ Habits</small>
+            <small><G c="◉" /> Habits</small>
             <b>{heat().get(sel()) == null ? (sel() > today() ? "Upcoming" : "—") : `${done()?.length ?? 0} done`}</b>
             <div class="hd"><For each={done()}>{(h) => <span title={h.name}>{h.icon}</span>}</For></div>
           </div>
@@ -424,20 +425,20 @@ export default function Calendar() {
         <div><h1>Calendar</h1><div class="sub">Show any mix of views side by side. Pick a date in one and the others follow.</div></div>
         <div class="acts">
           <button class="btn" disabled={syncing()} onClick={syncNow} title="Sync Google and download subscribed calendars again">{syncing() ? "Updating…" : "↻ Update"}</button>
-          <button class="btn" onClick={() => setShowSettings(true)}>⚙ Calendars</button>
-          <button class="btn pri" onClick={() => newEvent(sel(), 9)} title="N">＋ Event</button>
+          <button class="btn" onClick={() => setShowSettings(true)}><G c="⚙" /> Calendars</button>
+          <button class="btn pri" onClick={() => newEvent(sel(), 9)} title="N"><G c="＋" /> Event</button>
         </div>
       </div>
       <div class="ctool">
         <div class="vt"><span class="lab">Show</span>
           <For each={["year", "month", "week", "day"] as Pane[]}>
-            {(p) => <button class={on()[p] ? "on" : ""} onClick={() => toggle(p)}><span class="bx">✓</span>{p[0].toUpperCase() + p.slice(1)}</button>}
+            {(p) => <button class={on()[p] ? "on" : ""} onClick={() => toggle(p)}><span class="bx"><G c="✓" /></span>{p[0].toUpperCase() + p.slice(1)}</button>}
           </For>
         </div>
         <div class="cnav">
-          <button class="btn" onClick={() => step(-1)} title="←">‹</button>
+          <button class="btn" onClick={() => step(-1)} title="←"><G c="‹" /></button>
           <button class="btn" onClick={() => select(today())} title="T">Today</button>
-          <button class="btn" onClick={() => step(1)} title="→">›</button>
+          <button class="btn" onClick={() => step(1)} title="→"><G c="›" /></button>
           <b>{title()}</b>
         </div>
         <div class="preset">
@@ -447,7 +448,7 @@ export default function Calendar() {
           </select>
           <Show when={!currentLayout()}><button class="btn" onClick={saveLayout}>☆ Save layout</button></Show>
           <Show when={prefs().saved.some((s) => s.name === currentLayout())}>
-            <button class="icon-btn" title="Delete this saved layout" onClick={() => setPrefs({ ...prefs(), saved: prefs().saved.filter((s) => s.name !== currentLayout()) })}>✕</button>
+            <button class="icon-btn" title="Delete this saved layout" onClick={() => setPrefs({ ...prefs(), saved: prefs().saved.filter((s) => s.name !== currentLayout()) })}><G c="✕" /></button>
           </Show>
         </div>
       </div>
@@ -532,7 +533,7 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
     } else if (!(await ask({ title: `Delete “${v.title}”?`, message: "The event file moves to your vault's .ltms/trash folder.", ok: "Delete", danger: true }))) return;
     try { await api.eventDelete(v.path); bump(); p.onClose(); } catch (err) { fail(err); }
   };
-  const color = () => cfg()?.calendars.find((c) => c.name === e().calendar)?.color ?? "var(--accent)";
+  const color = () => cfg()?.calendars.find((c) => c.name === e().calendar)?.color ?? "var(--data, var(--accent))";
 
   return (
     <Modal title={<><span class="cdot" style={{ background: ro() ? p.ev!.color : color() }} />{ro() ? p.ev!.title : p.ev ? "Edit event" : "New event"}</>} onClose={p.onClose} width={480}>
@@ -563,7 +564,7 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
             <span class="faint" style={{ "font-size": "12px" }}>Ends</span>
             <Show when={e().endDate || endOpen()} fallback={<button class="btn sm ghost" onClick={() => setEndOpen(true)}>same day · ＋ end date</button>}>
               <input class="input" type="date" style={{ width: "150px" }} value={e().endDate ?? ""} min={e().date} onInput={(x) => set({ endDate: x.currentTarget.value || undefined })} />
-              <button class="icon-btn" title="Single day" onClick={() => { set({ endDate: undefined }); setEndOpen(false); }}>✕</button>
+              <button class="icon-btn" title="Single day" onClick={() => { set({ endDate: undefined }); setEndOpen(false); }}><G c="✕" /></button>
             </Show>
             <span class="faint" style={{ "font-size": "11.5px" }}>for trips and multi-day events</span>
           </div>
@@ -580,7 +581,7 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
                   ref={(el) => !rep().until && queueMicrotask(() => { el.focus(); try { (el as any).showPicker?.(); } catch {} })}
                   onInput={(x) => setRep({ ...rep(), raw: undefined, until: x.currentTarget.value })}
                   onBlur={() => !rep().until && setUntilOpen(false)} />
-                <button class="icon-btn" title="No end date" onClick={() => { setRep({ ...rep(), raw: undefined, until: "" }); setUntilOpen(false); }}>✕</button>
+                <button class="icon-btn" title="No end date" onClick={() => { setRep({ ...rep(), raw: undefined, until: "" }); setUntilOpen(false); }}><G c="✕" /></button>
               </Show>
             </Show>
           </div>
@@ -652,11 +653,11 @@ function CalendarSettings(p: { onClose: () => void }) {
                 <div class="row" style={{ "margin-bottom": "6px" }}>
                   <button class="cdot big" style={{ background: cal.color }} title="Change color" onClick={() => persist({ ...c(), calendars: c().calendars.map((x, j) => (j === i() ? { ...x, color: cycle(x.color) } : x)) })} />
                   <input class="input grow" value={cal.name} onChange={(e) => persist({ ...c(), calendars: c().calendars.map((x, j) => (j === i() ? { ...x, name: e.currentTarget.value } : x)) })} />
-                  <Show when={c().calendars.length > 1}><button class="icon-btn" title="Remove (events keep their files)" onClick={() => persist({ ...c(), calendars: c().calendars.filter((_, j) => j !== i()) })}>✕</button></Show>
+                  <Show when={c().calendars.length > 1}><button class="icon-btn" title="Remove (events keep their files)" onClick={() => persist({ ...c(), calendars: c().calendars.filter((_, j) => j !== i()) })}><G c="✕" /></button></Show>
                 </div>
               )}
             </For>
-            <button class="btn sm" onClick={() => persist({ ...c(), calendars: [...c().calendars, { name: `Calendar ${c().calendars.length + 1}`, color: COLORS[c().calendars.length % COLORS.length] }] })}>＋ Calendar</button>
+            <button class="btn sm" onClick={() => persist({ ...c(), calendars: [...c().calendars, { name: `Calendar ${c().calendars.length + 1}`, color: COLORS[c().calendars.length % COLORS.length] }] })}><G c="＋" /> Calendar</button>
 
             <div class="card-h" style={{ "margin-top": "20px" }}>Subscribed (read-only)</div>
             <For each={c().subscriptions} fallback={<p class="faint" style={{ "font-size": "12px" }}>None yet.</p>}>
@@ -667,7 +668,7 @@ function CalendarSettings(p: { onClose: () => void }) {
                     <input class="input grow" value={s.name} onChange={(e) => persist({ ...c(), subscriptions: c().subscriptions.map((x, j) => (j === i() ? { ...x, name: e.currentTarget.value } : x)) })} />
                     <label class="check" style={{ margin: 0 }}><input type="checkbox" checked={s.enabled} onChange={(e) => persist({ ...c(), subscriptions: c().subscriptions.map((x, j) => (j === i() ? { ...x, enabled: e.currentTarget.checked } : x)) })} /> On</label>
                     <button class="btn sm" disabled={busy() === s.id} onClick={() => sync(s.id)}>{busy() === s.id ? "…" : "↻"}</button>
-                    <button class="icon-btn" title="Remove" onClick={async () => { if (await ask({ title: `Remove “${s.name}”?`, message: "Its events disappear from LTMS. Nothing changes in the original calendar.", ok: "Remove", danger: true })) persist({ ...c(), subscriptions: c().subscriptions.filter((_, j) => j !== i()) }); }}>✕</button>
+                    <button class="icon-btn" title="Remove" onClick={async () => { if (await ask({ title: `Remove “${s.name}”?`, message: "Its events disappear from LTMS. Nothing changes in the original calendar.", ok: "Remove", danger: true })) persist({ ...c(), subscriptions: c().subscriptions.filter((_, j) => j !== i()) }); }}><G c="✕" /></button>
                   </div>
                   <small class={s.lastError ? "err" : "faint"}>{s.lastError ? `⚠ ${s.lastError}` : `${s.eventCount} events · updated ${ago(s.lastSync)}`}</small>
                 </div>

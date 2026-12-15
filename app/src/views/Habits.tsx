@@ -7,6 +7,7 @@ import { bump, dataVersion, fail, openJournal, route, toast } from "../lib/store
 import { Heatmap, HeatLegend, Modal, Ring } from "../components/ui";
 import { logHabit, unitLabel } from "../components/HabitInput";
 import { ask } from "../components/Dialog";
+import { G } from "../components/Icon";
 
 export const scheduleText = (s: Schedule) =>
   s.type === "weekdays" ? (s.days.length ? s.days.slice().sort().map((d) => DAYS[d - 1]).join(", ") : "No days picked")
@@ -64,17 +65,17 @@ export default function Habits() {
       <div class="top">
         <div><h1>Habits</h1><div class="sub">Week {isoWeek(week())} · {weekLabel()} · {active().length} active</div></div>
         <div class="acts">
-          <button class="btn" onClick={() => setWeek(addDays(week(), -7))}>‹</button>
+          <button class="btn" onClick={() => setWeek(addDays(week(), -7))}><G c="‹" /></button>
           <button class="btn" disabled={week() === weekStart(today())} onClick={() => setWeek(weekStart(today()))}>This week</button>
-          <button class="btn" onClick={() => setWeek(addDays(week(), 7))}>›</button>
-          <button class="btn pri" onClick={() => setForm("new")}>＋ New habit</button>
+          <button class="btn" onClick={() => setWeek(addDays(week(), 7))}><G c="›" /></button>
+          <button class="btn pri" onClick={() => setForm("new")}><G c="＋" /> New habit</button>
         </div>
       </div>
 
       <div class="hgrid">
         <div class="card" style={{ padding: "16px 18px" }}>
           <Show when={active().length} fallback={
-            <div class="empty" style={{ padding: "40px 0" }}>No habits yet.<br /><br /><button class="btn pri" onClick={() => setForm("new")}>＋ Create your first habit</button></div>
+            <div class="empty" style={{ padding: "40px 0" }}>No habits yet.<br /><br /><button class="btn pri" onClick={() => setForm("new")}><G c="＋" /> Create your first habit</button></div>
           }>
             <table class="htable">
               <thead>
@@ -115,7 +116,7 @@ export default function Habits() {
                           );
                         }}
                       </For>
-                      <td class="streak" title={`Best: ${stat(h.id)?.best ?? 0}`}>🔥 {stat(h.id)?.streak ?? 0}{h.schedule.type === "per_week" ? "w" : ""}</td>
+                      <td class="streak" title={`Best: ${stat(h.id)?.best ?? 0}`}><G c="🔥" /> {stat(h.id)?.streak ?? 0}{h.schedule.type === "per_week" ? "w" : ""}</td>
                     </tr>
                   )}
                 </For>
@@ -150,7 +151,7 @@ export default function Habits() {
                 <Show when={(summary()?.todayDue ?? 0) > (summary()?.todayDone ?? 0)} fallback={<span class="muted">{summary()?.todayDue ? "Everything done today 🎉" : "Nothing due today"}</span>}>
                   <span class="muted">Still to do:</span><br />
                   <For each={active().filter((h) => stat(h.id)?.dueToday && !stat(h.id)?.doneToday)}>
-                    {(h) => <div class="hrow" style={{ padding: "1px 4px", "--hc": h.color }} onClick={(e) => logHabit(e, h, today(), stat(h.id)?.valueToday ?? 0)}><span class="chk">✓</span><b style={{ "font-weight": 500 }}>{h.icon} {h.name}</b></div>}
+                    {(h) => <div class="hrow" style={{ padding: "1px 4px", "--hc": h.color }} onClick={(e) => logHabit(e, h, today(), stat(h.id)?.valueToday ?? 0)}><span class="chk"><G c="✓" /></span><b style={{ "font-weight": 500 }}>{h.icon} {h.name}</b></div>}
                   </For>
                 </Show>
               </div>
@@ -262,9 +263,9 @@ function HabitForm(p: { habit: Habit | null; areas: string[]; nextOrder: number;
       </div>
       <div class="field"><span>How do you track it?</span>
         <div class="seg">
-          <button class={kind() === "check" ? "on" : ""} onClick={() => setKind("check")}>✓ Done / not done</button>
+          <button class={kind() === "check" ? "on" : ""} onClick={() => setKind("check")}><G c="✓" /> Done / not done</button>
           <button class={kind() === "count" ? "on" : ""} onClick={() => { setKind("count"); if (target() < 2) setTarget(8); }}># Count</button>
-          <button class={kind() === "duration" ? "on" : ""} onClick={() => { setKind("duration"); if (target() < 5) setTarget(20); }}>⏱ Time</button>
+          <button class={kind() === "duration" ? "on" : ""} onClick={() => { setKind("duration"); if (target() < 5) setTarget(20); }}><G c="⏱" /> Time</button>
         </div>
       </div>
       <Show when={kind() !== "check"}>

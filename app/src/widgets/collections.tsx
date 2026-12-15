@@ -59,7 +59,7 @@ export function CollectionChart(p: WidgetProps) {
       return Array.from({ length: 12 }, (_, i) => {
         const dt = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1);
         const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
-        return { label: MONTHS[dt.getMonth()].slice(0, 3), n: rs.filter((r) => String(valueOf(r, f.key) ?? "").startsWith(key)).length, color: d.m.color || "var(--accent)" };
+        return { label: MONTHS[dt.getMonth()].slice(0, 3), n: rs.filter((r) => String(valueOf(r, f.key) ?? "").startsWith(key)).length, color: d.m.color || "var(--data, var(--accent))" };
       });
     }
     if (isChoice(f)) {
@@ -68,7 +68,7 @@ export function CollectionChart(p: WidgetProps) {
         n: rs.filter((r) => { const v = valueOf(r, f.key); return Array.isArray(v) ? v.includes(o.value) : v === o.value; }).length,
       }));
     }
-    if (f.type === "rating") return [1, 2, 3, 4, 5].map((n) => ({ label: "★".repeat(n), n: rs.filter((r) => Number(valueOf(r, f.key)) === n).length, color: "var(--accent)" }));
+    if (f.type === "rating") return [1, 2, 3, 4, 5].map((n) => ({ label: "★".repeat(n), n: rs.filter((r) => Number(valueOf(r, f.key)) === n).length, color: "var(--data, var(--accent))" }));
     return [];
   });
   const max = () => Math.max(1, ...bars().map((b) => b.n));
@@ -122,7 +122,7 @@ export function CollectionList(p: WidgetProps) {
             <For each={rows()}>
               {(r) => (
                 <div role="button" tabindex="0" class="mini-book" onClick={() => openCollection(p.widget.config.module, r.path)} title={r.title}>
-                  <Show when={isImageUrl(coverField() && valueOf(r, coverField()!))} fallback={<div class="mini-cover" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${data()?.m.color || "var(--accent)"} 60%, var(--card2)), var(--card2))` }}>{r.title.slice(0, 1)}</div>}>
+                  <Show when={isImageUrl(coverField() && valueOf(r, coverField()!))} fallback={<div class="mini-cover" style={{ background: `color-mix(in srgb, ${data()?.m.color || "var(--data, var(--accent))"} 30%, var(--card2))` }}>{r.title.slice(0, 1)}</div>}>
                     <img class="mini-cover" src={imageSrc(valueOf(r, coverField()!))} alt="" />
                   </Show>
                   <span>{r.title}</span>

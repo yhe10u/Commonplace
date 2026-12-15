@@ -1,4 +1,5 @@
-import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
+import { Motion } from "solid-motionone";
 import { api } from "./lib/api";
 import {
   applyTheme, builderFor, captureOpen, fail, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setVault, startWatching, vault,
@@ -78,13 +79,13 @@ export default function App() {
             <main>
                 {/* no <Suspense> here: refetching data must never unmount the page (it steals focus) */}
                 <Switch>
-                  <Match when={route().view === "home"}><Home /></Match>
-                  <Match when={route().view === "journal"}><Journal /></Match>
-                  <Match when={route().view === "notes"}><Notes /></Match>
-                  <Match when={route().view === "habits"}><Habits /></Match>
-                  <Match when={route().view === "collection"}><Collection /></Match>
-                  <Match when={route().view === "calendar"}><CalendarView /></Match>
-                  <Match when={route().view === "settings"}><Settings /></Match>
+                  <Match when={route().view === "home"}><Fade><Home /></Fade></Match>
+                  <Match when={route().view === "journal"}><Fade><Journal /></Fade></Match>
+                  <Match when={route().view === "notes"}><Fade><Notes /></Fade></Match>
+                  <Match when={route().view === "habits"}><Fade><Habits /></Fade></Match>
+                  <Match when={route().view === "collection"}><Fade><Collection /></Fade></Match>
+                  <Match when={route().view === "calendar"}><Fade><CalendarView /></Fade></Match>
+                  <Match when={route().view === "settings"}><Fade><Settings /></Fade></Match>
                 </Switch>
             </main>
           </div>
@@ -98,5 +99,15 @@ export default function App() {
       <DialogHost />
       <Toasts />
     </>
+  );
+}
+
+/** Views fade in when you switch to them (solid-motionone, MIT). Opacity only: a
+ *  transform would break the fixed-position panels inside views. */
+function Fade(p: { children: JSX.Element }) {
+  return (
+    <Motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, easing: "ease-out" }}>
+      {p.children}
+    </Motion.div>
   );
 }

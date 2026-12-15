@@ -17,7 +17,7 @@ export const GRANTS: { id: Grant; label: string; detail: string }[] = [
   { id: "calendar", label: "Calendar", detail: "events" },
 ];
 
-const THEME_VARS = ["--bg", "--panel", "--card", "--card2", "--line", "--line2", "--text", "--muted", "--faint", "--accent", "--accent-soft", "--green", "--blue", "--rose", "--violet", "--teal", "--serif", "--sans", "--mono"];
+const THEME_VARS = ["--bg", "--panel", "--card", "--card2", "--line", "--line2", "--text", "--muted", "--faint", "--accent", "--accent-soft", "--green", "--blue", "--rose", "--violet", "--teal", "--serif", "--sans", "--mono", "--data", "--pink"];
 const themeVars = () => {
   const cs = getComputedStyle(document.documentElement);
   return Object.fromEntries(THEME_VARS.map((v) => [v, cs.getPropertyValue(v).trim()]));
@@ -53,7 +53,7 @@ const BASE_CSS = `
 html,body{margin:0;height:100%;background:transparent;color:var(--text);font:13px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
 body{padding:2px;box-sizing:border-box;overflow:auto}
 .big{font:600 26px/1.1 var(--sans);letter-spacing:-.02em}.muted{color:var(--muted)}.faint{color:var(--faint)}
-.row{display:flex;align-items:center;gap:8px}.bar{height:8px;border-radius:4px;background:var(--card2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.row{display:flex;align-items:center;gap:8px}.bar{height:8px;border-radius:4px;background:var(--card2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--data, var(--accent));border-radius:4px}
 a{color:var(--accent);cursor:pointer}.ltms-err{color:var(--rose);font:11px var(--mono);white-space:pre-wrap}`;
 
 /** The iframe document: CSP (no network), theme variables, the ltms runtime, then the widget's code. */

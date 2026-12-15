@@ -5,6 +5,7 @@ import { asText, imageSrc, isImageUrl, linkTitles, optionColor } from "../lib/co
 import { shortDate } from "../lib/dates";
 import { followLink } from "../lib/store";
 import { openMenu } from "./ui";
+import { G } from "../components/Icon";
 
 export const Pill = (p: { color: string; children: JSX.Element; onClick?: (e: MouseEvent) => void; title?: string }) => (
   <span class="pill-opt" style={{ "--oc": p.color }} onClick={p.onClick} title={p.title}>{p.children}</span>
@@ -28,7 +29,7 @@ export function FieldValue(p: { field: Field; value: any }) {
           case "url": return isImageUrl(v()) && !/^https?:/.test(String(v()))
             ? <img class="thumb" src={imageSrc(String(v()))} alt="" title={String(v())} />
             : <a class="link" onClick={(e) => { e.stopPropagation(); api.open(String(v())); }} title={String(v())}>{host(String(v()))} ↗</a>;
-          case "relation": return <span class="pills"><For each={linkTitles(v())}>{(t) => <span class="chip link" onClick={(e) => { e.stopPropagation(); followLink(t); }}>↔ {t}</span>}</For></span>;
+          case "relation": return <span class="pills"><For each={linkTitles(v())}>{(t) => <span class="chip link" onClick={(e) => { e.stopPropagation(); followLink(t); }}><G c="↔" /> {t}</span>}</For></span>;
           case "number": return <span class="num">{String(v())}</span>;
           default: return <span>{asText(v())}</span>;
         }
@@ -67,7 +68,7 @@ export function FieldEditor(p: { field: Field; value: any; onChange: (v: any) =>
       return (
         <span class="fe-stars">
           <For each={Array.from({ length: f().max ?? 5 }, (_, i) => i + 1)}>
-            {(n) => <button class={(Number(p.value) || 0) >= n ? "on" : ""} onClick={() => p.onChange(Number(p.value) === n ? null : n)} title={`${n}`}>★</button>}
+            {(n) => <button class={(Number(p.value) || 0) >= n ? "on" : ""} onClick={() => p.onChange(Number(p.value) === n ? null : n)} title={`${n}`}><G c="★" /></button>}
           </For>
         </span>
       );
@@ -132,7 +133,7 @@ function RelationEditor(p: { field: Field; value: any; onChange: (v: any) => voi
   const remove = (t: string) => p.onChange(titles().filter((x) => x !== t).map((x) => `[[${x}]]`));
   return (
     <span class="fe-rel">
-      <For each={titles()}>{(t) => <span class="chip link"><span onClick={() => followLink(t)}>↔ {t}</span><button onClick={() => remove(t)}>✕</button></span>}</For>
+      <For each={titles()}>{(t) => <span class="chip link"><span onClick={() => followLink(t)}><G c="↔" /> {t}</span><button onClick={() => remove(t)}><G c="✕" /></button></span>}</For>
       <span style={{ position: "relative" }}>
         <input class="tag-input" placeholder="+ link…" value={q()} onInput={(e) => setQ(e.currentTarget.value)}
           onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -160,7 +161,7 @@ function DateEditor(p: { value: any; onChange: (v: any) => void; compact?: boole
           ref={(el) => editing() && !p.value && queueMicrotask(() => { el.focus(); try { (el as any).showPicker?.(); } catch {} })}
           onChange={(e) => { p.onChange(e.currentTarget.value || null); setEditing(false); }}
           onBlur={() => !p.value && setEditing(false)} />
-        <Show when={p.value && !p.compact}><button class="icon-btn" title="Clear" onClick={() => p.onChange(null)}>✕</button></Show>
+        <Show when={p.value && !p.compact}><button class="icon-btn" title="Clear" onClick={() => p.onChange(null)}><G c="✕" /></button></Show>
       </span>
     </Show>
   );

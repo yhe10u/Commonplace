@@ -3,9 +3,11 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
 import { bump, config, fail, setConfig, setSkin, setThemePref, setVault, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
+import { G } from "../components/Icon";
+import { setSoundOn, soundOn } from "../lib/sound";
 
 const SWATCH: Record<Skin, string[]> = {
-  default: ["#0e1b1b", "#1e4140", "#32c9ca", "#e48fc1"],
+  default: ["#0e1b1b", "#152a2a", "#e8f3f2", "#32c9ca"],
   minimal: ["#fbfbf9", "#fbfbf9", "#1d1d1b", "#e6e6e1"],
   paper: ["#e9dec4", "#f3ead7", "#9a5b2a", "#f8f1e1"],
   xp: ["#6c8fd8", "#0a46b6", "#3c9e3c", "#ece9d8"],
@@ -97,11 +99,12 @@ export default function Settings() {
         <Show when={!skinScheme()} fallback={<p>{SKINS.find((x) => x.id === skin())?.name} is always {skinScheme()}.</p>}>
           <p>Auto follows your Mac's light or dark mode.</p>
           <div class="seg">
-            <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}>☀ Light</button>
-            <button class={themePref() === "system" ? "on" : ""} onClick={() => setThemePref("system")}>◐ Auto</button>
-            <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}>☾ Dark</button>
+            <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}><G c="☀" /> Light</button>
+            <button class={themePref() === "system" ? "on" : ""} onClick={() => setThemePref("system")}><G c="◐" /> Auto</button>
+            <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}><G c="☾" /> Dark</button>
           </div>
         </Show>
+        <label class="check" style={{ margin: "10px 0 0" }}><input type="checkbox" checked={soundOn()} onChange={(e) => setSoundOn(e.currentTarget.checked)} /> Soft sounds when you check off habits, delete, copy a link or drop something</label>
         <div class="skins">
           <For each={SKINS}>
             {(t) => (

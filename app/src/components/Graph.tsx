@@ -4,7 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Graph } from "../lib/api";
 
 const COLOR: Record<string, string> = {
-  permanent: "var(--accent)", literature: "var(--blue)", fleeting: "var(--faint)", moc: "var(--violet)",
+  permanent: "var(--data, var(--accent))", literature: "var(--blue)", fleeting: "var(--faint)", moc: "var(--violet)",
   journal: "var(--teal)", habit: "var(--green)", record: "var(--rose)",
 };
 export const GRAPH_LEGEND: [string, string][] = [
