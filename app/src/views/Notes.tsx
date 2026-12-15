@@ -8,6 +8,7 @@ import {
 } from "../lib/store";
 import Editor from "../components/Editor";
 import LocalGraph, { GRAPH_LEGEND, kindColor } from "../components/Graph";
+import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
 
@@ -50,6 +51,7 @@ export default function Notes() {
   const [tagDraft, setTagDraft] = createSignal("");
   let dirty = false;
   let timer: number | undefined;
+  let editorApi: { insert: (t: string) => void; reveal: (a: string) => boolean } | undefined;
 
   // ---------- load & save ----------
   const flush = async () => {
@@ -87,13 +89,19 @@ export default function Notes() {
       setTitleDraft(n.title);
       setStatus("✓ Saved");
       setEditorKey(`${path}:${Date.now()}`);
+      // arrived through [[Note#^block]] or [[Note#Heading]]: jump there
+      const anchor = route().anchor;
+      if (anchor) setTimeout(() => { if (!editorApi?.reveal(anchor)) toast("That paragraph or heading isn't in this note anymore"); }, 60);
     } catch (e) {
       setNote(null);
       fail(e);
     }
   };
   // reload only when the route points at a different file than the one open
-  createEffect(on(() => route().note, (p) => { if (p !== note()?.path) load(p); }));
+  createEffect(on(() => [route().note, route().anchor] as const, ([p, a]) => {
+    if (p !== note()?.path) load(p);
+    else if (a) editorApi?.reveal(a);
+  }));
   onCleanup(() => { flush(); });
 
   const commitTitle = async () => {
@@ -128,6 +136,7 @@ export default function Notes() {
   const [unlinked] = createResource(pathKey, (k) => api.noteUnlinked(k.split("|")[0]));
   const [graph] = createResource(pathKey, (k) => api.noteGraph(k.split("|")[0], 2));
   const [sequence] = createResource(pathKey, (k) => api.noteSequence(k.split("|")[0]));
+  const [related] = createResource(pathKey, (k) => api.noteRelated(k.split("|")[0]));
   const words = createMemo(() => (note()?.body.match(/[\p{L}\p{N}]+/gu) ?? []).length);
 
   // ---------- actions ----------
@@ -169,6 +178,7 @@ export default function Notes() {
     if (module === "note") openNote(path);
     else if (module === "journal") openJournal(path.split("/").pop()!.replace(".md", ""));
     else if (module === "habit") title ? followLink(title) : openHabit();
+    else if (title) followLink(title);
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -184,11 +194,13 @@ export default function Notes() {
       <div class="top">
         <div><h1>Notes</h1><div class="sub">{counts()?.total ?? 0} notes · {counts()?.byKind.fleeting ?? 0} in the inbox · one Markdown file per idea</div></div>
         <div class="acts">
+          <button class={`btn ${filter() === "graph" ? "on" : ""}`} onClick={() => setRoute({ ...route(), filter: filter() === "graph" ? "all" : "graph", note: undefined })} title="Map of every page and link">◎ Graph</button>
           <button class="btn" onClick={() => setCaptureOpen(true)} title="⌘⇧N">✦ Capture</button>
           <button class="btn pri" onClick={() => newNote()} title="⌘N">＋ New note</button>
         </div>
       </div>
-      <div class="jwrap">
+      <Show when={filter() === "graph"}><GraphView /></Show>
+      <div class="jwrap" style={filter() === "graph" ? { display: "none" } : undefined}>
         {/* ---------- left: filters + list ---------- */}
         <div class="jcol jlist">
           <div class="nfilters">
@@ -292,7 +304,9 @@ export default function Notes() {
                   docKey={editorKey()}
                   onChange={(body) => change({ body })}
                   onFollow={followLink}
-                  placeholder="Write one idea in your own words. Type [[ to link another note, a day, or a habit."
+                  pageTitle={n().title}
+                  ref={(a) => (editorApi = a)}
+                  placeholder="Write one idea in your own words. Type [[ to link another note, a day, or a habit. Right-click a paragraph to copy a link to it; ![[Note]] on its own line shows a note inline."
                 />
                 <div class="jfoot">
                   <span>{words()} words</span>
@@ -338,6 +352,23 @@ export default function Notes() {
                       <div class="d">{m.module === "journal" ? "Journal" : m.module}<button class="btn sm spacer" onClick={() => linkMention(m.path)}>Link</button></div>
                       <div class="t" role="button" tabindex="0" style={{ cursor: "pointer" }} onClick={() => openAny(m.path, m.module, m.title)}>{m.title || m.path.split("/").pop()?.replace(".md", "")}</div>
                       <div class="x">{hl(m.snippet)}</div>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </Show>
+
+            <Show when={related()?.length}>
+              <div class="card">
+                <div class="card-h">✦ Related<span class="more">not linked yet</span></div>
+                <For each={related()}>
+                  {(r) => (
+                    <div class="li" style={{ cursor: "default" }}>
+                      <div class="d"><i class="kdot" style={{ background: kindColor(r.kind) }} />{r.kind === "journal" ? "Journal" : r.kind === "record" ? "Collection" : r.kind}
+                        <button class="btn sm spacer" title="Add a link to it at the end of this note" onClick={() => editorApi?.insert(`\n- Related: [[${r.kind === "journal" ? r.path.split("/").pop()!.replace(".md", "") : r.title}]]`)}>＋ link</button>
+                      </div>
+                      <div class="t" role="button" tabindex="0" style={{ cursor: "pointer" }} onClick={() => openAny(r.path, r.kind === "journal" ? "journal" : r.kind === "record" ? "record" : "note", r.title)}>{r.title}</div>
+                      <div class="x">{r.excerpt}</div>
                     </div>
                   )}
                 </For>

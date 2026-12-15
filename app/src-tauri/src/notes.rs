@@ -377,6 +377,200 @@ pub fn graph(v: &Vault, center: &str, depth: u32, max_nodes: usize) -> Result<Gr
     Ok(Graph { nodes, edges })
 }
 
+/// The whole vault's link graph. `include` picks node types: notes, journal,
+/// habits, records. Capped at `max_nodes`, keeping the best-connected pages.
+pub fn graph_all(v: &Vault, include: &[String], max_nodes: usize) -> Result<Graph> {
+    let want = |module: &str| {
+        let kind = if module == "note" { "notes" } else if module == "journal" { "journal" } else if module == "habit" { "habits" } else if module.starts_with("record:") { "records" } else { "" };
+        include.iter().any(|i| i == kind)
+    };
+    let db = v.db();
+    let mut files: HashMap<String, (String, String, String)> = HashMap::new();
+    let mut by_key: HashMap<String, String> = HashMap::new();
+    {
+        let mut st = db.prepare("SELECT path, title, module, COALESCE(id,''), fm FROM files WHERE module IN ('note','journal','habit') OR module LIKE 'record:%'")?;
+        for (path, title, module, id, fm) in st
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)))?
+            .flatten()
+        {
+            for k in [journal::stem(&path), title.clone(), id] {
+                if !k.is_empty() {
+                    by_key.entry(k.to_lowercase()).or_insert_with(|| path.clone());
+                }
+            }
+            if !want(&module) {
+                continue;
+            }
+            let fm: serde_json::Value = serde_json::from_str(&fm).unwrap_or_default();
+            let label = if module == "journal" { journal::stem(&path) } else { title };
+            let kind = if module == "note" { kind_of(&fm) } else if module.starts_with("record:") { "record".into() } else { module.clone() };
+            files.insert(path, (label, module, kind));
+        }
+    }
+    let mut edges: HashSet<(String, String)> = HashSet::new();
+    {
+        let mut st = db.prepare("SELECT src, target_key FROM links")?;
+        for (src, key) in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.flatten() {
+            if let Some(dst) = by_key.get(&key) {
+                if *dst != src && files.contains_key(&src) && files.contains_key(dst) {
+                    let (a, b) = if src < *dst { (src.clone(), dst.clone()) } else { (dst.clone(), src.clone()) };
+                    edges.insert((a, b));
+                }
+            }
+        }
+    }
+    let mut degree: HashMap<&String, usize> = HashMap::new();
+    for (a, b) in &edges {
+        *degree.entry(a).or_default() += 1;
+        *degree.entry(b).or_default() += 1;
+    }
+    let mut keep: Vec<&String> = files.keys().collect();
+    keep.sort_by(|a, b| degree.get(b).unwrap_or(&0).cmp(degree.get(a).unwrap_or(&0)).then(a.cmp(b)));
+    keep.truncate(max_nodes);
+    let kept: HashSet<&String> = keep.iter().copied().collect();
+    let nodes = keep
+        .iter()
+        .map(|p| {
+            let (title, module, kind) = files[*p].clone();
+            GraphNode { path: (*p).clone(), title, module, kind, depth: *degree.get(p).unwrap_or(&0) as u32 }
+        })
+        .collect();
+    let edges = edges.into_iter().filter(|(a, b)| kept.contains(a) && kept.contains(b)).collect();
+    Ok(Graph { nodes, edges })
+}
+
+// ---------- embeds & block links ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PagePart {
+    pub path: String,
+    pub title: String,
+    pub module: String,
+    /// The whole body, one section (`#Heading`) or one paragraph (`#^block-id`).
+    pub text: String,
+    pub found: bool,
+}
+
+/// Split `Note#^id` / `Note#Heading` into the page name and the part.
+pub fn split_target(target: &str) -> (String, Option<String>) {
+    match target.split_once('#') {
+        Some((p, a)) => (p.trim().to_string(), Some(a.trim().to_string()).filter(|a| !a.is_empty())),
+        None => (target.trim().to_string(), None),
+    }
+}
+
+/// The text of one paragraph ending in `^id`, or one heading's section.
+pub fn extract_part(body: &str, anchor: &str) -> Option<String> {
+    let lines: Vec<&str> = body.lines().collect();
+    if let Some(id) = anchor.strip_prefix('^') {
+        let marker = format!("^{id}");
+        let i = lines.iter().position(|l| l.trim_end().ends_with(&marker))?;
+        // the paragraph: back up to the previous blank line or heading
+        let mut start = i;
+        while start > 0 && !lines[start - 1].trim().is_empty() && !lines[start - 1].starts_with('#') && !lines[i].trim_start().starts_with('-') {
+            start -= 1;
+        }
+        let text = lines[start..=i].join("\n");
+        return Some(text.trim_end().trim_end_matches(&marker).trim_end().to_string());
+    }
+    let want = anchor.to_lowercase();
+    let i = lines.iter().position(|l| l.starts_with('#') && l.trim_start_matches('#').trim().to_lowercase() == want)?;
+    let level = lines[i].chars().take_while(|c| *c == '#').count();
+    let end = lines[i + 1..]
+        .iter()
+        .position(|l| l.starts_with('#') && l.chars().take_while(|c| *c == '#').count() <= level)
+        .map_or(lines.len(), |p| i + 1 + p);
+    Some(lines[i..end].join("\n").trim().to_string())
+}
+
+/// Resolve `[[target]]` (with an optional #part) to text, for embeds.
+pub fn page_part(v: &Vault, target: &str) -> Result<PagePart> {
+    let (name, anchor) = split_target(target);
+    let path = if journal::parse_date(&name).is_ok() {
+        journal::path_for(journal::parse_date(&name)?)
+    } else {
+        v.db()
+            .query_row(
+                "SELECT path FROM files WHERE module NOT IN ('habit-log') AND (lower(title)=lower(?1) OR lower(id)=lower(?1) OR lower(path) LIKE '%/' || lower(?1) || '.md')
+                 ORDER BY CASE module WHEN 'note' THEN 0 ELSE 1 END LIMIT 1",
+                [&name],
+                |r| r.get::<_, String>(0),
+            )
+            .map_err(|_| anyhow!("No page called “{name}”"))?
+    };
+    let src = v.read(&path).ok_or_else(|| anyhow!("No page called “{name}”"))?;
+    let body = markdown::parse(&src).body;
+    let module = v.db().query_row("SELECT module FROM files WHERE path=?1", [&path], |r| r.get::<_, String>(0)).unwrap_or_default();
+    let (text, found) = match &anchor {
+        Some(a) => match extract_part(&body, a) {
+            Some(t) => (t, true),
+            None => (String::new(), false),
+        },
+        None => (body.trim_end().chars().take(4000).collect(), true),
+    };
+    Ok(PagePart { title: name, path, module, text, found })
+}
+
+/// Pages that share distinctive words with this one but aren't linked to it.
+pub fn related(v: &Vault, path: &str) -> Result<Vec<NoteSummary>> {
+    const STOP: &[&str] = &["about", "after", "again", "because", "being", "could", "doesn", "every", "first", "their", "there", "these", "thing", "things", "think", "those", "through", "today", "where", "which", "while", "would", "really", "should", "something", "still", "other", "without", "before", "never", "always", "making", "notes", "being"];
+    let src = v.read(path).ok_or_else(|| anyhow!("Not found"))?;
+    let body = markdown::parse(&src).body.to_lowercase();
+    let mut freq: HashMap<String, usize> = HashMap::new();
+    for w in body.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 5 && !STOP.contains(w) && !w.chars().all(|c| c.is_ascii_digit())) {
+        *freq.entry(w.to_string()).or_default() += 1;
+    }
+    let mut words: Vec<(String, usize)> = freq.into_iter().collect();
+    words.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let terms: Vec<String> = words.into_iter().take(8).map(|(w, _)| format!("\"{w}\"")).collect();
+    if terms.is_empty() {
+        return Ok(vec![]);
+    }
+    // already connected either way
+    let mut connected: HashSet<String> = HashSet::from([path.to_string()]);
+    let keys = keys_for(v, path); // takes the database lock itself; get it before locking below
+    {
+        let db = v.db();
+        let mut st = db.prepare("SELECT DISTINCT src FROM links WHERE target_key = ?1")?;
+        for k in &keys {
+            connected.extend(st.query_map([k], |r| r.get::<_, String>(0))?.flatten());
+        }
+        let mut out = db.prepare("SELECT target_key FROM links WHERE src = ?1")?;
+        let targets: Vec<String> = out.query_map([path], |r| r.get::<_, String>(0))?.flatten().collect();
+        let mut f = db.prepare("SELECT path FROM files WHERE lower(title)=?1 OR lower(path) LIKE '%/' || ?1 || '.md'")?;
+        for t in targets {
+            connected.extend(f.query_map([&t], |r| r.get::<_, String>(0))?.flatten());
+        }
+    }
+    let db = v.db();
+    let mut st = db.prepare(
+        "SELECT f.path, f.title, f.module, f.fm, f.body, f.mtime FROM fts JOIN files f ON f.path = fts.path
+         WHERE fts MATCH ?1 AND (f.module IN ('note','journal') OR f.module LIKE 'record:%') ORDER BY rank LIMIT 30",
+    )?;
+    let rows = st.query_map([terms.join(" OR ")], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?, r.get::<_, i64>(5)?))
+    })?;
+    Ok(rows
+        .flatten()
+        .filter(|(p, ..)| !connected.contains(p))
+        .take(6)
+        .map(|(p, title, module, fm, body, mtime)| {
+            let fm: serde_json::Value = serde_json::from_str(&fm).unwrap_or_default();
+            NoteSummary {
+                title: if module == "journal" { format!("{} {}", journal::stem(&p), title).trim().to_string() } else { title },
+                kind: if module == "note" { kind_of(&fm) } else if module == "journal" { "journal".into() } else { "record".into() },
+                tags: tags_of(&fm),
+                seq: String::new(),
+                updated: mtime,
+                excerpt: markdown::excerpt(&body, 100),
+                links_in: 0,
+                path: p,
+            }
+        })
+        .collect())
+}
+
 // ---------- sequences (Luhmann-style folgezettel) ----------
 
 /// Next child id under `parent`: "1" → "1a", "1a" → "1a1", given existing ids.
@@ -504,6 +698,15 @@ mod tests {
     }
 
     #[test]
+    fn block_and_heading_parts() {
+        let body = "Intro line.\n\n## Method\nStep one.\nStep two. ^abc123\n\n### Detail\nInner.\n\n## Results\nGood.";
+        assert_eq!(extract_part(body, "^abc123").unwrap(), "Step one.\nStep two.");
+        assert_eq!(extract_part(body, "Method").unwrap(), "## Method\nStep one.\nStep two. ^abc123\n\n### Detail\nInner.");
+        assert!(extract_part(body, "^nope").is_none());
+        assert_eq!(split_target("Atomic notes#^x1"), ("Atomic notes".to_string(), Some("^x1".to_string())));
+    }
+
+    #[test]
     fn link_first_plain_mention() {
         let body = "See [[Spaced repetition]] and spaced repetition works. Spaced repetitions too.";
         let out = link_first_mention(body, "Spaced repetition").unwrap();
@@ -541,6 +744,10 @@ mod tests {
         let g = graph(&v, &a.path, 2, 50).unwrap();
         assert_eq!(g.nodes.len(), 3);
         assert_eq!(g.edges.len(), 2);
+        // whole-vault graph: 4 notes, 2 links; degree is stored in `depth`
+        let all = graph_all(&v, &["notes".into()], 500).unwrap();
+        assert_eq!((all.nodes.len(), all.edges.len()), (4, 2));
+        assert_eq!(all.nodes[0].path, b.path, "best-connected first");
 
         // rename rewrites links and keeps the id
         let mut a2 = get(&v, &a.path).unwrap();
@@ -557,6 +764,11 @@ mod tests {
         let seq = sequence(&v, &a2.path).unwrap();
         assert_eq!(seq.children.len(), 1);
         assert_eq!(sequence(&v, &child.path).unwrap().parent.unwrap().path, a2.path);
+
+        // embeds and related pages
+        assert_eq!(page_part(&v, "Atomicity").unwrap().text, "One idea per note.");
+        let rel = related(&v, &b.path).unwrap();
+        assert!(rel.iter().all(|r| r.path != a2.path), "already-linked pages are not suggested");
 
         // duplicate titles get a suffix
         assert_eq!(create(&v, "Linking", "permanent", "", "").unwrap().path, "Notes/Linking 2.md");

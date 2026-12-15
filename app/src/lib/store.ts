@@ -7,7 +7,7 @@ import { api, type VaultInfo } from "./api";
 import { today } from "./dates";
 
 export type View = "home" | "journal" | "notes" | "habits" | "collection" | "calendar" | "settings";
-export interface Route { view: View; date?: string; habit?: string; note?: string; filter?: string; module?: string; record?: string; viewId?: string }
+export interface Route { view: View; date?: string; habit?: string; note?: string; filter?: string; module?: string; record?: string; viewId?: string; anchor?: string }
 
 export const [vault, setVault] = createSignal<VaultInfo | null>(null);
 export const [config, setConfig] = createSignal<Record<string, any>>({});
@@ -21,9 +21,9 @@ export const bump = () => setDataVersion((v) => v + 1);
 export const [externalChange, setExternalChange] = createSignal<{ paths: string[]; at: number }>({ paths: [], at: 0 });
 
 export const go = (view: View, extra: Partial<Route> = {}) => setRoute({ view, ...extra });
-export const openJournal = (date = today()) => go("journal", { date });
+export const openJournal = (date = today(), anchor?: string) => go("journal", { date, anchor });
 export const openHabit = (habit?: string) => go("habits", { habit });
-export const openNote = (note?: string, filter?: string) => go("notes", { note, filter });
+export const openNote = (note?: string, filter?: string, anchor?: string) => go("notes", { note, filter, anchor });
 export const [captureOpen, setCaptureOpen] = createSignal(false);
 /** Open the calendar on a date. */
 export const openCalendar = (date?: string) => go("calendar", { date });
@@ -66,18 +66,21 @@ mq.addEventListener("change", () => themePref() === "system" && applyTheme());
 /** Follow a [[wikilink]]: dates open the journal, habits open Habits. */
 export const followLink = async (target: string) => {
   try {
-    const t = await api.resolveLink(target);
+    // "Note#^block" / "Note#Heading": open the page, then jump to that part
+    const [base, part] = target.split("#");
+    const anchor = part?.trim() || undefined;
+    const t = await api.resolveLink(base);
     if (!t) {
       // Zettelkasten flow: following a link to a missing page creates it
       const { ask } = await import("../components/Dialog");
-      if (!(await ask({ title: `Create “${target}”?`, message: "There's no page with that name yet. Create it as a new note?", ok: "Create note" }))) return;
-      const n = await api.noteCreate(target, "permanent");
+      if (!(await ask({ title: `Create “${base}”?`, message: "There's no page with that name yet. Create it as a new note?", ok: "Create note" }))) return;
+      const n = await api.noteCreate(base, "permanent");
       bump();
       return openNote(n.path);
     }
-    if (t.module === "journal") openJournal(t.key);
+    if (t.module === "journal") openJournal(t.key, anchor);
     else if (t.module === "habit") openHabit(t.key);
-    else if (t.module === "note" && t.path) openNote(t.path);
+    else if (t.module === "note" && t.path) openNote(t.path, undefined, anchor);
     else if (t.module.startsWith("record:") && t.path) openCollection(t.module.slice(7), t.path);
     else if (t.path) api.reveal(t.path);
   } catch (e) {

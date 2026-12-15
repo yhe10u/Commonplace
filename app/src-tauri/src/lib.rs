@@ -239,7 +239,8 @@ struct LinkTarget {
 #[tauri::command]
 fn resolve_link(state: State<AppState>, target: String) -> Res<Option<LinkTarget>> {
     let v = state.vault()?;
-    let t = target.trim();
+    let (name, _) = notes::split_target(&target);
+    let t = name.as_str();
     if journal::parse_date(t).is_ok() {
         return Ok(Some(LinkTarget { module: "journal".into(), path: None, key: t.into(), label: t.into() }));
     }
@@ -386,6 +387,21 @@ fn note_link_mention(state: State<AppState>, src: String, title: String) -> Res<
 #[tauri::command]
 fn note_graph(state: State<AppState>, path: String, depth: Option<u32>) -> Res<notes::Graph> {
     notes::graph(&*state.vault()?, &path, depth.unwrap_or(2), 60).map_err(err)
+}
+
+#[tauri::command]
+fn page_part(state: State<AppState>, target: String) -> Res<notes::PagePart> {
+    notes::page_part(&*state.vault()?, &target).map_err(err)
+}
+
+#[tauri::command]
+fn note_related(state: State<AppState>, path: String) -> Res<Vec<notes::NoteSummary>> {
+    notes::related(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+fn graph_all(state: State<AppState>, include: Vec<String>) -> Res<notes::Graph> {
+    notes::graph_all(&*state.vault()?, &include, 800).map_err(err)
 }
 
 #[tauri::command]
@@ -778,6 +794,9 @@ pub fn run() {
             note_link_mention,
             note_graph,
             note_continue,
+            graph_all,
+            page_part,
+            note_related,
             note_sequence,
             notes_counts,
             note_random,

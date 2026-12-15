@@ -626,3 +626,17 @@ body.capture-body { background: var(--panel) }
 @keyframes pulse { 50% { opacity: .55 } }
 .ev.movable { cursor: grab }
 .mc.over, .tla > span.over { background: var(--accent-soft) }
+/* whole-vault graph */
+.gview { position: relative; height: calc(100vh - 130px); display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.gbar { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap }
+.gbar .src { cursor: pointer }
+.gcanvas { flex: 1; width: 100%; cursor: grab; touch-action: none; user-select: none }
+.gcanvas:active { cursor: grabbing }
+.gleg { padding: 8px 12px; border-top: 1px solid var(--line) }
+/* embeds & block ids */
+.cm-embed { margin: 4px 0 10px; border-left: 3px solid var(--accent); background: var(--card); border-radius: 0 8px 8px 0; padding: 6px 12px 8px; font-size: .9em }
+.cm-embed-h { font: 600 11px var(--sans); color: var(--accent); cursor: pointer; margin-bottom: 4px; letter-spacing: .02em }
+.cm-embed-h:hover { text-decoration: underline }
+.cm-embed-b { white-space: pre-wrap; color: var(--body); line-height: 1.6 }
+.cm-embed-b.missing { color: var(--faint); font-style: italic }
+.cm-blockid { color: var(--faint); font: 10px var(--mono); opacity: .55 }

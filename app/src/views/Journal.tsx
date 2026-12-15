@@ -39,7 +39,7 @@ export default function Journal() {
   let templateBody = "";
   let dirty = false;
   let timer: number | undefined;
-  let editorApi: { insert: (t: string) => void; focus: () => void } | undefined;
+  let editorApi: { insert: (t: string) => void; focus: () => void; reveal: (a: string) => boolean } | undefined;
 
   // ---------- load & save ----------
   const meaningful = (e: Entry) =>
@@ -83,6 +83,8 @@ export default function Journal() {
       setStatus(e.exists ? "saved" : "");
       setEditorKey(`${d}:${Date.now()}`);
       setCalMonth(d);
+      const anchor = route().anchor;
+      if (anchor) setTimeout(() => editorApi?.reveal(anchor), 60);
     } catch (err) { fail(err); }
   };
   createEffect(on(date, (d) => load(d)));
@@ -258,6 +260,7 @@ export default function Journal() {
                   docKey={editorKey()}
                   onChange={(body) => change({ body })}
                   onFollow={followLink}
+                  pageTitle={e().date}
                   placeholder="Write about your day. Type [[ to link a day or a habit."
                   ref={(a) => (editorApi = a)}
                 />

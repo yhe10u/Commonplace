@@ -1,7 +1,7 @@
 // Markdown editor: CodeMirror 6 with styled headings, [[wikilinks]] (⌘-click to
 // follow, autocomplete after `[[`) and clickable task checkboxes.
 import { createEffect, on, onCleanup, onMount } from "solid-js";
-import { EditorState, RangeSetBuilder } from "@codemirror/state";
+import { EditorState, RangeSetBuilder, StateField, type Range } from "@codemirror/state";
 import {
   Decoration, type DecorationSet, EditorView, keymap, MatchDecorator, placeholder, ViewPlugin, type ViewUpdate, WidgetType,
 } from "@codemirror/view";
@@ -11,6 +11,8 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { autocompletion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { tags as t } from "@lezer/highlight";
 import { api } from "../lib/api";
+import { toast } from "../lib/store";
+import { openMenu } from "./ui";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading1, class: "cm-h1" },
@@ -80,6 +82,68 @@ const tasks = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
+// ---------- ![[embeds]] ----------
+// A line that is only `![[Page]]` (or `![[Page#^block]]`, `![[Page#Heading]]`)
+// shows that page's text in a card below it. Block widgets must come from a
+// StateField, not a view plugin.
+const embedCache = new Map<string, { at: number; p: Promise<{ title: string; text: string; found: boolean } | null> }>();
+const loadEmbed = (target: string) => {
+  const hit = embedCache.get(target);
+  if (hit && Date.now() - hit.at < 8000) return hit.p;
+  const p = api.pagePart(target).catch(() => null);
+  embedCache.set(target, { at: Date.now(), p });
+  return p;
+};
+let followEmbed: (t: string) => void = () => {};
+class EmbedWidget extends WidgetType {
+  constructor(readonly target: string) { super(); }
+  eq(o: EmbedWidget) { return o.target === this.target; }
+  toDOM() {
+    const box = document.createElement("div");
+    box.className = "cm-embed";
+    const head = document.createElement("div");
+    head.className = "cm-embed-h";
+    head.textContent = `↳ ${this.target}`;
+    head.onmousedown = (e) => { e.preventDefault(); followEmbed(this.target); };
+    const body = document.createElement("div");
+    body.className = "cm-embed-b";
+    body.textContent = "…";
+    box.append(head, body);
+    loadEmbed(this.target).then((r) => {
+      body.textContent = !r ? "This page doesn't exist yet." : !r.found ? "That paragraph or heading wasn't found." : r.text.replace(/\s\^[a-z0-9-]+$/gm, "") || "(empty)";
+      body.classList.toggle("missing", !r || !r.found);
+    });
+    return box;
+  }
+  ignoreEvent() { return true; }
+}
+const EMBED_LINE = /^\s*!\[\[([^\[\]\n]+)\]\]\s*$/;
+function embedDecos(state: EditorState) {
+  const out: Range<Decoration>[] = [];
+  for (let i = 1; i <= state.doc.lines; i++) {
+    const line = state.doc.line(i);
+    const m = EMBED_LINE.exec(line.text);
+    if (m) out.push(Decoration.widget({ widget: new EmbedWidget(m[1].split("|")[0].trim()), block: true, side: 1 }).range(line.to));
+  }
+  return Decoration.set(out);
+}
+const embeds = StateField.define<DecorationSet>({
+  create: embedDecos,
+  update: (deco, tr) => (tr.docChanged ? embedDecos(tr.state) : deco),
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+// ---------- ^block-id markers ----------
+const blockIdMatcher = new MatchDecorator({ regexp: /\s\^[a-z0-9-]{3,}$/gm, decoration: () => Decoration.mark({ class: "cm-blockid" }) });
+const blockIds = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) { this.decorations = blockIdMatcher.createDeco(view); }
+    update(u: ViewUpdate) { this.decorations = blockIdMatcher.updateDeco(u, this.decorations); }
+  },
+  { decorations: (v) => v.decorations },
+);
+
 // ---------- [[ autocomplete ----------
 async function linkCompletions(ctx: CompletionContext): Promise<CompletionResult | null> {
   const m = ctx.matchBefore(/\[\[[^\[\]\n|]*$/);
@@ -107,7 +171,9 @@ export interface EditorProps {
   onChange: (value: string) => void;
   onFollow: (target: string) => void;
   placeholder?: string;
-  ref?: (api: { insert: (text: string) => void; focus: () => void }) => void;
+  /** This page's link name, for "Copy link to this paragraph". */
+  pageTitle?: string;
+  ref?: (api: { insert: (text: string) => void; focus: () => void; reveal: (anchor: string) => boolean }) => void;
 }
 
 export default function Editor(p: EditorProps) {
@@ -123,9 +189,36 @@ export default function Editor(p: EditorProps) {
     placeholder(p.placeholder ?? "Start writing…"),
     wikilinks,
     tasks,
+    embeds,
+    blockIds,
     autocompletion({ override: [linkCompletions], icons: false }),
     EditorView.updateListener.of((u) => u.docChanged && p.onChange(u.state.doc.toString())),
     EditorView.domEventHandlers({
+      contextmenu(e, v) {
+        if (!p.pageTitle) return false;
+        const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+        if (pos == null) return false;
+        const line = v.state.doc.lineAt(pos);
+        const text = line.text.trim();
+        const items = [{ label: "Copy link to this page", icon: "⧉", action: () => copy(`[[${p.pageTitle}]]`) }];
+        if (text) {
+          const heading = /^#{1,6}\s+(.+)$/.exec(text);
+          items.unshift(heading
+            ? { label: "Copy link to this heading", icon: "§", action: () => copy(`[[${p.pageTitle}#${heading[1].trim()}]]`) }
+            : { label: "Copy link to this paragraph", icon: "¶", action: () => {
+                // give the paragraph a stable id (a small ^marker at its end) the first time
+                const existing = /\s\^([a-z0-9-]{3,})\s*$/.exec(line.text);
+                let id = existing?.[1];
+                if (!id) {
+                  id = Math.random().toString(36).slice(2, 8);
+                  v.dispatch({ changes: { from: line.to, insert: ` ^${id}` } });
+                }
+                copy(`[[${p.pageTitle}#^${id}]]`);
+              } });
+        }
+        openMenu(e, items);
+        return true;
+      },
       mousedown(e, v) {
         const el = e.target as HTMLElement;
         const task = el.closest(".cm-task") as HTMLElement | null;
@@ -147,6 +240,8 @@ export default function Editor(p: EditorProps) {
     }),
   ];
   const makeState = (doc: string) => EditorState.create({ doc, extensions: extensions() });
+  const copy = (t: string) => { navigator.clipboard.writeText(t); toast(`Copied ${t}. Paste it anywhere to link here.`); };
+  followEmbed = (t) => p.onFollow(t);
 
   onMount(() => {
     view = new EditorView({ state: makeState(p.value), parent: host });
@@ -159,6 +254,22 @@ export default function Editor(p: EditorProps) {
         view.focus();
       },
       focus: () => view?.focus(),
+      /** Scroll to a `^block-id` or heading and select it. */
+      reveal: (anchor: string) => {
+        if (!view) return false;
+        const doc = view.state.doc;
+        const want = anchor.startsWith("^") ? anchor : anchor.toLowerCase();
+        for (let i = 1; i <= doc.lines; i++) {
+          const l = doc.line(i);
+          const hit = anchor.startsWith("^") ? l.text.trimEnd().endsWith(want) : /^#{1,6}\s/.test(l.text) && l.text.replace(/^#+\s*/, "").trim().toLowerCase() === want;
+          if (hit) {
+            view.dispatch({ selection: { anchor: l.from, head: l.to }, effects: EditorView.scrollIntoView(l.from, { y: "center" }) });
+            view.focus();
+            return true;
+          }
+        }
+        return false;
+      },
     });
   });
   createEffect(on(() => p.docKey, () => view?.setState(makeState(p.value)), { defer: true }));
