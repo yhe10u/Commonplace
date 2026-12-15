@@ -1,4 +1,5 @@
 #![recursion_limit = "256"]
+mod backup;
 mod calendar;
 mod desktop;
 mod habits;
@@ -631,6 +632,32 @@ fn claude_desktop_connect(state: State<AppState>) -> Res<String> {
     Ok(path.to_string_lossy().to_string())
 }
 
+// ---------- backup & launch at login ----------
+
+/// Zip the vault (without the index) to `dest`.
+#[tauri::command]
+async fn vault_backup(state: State<'_, AppState>, dest: String) -> Res<backup::BackupInfo> {
+    let v = state.vault()?;
+    tauri::async_runtime::spawn_blocking(move || backup::backup(&v, std::path::Path::new(&dest)))
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
+#[tauri::command]
+fn autostart_get(app: AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn autostart_set(app: AppHandle, on: bool) -> Res<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    let al = app.autolaunch();
+    if on { al.enable() } else { al.disable() }.map_err(err)?;
+    Ok(al.is_enabled().unwrap_or(false))
+}
+
 // ---------- home layout & system ----------
 
 #[tauri::command]
@@ -679,6 +706,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // launched at login with --hidden: start quietly in the menu bar
+        .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
         .manage(AppState::default())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -687,6 +716,12 @@ pub fn run() {
             }
             if let Err(e) = desktop::register_shortcut(&handle, &desktop::shortcut(&handle)) {
                 eprintln!("quick capture shortcut unavailable: {e}");
+            }
+            // the main window is created hidden; show it unless launched at login
+            if !std::env::args().any(|a| a == "--hidden") {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                }
             }
             Ok(())
         })
@@ -774,6 +809,9 @@ pub fn run() {
             capture_shortcut_set,
             claude_status,
             claude_desktop_connect,
+            vault_backup,
+            autostart_get,
+            autostart_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while building LTMS")

@@ -7,6 +7,7 @@ import { addDays, DAYS, MONTHS, MOODS, monthGrid, parse, shortDate, today, wd, w
 import { bump, dataVersion, fail, followLink, openCollection, openJournal, route, setRoute, toast } from "../lib/store";
 import { Modal, openMenu } from "../components/ui";
 import { ask } from "../components/Dialog";
+import { startPointerDrag } from "../lib/drag";
 
 type Pane = "year" | "month" | "week" | "day";
 interface Prefs { on: Record<Pane, boolean>; hidden: string[]; yearColor: "habits" | "mood" | "events"; saved: { name: string; panes: Pane[] }[] }
@@ -147,6 +148,29 @@ export default function Calendar() {
     if (e.layer.startsWith("record:") && e.path) return openCollection(e.layer.split(":")[1], e.path);
     setEditing({ ev: e });
   };
+  /** Move a (non-repeating, editable) event to another day, keeping its length. */
+  const movable = (e: CalEvent) => !e.readOnly && !e.recurring && !!e.path;
+  const moveTo = async (e: CalEvent, date: string, startH?: number) => {
+    if (!movable(e)) return;
+    const days = Math.round((parse(date).getTime() - parse(e.date).getTime()) / 864e5);
+    const patch: Partial<CalEvent> = { date, endDate: e.endDate ? addDays(e.endDate, days) : undefined };
+    if (startH != null && !e.allDay) {
+      const len = Math.max((toH(e.end) || toH(e.start) + 1) - toH(e.start), 0.25);
+      const s = Math.max(0, Math.min(startH, 24 - len));
+      patch.start = hhmm(s);
+      patch.end = hhmm(Math.min(s + len, 23.99));
+    }
+    if (patch.date === e.date && patch.start === e.start) return;
+    try { await api.eventSave({ ...e, ...patch, notes: undefined } as CalEvent); bump(); toast(`Moved “${e.title}” to ${shortDate(date)}${patch.start ? ` ${patch.start}` : ""}`); }
+    catch (err) { fail(err); }
+  };
+  const cantMove = (e: CalEvent) => toast(e.recurring ? "Repeating events: open the event to change its time" : "Events from subscribed calendars and collections can't be moved here");
+  /** Drag a chip/pill to another day (Month pane, all-day row). */
+  const dragDay = (pe: PointerEvent, e: CalEvent) => {
+    if (!movable(e)) return;
+    pe.stopPropagation();
+    startPointerDrag(pe, { onDrop: (target) => target.startsWith("day:") && moveTo(e, target.slice(4)) });
+  };
   const newEvent = (date: string, start?: number) =>
     setEditing({ draft: start == null ? { date, allDay: true } : { date, allDay: false, start: hhmm(start), end: hhmm(Math.min(start + 1, 23.99)) } });
 
@@ -156,8 +180,8 @@ export default function Calendar() {
       if ((e.target as HTMLElement)?.closest("input, textarea, [contenteditable], .cm-editor") || e.metaKey || e.ctrlKey || editing()) return;
       if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
-      else if (e.key === "t") select(today());
-      else if (e.key === "n") newEvent(sel(), 9);
+      else if (e.key === "t") { e.preventDefault(); select(today()); }
+      else if (e.key === "n") { e.preventDefault(); newEvent(sel(), 9); }
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -226,11 +250,11 @@ export default function Calendar() {
               {(d) => {
                 const list = () => byDate().get(d) ?? [];
                 return (
-                  <div class="mc" classList={{ o: d.slice(0, 7) !== sel().slice(0, 7), today: d === today(), sel: d === sel(), wk: d !== sel() && d >= ws() && d <= addDays(ws(), 6) }}
+                  <div class="mc" data-drop={`day:${d}`} classList={{ o: d.slice(0, 7) !== sel().slice(0, 7), today: d === today(), sel: d === sel(), wk: d !== sel() && d >= ws() && d <= addDays(ws(), 6) }}
                     onClick={() => select(d)} onDblClick={() => newEvent(d)}>
                     <span class="n">{Number(d.slice(8))}</span>
                     <For each={list().slice(0, 3)}>
-                      {(e) => <span class="mchip" style={{ "--c": e.color }} onClick={(ev) => { ev.stopPropagation(); openEvent(e); }} title={e.title}>{e.start && e.date === d ? fmtH(toH(e.start)) + " " : ""}{e.title}</span>}
+                      {(e) => <span class="mchip" style={{ "--c": e.color }} onPointerDown={(pe) => dragDay(pe, e)} onClick={(ev) => { ev.stopPropagation(); openEvent(e); }} title={e.title}>{e.start && e.date === d ? fmtH(toH(e.start)) + " " : ""}{e.title}</span>}
                     </For>
                     <Show when={list().length > 3}><span class="more">+{list().length - 3} more</span></Show>
                     <div class="mdots"><For each={list().slice(0, 5)}>{(e) => <i style={{ background: e.color }} />}</For></div>
@@ -268,6 +292,48 @@ export default function Calendar() {
     let body!: HTMLDivElement;
     const cols = () => `48px repeat(${p.days.length}, minmax(0, 1fr))`;
     onMount(() => { body.parentElement!.scrollTop = (Math.max(nowH(), 8) - 1.5) * RH; });
+    /** Drag a timed event: up/down changes the time (15-minute steps), sideways the day. */
+    const dragTimed = (pe: PointerEvent, ev: CalEvent, startH: number) => {
+      if (pe.button !== 0) return;
+      pe.stopPropagation();
+      if (!movable(ev)) {
+        // explain once if someone tries to drag something that can't move
+        const watch = (m: PointerEvent) => { if (Math.hypot(m.clientX - pe.clientX, m.clientY - pe.clientY) > 12) { cantMove(ev); stop(); } };
+        const stop = () => { window.removeEventListener("pointermove", watch); window.removeEventListener("pointerup", stop); };
+        window.addEventListener("pointermove", watch);
+        window.addEventListener("pointerup", stop);
+        return;
+      }
+      const el = pe.currentTarget as HTMLElement;
+      const x0 = pe.clientX, y0 = pe.clientY;
+      let moved = false;
+      const target = (x: number, y: number) => {
+        const col = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest(".tcol") as HTMLElement | null;
+        return col?.dataset.date ?? ev.date;
+      };
+      const snap = (dy: number) => Math.round((dy / RH) * 4) / 4;
+      const move = (m: PointerEvent) => {
+        if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+        moved = true;
+        el.style.pointerEvents = "none";
+        el.style.zIndex = "5";
+        el.style.translate = `${m.clientX - x0}px ${snap(m.clientY - y0) * RH}px`;
+        el.style.boxShadow = "var(--shadow)";
+      };
+      const up = (u: PointerEvent) => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        if (!moved) return;
+        const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+        window.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+        const date = target(u.clientX, u.clientY);
+        el.style.translate = ""; el.style.pointerEvents = ""; el.style.zIndex = ""; el.style.boxShadow = "";
+        moveTo(ev, date, startH + snap(u.clientY - y0));
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    };
     const clickSlot = (e: MouseEvent, d: string) => {
       if ((e.target as HTMLElement).closest(".ev")) return;
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -286,8 +352,8 @@ export default function Calendar() {
           <span class="lbl">all-day</span>
           <For each={p.days}>
             {(d) => (
-              <span onDblClick={() => newEvent(d)}>
-                <For each={(byDate().get(d) ?? []).filter((e) => e.allDay)}>{(e) => <span class="pill" style={{ "--c": e.color }} onClick={() => openEvent(e)} title={`${e.title} · ${e.calendar}`}>{e.layer === "journal" ? "✎ " : ""}{e.title}</span>}</For>
+              <span data-drop={`day:${d}`} onDblClick={() => newEvent(d)}>
+                <For each={(byDate().get(d) ?? []).filter((e) => e.allDay)}>{(e) => <span class="pill" style={{ "--c": e.color }} onPointerDown={(pe) => dragDay(pe, e)} onClick={() => openEvent(e)} title={`${e.title} · ${e.calendar}`}>{e.layer === "journal" ? "✎ " : ""}{e.title}</span>}</For>
                 <Show when={d <= today() && heat().get(d) != null}><span class="pill hb" style={{ "--c": "var(--green)" }} title="Habits done">◉ {Math.round(heat().get(d)! * 100)}%</span></Show>
               </span>
             )}
@@ -297,10 +363,10 @@ export default function Calendar() {
           <div class="hrs"><For each={Array.from({ length: H1 - H0 - 1 }, (_, i) => i + 1)}>{(h) => <span style={{ top: `${h * RH}px` }}>{fmtH(h)}</span>}</For></div>
           <For each={p.days}>
             {(d) => (
-              <div class={`tcol ${d === today() ? "today" : ""}`} onClick={(e) => clickSlot(e, d)}>
+              <div class={`tcol ${d === today() ? "today" : ""}`} data-date={d} onClick={(e) => clickSlot(e, d)}>
                 <For each={lanes(byDate().get(d) ?? [])}>
                   {(x) => (
-                    <div class="ev" style={{ top: `${x.s * RH + 1}px`, height: `${Math.max((x.en - x.s) * RH - 3, 16)}px`, left: `calc(${(x.lane / x.lanes) * 100}% + 2px)`, width: `calc(${100 / x.lanes}% - 4px)`, "--c": x.e.color }}
+                    <div class="ev" classList={{ movable: movable(x.e) }} onPointerDown={(pe) => dragTimed(pe, x.e, x.s)} style={{ top: `${x.s * RH + 1}px`, height: `${Math.max((x.en - x.s) * RH - 3, 16)}px`, left: `calc(${(x.lane / x.lanes) * 100}% + 2px)`, width: `calc(${100 / x.lanes}% - 4px)`, "--c": x.e.color }}
                       onClick={() => openEvent(x.e)} title={`${x.e.title}\n${x.e.start}–${x.e.end ?? ""} · ${x.e.calendar}${x.e.location ? "\n" + x.e.location : ""}`}>
                       {x.e.recurring ? "↻ " : ""}{x.e.title}
                       <Show when={x.en - x.s >= 0.75}><small>{fmtH(x.s)} – {fmtH(x.en)}{x.e.location ? ` · ${x.e.location}` : ""}</small></Show>
@@ -430,6 +496,8 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
   const [cfg] = createResource(() => api.calConfig());
   const [e, setE] = createSignal<Partial<CalEvent>>({ title: "", allDay: false, calendar: "", location: "", notes: "", ...p.draft, ...(p.ev ?? {}) });
   const [rep, setRep] = createSignal<RepeatState>(parseRepeat(p.ev?.repeat));
+  const [untilOpen, setUntilOpen] = createSignal(false);
+  const [endOpen, setEndOpen] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const occurrence = p.ev?.date;
   const set = (patch: Partial<CalEvent>) => setE({ ...e(), ...patch });
@@ -490,7 +558,10 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
         <Show when={e().allDay}>
           <div class="row" style={{ "margin-bottom": "10px" }}>
             <span class="faint" style={{ "font-size": "12px" }}>Ends</span>
-            <input class="input" type="date" style={{ width: "150px" }} value={e().endDate ?? ""} min={e().date} onInput={(x) => set({ endDate: x.currentTarget.value || undefined })} />
+            <Show when={e().endDate || endOpen()} fallback={<button class="btn sm ghost" onClick={() => setEndOpen(true)}>same day · ＋ end date</button>}>
+              <input class="input" type="date" style={{ width: "150px" }} value={e().endDate ?? ""} min={e().date} onInput={(x) => set({ endDate: x.currentTarget.value || undefined })} />
+              <button class="icon-btn" title="Single day" onClick={() => { set({ endDate: undefined }); setEndOpen(false); }}>✕</button>
+            </Show>
             <span class="faint" style={{ "font-size": "11.5px" }}>for trips and multi-day events</span>
           </div>
         </Show>
@@ -501,8 +572,13 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
             </select>
             <Show when={rep().freq}>
               <span class="faint" style={{ "font-size": "12px" }}>until</span>
-              <input class="input" type="date" style={{ width: "150px" }} value={rep().until} onInput={(x) => setRep({ ...rep(), raw: undefined, until: x.currentTarget.value })} />
-              <span class="faint" style={{ "font-size": "11.5px" }}>{rep().until ? "" : "(no end)"}</span>
+              <Show when={rep().until || untilOpen()} fallback={<button class="btn sm ghost" onClick={() => setUntilOpen(true)}>no end · ＋ set end date</button>}>
+                <input class="input" type="date" style={{ width: "150px" }} value={rep().until} min={e().date}
+                  ref={(el) => !rep().until && queueMicrotask(() => { el.focus(); try { (el as any).showPicker?.(); } catch {} })}
+                  onInput={(x) => setRep({ ...rep(), raw: undefined, until: x.currentTarget.value })}
+                  onBlur={() => !rep().until && setUntilOpen(false)} />
+                <button class="icon-btn" title="No end date" onClick={() => { setRep({ ...rep(), raw: undefined, until: "" }); setUntilOpen(false); }}>✕</button>
+              </Show>
             </Show>
           </div>
           <Show when={rep().freq === "WEEKLY"}>

@@ -376,7 +376,7 @@ pub fn record_get(v: &Vault, path: &str) -> Result<Record> {
     let updated = v.db().query_row("SELECT mtime FROM files WHERE path=?1", [path], |r| r.get(0)).unwrap_or(0);
     Ok(Record {
         path: path.into(),
-        title: journal::stem(path),
+        title: markdown::get_str(&doc.fm, "title").unwrap_or_else(|| journal::stem(path)),
         module,
         values: markdown::fm_to_json(&doc.fm).as_object().cloned().unwrap_or_default(),
         excerpt: markdown::excerpt(&doc.body, 120),
@@ -404,7 +404,7 @@ fn write_values(v: &Vault, rel: &str, values: &Map<String, Json>, body: Option<&
         markdown::set(&mut doc.fm, "created", serde_yaml::Value::String(chrono::Local::now().format("%Y-%m-%d").to_string()));
     }
     for (k, val) in values {
-        if ["title", "created"].contains(&k.as_str()) {
+        if k == "created" {
             continue;
         }
         let empty = val.is_null() || val.as_str() == Some("") || val.as_array().is_some_and(|a| a.is_empty());
@@ -423,7 +423,12 @@ pub fn record_create(v: &Vault, id: &str, title: &str, values: &Map<String, Json
     let title = if title.is_empty() { format!("New {}", m.name.trim_end_matches('s')) } else { title.to_string() };
     let rel = free_path(v, &m.folder, &title, None);
     let body = journal::render_template(&m.template, chrono::Local::now().date_naive());
-    write_values(v, &rel, values, Some(&body))?;
+    let mut values = values.clone();
+    // the file name can't hold characters like ":" — keep the real title in frontmatter
+    if markdown::safe_filename(&title) != title {
+        values.insert("title".into(), Json::String(title.clone()));
+    }
+    write_values(v, &rel, &values, Some(&body))?;
     record_get(v, &rel)
 }
 
@@ -432,18 +437,24 @@ pub fn record_save(v: &Vault, r: &Record) -> Result<Record> {
     if !v.abs(&r.path).exists() {
         bail!("This record no longer exists on disk");
     }
-    let old_title = journal::stem(&r.path);
+    let before = record_get(v, &r.path)?.title;
+    let old_stem = journal::stem(&r.path);
     let folder = r.path.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default();
     let mut rel = r.path.clone();
-    let new_title = r.title.trim();
-    if !new_title.is_empty() && markdown::safe_filename(new_title) != old_title {
-        rel = free_path(v, &folder, new_title, Some(&r.path));
+    let new_title = r.title.trim().to_string();
+    if !new_title.is_empty() && markdown::safe_filename(&new_title) != old_stem {
+        rel = free_path(v, &folder, &new_title, Some(&r.path));
         v.rename(&r.path, &rel)?;
     }
-    write_values(v, &rel, &r.values, r.body.as_deref())?;
-    let final_title = journal::stem(&rel);
-    if final_title != old_title {
-        v.rewrite_links(&old_title, &final_title)?;
+    let mut values = r.values.clone();
+    if !new_title.is_empty() {
+        let fits = markdown::safe_filename(&new_title) == new_title;
+        values.insert("title".into(), if fits { Json::Null } else { Json::String(new_title.clone()) });
+    }
+    write_values(v, &rel, &values, r.body.as_deref())?;
+    let after = record_get(v, &rel)?.title;
+    if after != before {
+        v.rewrite_links(&before, &after)?;
     }
     record_get(v, &rel)
 }
@@ -522,6 +533,12 @@ mod tests {
         assert_eq!(r2.path, "Books/Make It Stick (2014).md");
         let text = v.read(&r2.path).unwrap();
         assert!(!text.contains("rating:") && text.contains("my_own_key: kept"));
+
+        // titles a file name can't hold are kept in frontmatter
+        let colon = record_create(&v, "books", "Dune: Messiah", &Map::new()).unwrap();
+        assert_eq!(colon.path, "Books/Dune Messiah.md");
+        assert_eq!(colon.title, "Dune: Messiah");
+        assert_eq!(records(&v, "books").unwrap().iter().filter(|r| r.title == "Dune: Messiah").count(), 1);
 
         // a hand-written manifest is picked up on reload (how Claude adds collections)
         std::fs::write(

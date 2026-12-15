@@ -176,7 +176,7 @@ export function CollectionSettings(p: { type: string; config: Record<string, any
         </Show>
         <Show when={p.type === "collection_list"}>
           <label class="field"><span>Order like the view</span>
-            <select value={p.config.viewId ?? ""} onChange={(e) => p.set("viewId", e.currentTarget.value)}>
+            <select value={p.config.viewId ?? m()!.views[0]?.id ?? ""} onChange={(e) => p.set("viewId", e.currentTarget.value)}>
               <For each={m()!.views}>{(v) => <option value={v.id}>{v.name}</option>}</For>
             </select>
           </label>

@@ -95,6 +95,9 @@ export default function LookupDialog(p: { module: Module; record?: RecordData; o
         p.onDone(p.record.path);
       } else {
         const vals = await valuesFrom(p.module, item);
+        // new records start in the first status (e.g. "Want to read") so they show on the board
+        const status = p.module.fields.find((f) => f.type === "status" && f.options?.length);
+        if (status && vals[status.key] == null) vals[status.key] = status.options![0].value;
         const r = await api.recordCreate(p.module.id, item.title, vals);
         bump();
         p.onDone(r.path);

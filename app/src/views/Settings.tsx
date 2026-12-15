@@ -17,6 +17,22 @@ export default function Settings() {
     } catch (e) { fail(e); }
   };
   const [shortcut, setShortcut] = createSignal("");
+  const [autostart, setAutostart] = createSignal(false);
+  api.autostartGet().then(setAutostart).catch(() => {});
+  const [backingUp, setBackingUp] = createSignal(false);
+  const backupNow = async () => {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const day = new Date().toISOString().slice(0, 10);
+    const dest = await save({ title: "Save a backup of your vault", defaultPath: `${vault()?.name ?? "LTMS Vault"} backup ${day}.zip`, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
+    if (!dest) return;
+    if (vault() && dest.startsWith(vault()!.path + "/")) return toast("Save the backup outside the vault folder", "error");
+    setBackingUp(true);
+    try {
+      const b = await api.vaultBackup(dest);
+      toast(`Backed up ${b.files} files (${(b.bytes / 1048576).toFixed(1)} MB)`);
+      api.reveal(b.path);
+    } catch (e) { fail(e); } finally { setBackingUp(false); }
+  };
   const [recording, setRecording] = createSignal(false);
   api.captureShortcutGet().then(setShortcut).catch(() => {});
   const saveShortcut = async (accel: string) => {
@@ -125,6 +141,10 @@ export default function Settings() {
           <button class="btn" onClick={() => api.captureOpen()}>Try it</button>
         </div>
         <label class="check" style={{ "margin-top": "12px", "margin-bottom": 0 }}>
+          <input type="checkbox" checked={!!autostart()} onChange={async (e) => { try { setAutostart(await api.autostartSet(e.currentTarget.checked)); } catch (err) { fail(err); } }} />
+          Open LTMS when I log in (quietly, in the menu bar) so the shortcut always works
+        </label>
+        <label class="check" style={{ "margin-top": "6px", "margin-bottom": 0 }}>
           <input type="checkbox" checked={config().keepRunning !== false} onChange={async (e) => { try { setConfig(await api.setConfig({ keepRunning: e.currentTarget.checked })); } catch (err) { fail(err); } }} />
           Keep LTMS running in the menu bar when I close its window
         </label>
@@ -141,13 +161,14 @@ export default function Settings() {
 
       <div class="card">
         <h3>Vault</h3>
-        <p>All your data lives in this folder as Markdown and CSV files. The <code>.ltms</code> folder inside holds the search index, layouts and caches; the index is rebuilt from your files whenever needed.</p>
+        <p>All your data lives in this folder as Markdown and CSV files. The <code>.ltms</code> folder inside holds the search index, layouts and caches; the index is rebuilt from your files whenever needed. A backup is a .zip of everything except the index.</p>
         <div class="path">{vault()?.path}</div>
         <div class="row" style={{ "margin-top": "12px", "flex-wrap": "wrap" }}>
           <button class="btn" onClick={() => api.reveal(vault()!.path)}>Show in Finder</button>
           <button class="btn" onClick={() => api.reveal(vault()!.path + "/Templates")}>Open Templates folder</button>
           <button class="btn" disabled={busy()} onClick={rebuild}>{busy() ? "Rebuilding…" : "↻ Rebuild index"}</button>
           <button class="btn" onClick={switchVault}>Open another vault…</button>
+          <button class="btn" disabled={backingUp()} onClick={backupNow}>{backingUp() ? "Backing up…" : "⬇ Back up vault…"}</button>
         </div>
       </div>
 

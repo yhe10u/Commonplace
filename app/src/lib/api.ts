@@ -174,4 +174,7 @@ export const api = {
   captureShortcutSet: (accel: string) => invoke<string>("capture_shortcut_set", { accel }),
   claudeStatus: () => invoke<{ exe: string; installedInApplications: boolean; desktopFound: boolean; desktopConnected: boolean }>("claude_status"),
   claudeDesktopConnect: () => invoke<string>("claude_desktop_connect"),
+  vaultBackup: (dest: string) => invoke<{ path: string; files: number; bytes: number }>("vault_backup", { dest }),
+  autostartGet: () => invoke<boolean>("autostart_get"),
+  autostartSet: (on: boolean) => invoke<boolean>("autostart_set", { on }),
 };

@@ -34,6 +34,8 @@ tauri-plugin-dialog = "2.9.0"
 chrono-tz = "0.10.4"
 ureq = { version = "3.6", default-features = false, features = ["native-tls", "gzip"] }
 tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-autostart = "2.7.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
