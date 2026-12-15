@@ -2,7 +2,8 @@
 // then edit basics, fields, views and the record template. Saving writes the
 // manifest to .ltms/modules/<id>.module.json (the same file Claude can write).
 import { createResource, createSignal, For, Show } from "solid-js";
-import { api, type Field, type Filter, type Module, type View } from "../lib/api";
+import { api, type Field, type Filter, type LookupProvider, type Module, type View } from "../lib/api";
+import { autoMap, PROVIDERS, providerName } from "../components/Lookup";
 import { FIELD_TYPES, isChoice, OPTION_COLORS } from "../lib/collections";
 import { bump, fail, openCollection, setBuilderFor, toast } from "../lib/store";
 import { Modal } from "../components/ui";
@@ -118,6 +119,36 @@ export default function Builder(p: { id: string }) {
             </div>
           </div>
           <div class="field"><span>Color</span><div class="color-row"><For each={COLORS}>{(c) => <button class={draft()!.color === c ? "sel" : ""} style={{ background: c }} onClick={() => set({ color: c })} />}</For></div></div>
+          <div class="field"><span>Fill details from (optional)</span>
+            <select value={draft()!.lookup?.provider ?? ""} onChange={(e) => {
+              const pv = e.currentTarget.value as LookupProvider | "";
+              set({ lookup: pv ? { provider: pv, map: autoMap(draft()!, pv) } : null });
+            }}>
+              <option value="">Nothing: I'll type everything</option>
+              <For each={PROVIDERS}>{(pv) => <option value={pv.id}>{pv.label}: {pv.source}</option>}</For>
+            </select>
+            <Show when={draft()!.lookup}>
+              <small class="faint">Adding a record searches this catalogue first, and records get a "⟳ Look up" button. Choose which field each detail goes into:</small>
+              <div style={{ "margin-top": "6px" }}>
+                <For each={providerName(draft()!.lookup!.provider)?.fields ?? []}>
+                  {(pf) => (
+                    <div class="map-row">
+                      <span class="muted">{pf === "cover" ? "Cover image" : pf[0].toUpperCase() + pf.slice(1)}</span>
+                      <select class="input" value={draft()!.lookup!.map[pf] ?? ""} onChange={(e) => {
+                        const map = { ...draft()!.lookup!.map };
+                        if (e.currentTarget.value) map[pf] = e.currentTarget.value; else delete map[pf];
+                        set({ lookup: { ...draft()!.lookup!, map } });
+                      }}>
+                        <option value="">Don't fill</option>
+                        <For each={draft()!.fields.filter((f) => f.key)}>{(f) => <option value={f.key}>{f.name}</option>}</For>
+                      </select>
+                    </div>
+                  )}
+                </For>
+                <Show when={draft()!.fields.some((f) => !f.key)}><small class="faint">New fields can be chosen here after you save.</small></Show>
+              </div>
+            </Show>
+          </div>
           <label class="field"><span>Description (optional)</span><input value={draft()!.description} onInput={(e) => set({ description: e.currentTarget.value })} /></label>
           <label class="field"><span>Folder in your vault</span>
             <input value={isNew ? draft()!.folder : draft()!.folder} disabled={!isNew} placeholder={draft()!.name || "Same as the name"} onInput={(e) => set({ folder: e.currentTarget.value })} />

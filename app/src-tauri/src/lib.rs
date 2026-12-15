@@ -1,6 +1,7 @@
 #![recursion_limit = "256"]
 mod calendar;
 mod habits;
+mod lookup;
 mod index;
 mod journal;
 mod markdown;
@@ -55,6 +56,10 @@ fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool, r
         seed::sample_data(&v, today).map_err(err)?;
     }
     v.start_watcher(app.clone()).map_err(err)?;
+    {
+        use tauri::Manager;
+        let _ = app.asset_protocol_scope().allow_directory(path, true);
+    }
     let info = v.info();
     *state.vault.write().unwrap() = Some(v);
     if remember {
@@ -504,6 +509,28 @@ fn event_delete(state: State<AppState>, path: String) -> Res<()> {
     calendar::delete(&*state.vault()?, &path).map_err(err)
 }
 
+// ---------- lookup ----------
+
+/// Search a public catalogue (books, anime, movies, shows). Runs off the UI thread.
+#[tauri::command]
+async fn lookup_search(app: AppHandle, provider: String, query: String) -> Res<Vec<lookup::Item>> {
+    let key = vault::read_config(&app).get("tmdbKey").and_then(|k| k.as_str()).map(String::from);
+    tauri::async_runtime::spawn_blocking(move || lookup::search(&provider, &query, key.as_deref()))
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
+/// Save a cover image into the vault; returns its vault path.
+#[tauri::command]
+async fn cover_download(state: State<'_, AppState>, url: String, title: String) -> Res<String> {
+    let v = state.vault()?;
+    tauri::async_runtime::spawn_blocking(move || lookup::download_cover(&v, &url, &title))
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
 // ---------- home layout & system ----------
 
 #[tauri::command]
@@ -618,6 +645,8 @@ pub fn run() {
             event_save,
             event_skip,
             event_delete,
+            lookup_search,
+            cover_download,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LTMS");

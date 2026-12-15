@@ -3,7 +3,7 @@
 // collection's manifest, so new fields and views appear without code.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { api, type Module, type RecordData, type View } from "../lib/api";
-import { applyView, fieldOf, groups, isChoice, isImageUrl, valueOf, viewFields } from "../lib/collections";
+import { applyView, fieldOf, groups, imageSrc, isChoice, isImageUrl, valueOf, viewFields } from "../lib/collections";
 import { relative, ymd } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
 import { FieldEditor, FieldValue, Pill } from "../components/Fields";
@@ -12,6 +12,7 @@ import { openMenu } from "../components/ui";
 import { ask } from "../components/Dialog";
 import { ViewEditor } from "./Builder";
 import { startPointerDrag } from "../lib/drag";
+import LookupDialog, { providerName } from "../components/Lookup";
 
 export default function Collection() {
   const id = () => route().module ?? "";
@@ -58,6 +59,13 @@ export default function Collection() {
     } catch (e) { fail(e); }
   };
   const openRecord = (path: string) => setRoute({ ...route(), record: path });
+  const [looking, setLooking] = createSignal<{ record?: RecordData } | null>(null);
+  /** "New": with a lookup source, search the catalogue first. */
+  const addNew = async () => {
+    if (mod()?.lookup) return setLooking({});
+    const r = await create("");
+    if (r) openRecord(r.path);
+  };
 
   return (
     <section class="view coll" style={{ "max-width": "none" }}>
@@ -71,7 +79,7 @@ export default function Collection() {
               </div>
               <div class="acts">
                 <button class="btn" onClick={() => setBuilderFor(m().id)}>⚙ Edit collection</button>
-                <button class="btn pri" onClick={async () => { const r = await create(""); if (r) openRecord(r.path); }}>＋ New</button>
+                <button class="btn pri" onClick={addNew}>{m().lookup ? "＋ Add with lookup" : "＋ New"}</button>
               </div>
             </div>
 
@@ -112,7 +120,7 @@ export default function Collection() {
                 <div style={{ "font-size": "40px" }}>{m().icon}</div>
                 <h3>No {m().name.toLowerCase()} yet</h3>
                 <p>Each one becomes a Markdown file in <code>{m().folder}/</code>, with its fields at the top.</p>
-                <button class="btn pri" onClick={async () => { const r = await create(""); if (r) openRecord(r.path); }}>＋ Add the first one</button>
+                <button class="btn pri" onClick={addNew}>＋ Add the first one</button>
               </div>
             }>
               <Show when={view()?.type === "board"}><Board module={m()} view={view()!} records={shown()} setValue={setValue} create={create} open={openRecord} /></Show>
@@ -121,7 +129,10 @@ export default function Collection() {
             </Show>
 
             <Show when={route().record}>
-              {(p) => <RecordPanel module={m()} path={p()} onClose={() => setRoute({ ...route(), record: undefined })} />}
+              {(p) => <RecordPanel module={m()} path={p()} onClose={() => setRoute({ ...route(), record: undefined })} onLookup={(r) => setLooking({ record: r })} />}
+            </Show>
+            <Show when={looking()}>
+              {(l) => <LookupDialog module={m()} record={l().record} onClose={() => setLooking(null)} onDone={(path) => { setLooking(null); openRecord(path); }} />}
             </Show>
             <Show when={editingView()}>
               {(v) => <ViewEditor module={m()} view={v()} onClose={() => setEditingView(null)} onSave={(nv) => { saveView(nv); setEditingView(null); }} />}
@@ -242,7 +253,7 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
                   <span>{r.title.slice(0, 1)}</span>
                 </div>
               }>
-                <div class="gcover"><img src={cover()} alt="" loading="lazy" /></div>
+                <div class="gcover"><img src={imageSrc(cover())} alt="" loading="lazy" /></div>
               </Show>
               <div class="gbody">
                 <b>{r.title}</b>
@@ -257,7 +268,7 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
 }
 
 // ---------- record panel ----------
-function RecordPanel(p: { module: Module; path: string; onClose: () => void }) {
+function RecordPanel(p: { module: Module; path: string; onClose: () => void; onLookup: (r: RecordData) => void }) {
   const [rec, setRec] = createSignal<RecordData | null>(null);
   const [title, setTitle] = createSignal("");
   const [key, setKey] = createSignal("");
@@ -277,6 +288,12 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void }) {
   };
   createEffect(on(() => p.path, (path) => { if (path !== rec()?.path) load(path); }));
   createEffect(on(externalChange, (c) => { const r = rec(); if (r && c.paths.includes(r.path) && !bodyDirty) load(r.path); }, { defer: true }));
+  // values changed elsewhere in the app (e.g. filled by Look up) → refresh fields, keep typed notes
+  createEffect(on(dataVersion, async () => {
+    const r = rec();
+    if (!r) return;
+    try { const fresh = await api.recordGet(r.path); setRec((cur) => (cur ? { ...cur, values: fresh.values } : cur)); } catch {}
+  }, { defer: true }));
 
   /** Saves run one after another so a value change and a body change never race. */
   const save = (patch: Partial<RecordData>) => {
@@ -328,6 +345,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void }) {
             <div class="rp-top">
               <span class="faint">{p.module.icon} {p.module.name}</span>
               <span class="faint" style={{ "margin-left": "auto", "font-size": "11.5px" }}>{status()}</span>
+              <Show when={p.module.lookup}><button class="btn sm" onClick={() => { flushBody(); p.onLookup(r()); }} title={`Fill fields from ${providerName(p.module.lookup!.provider)?.source}`}>⟳ Look up</button></Show>
               <button class="icon-btn" onClick={(e) => openMenu(e, [
                 { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${r().title}]]`) },
                 { label: "Show file in Finder", icon: "📁", action: () => api.reveal(r().path) },

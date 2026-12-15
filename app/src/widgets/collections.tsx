@@ -2,7 +2,7 @@
 // a bar chart (by a field's options, or per month of a date field) and a list.
 import { createMemo, createResource, For, Show } from "solid-js";
 import { api, type Module, type RecordData } from "../lib/api";
-import { applyView, fieldOf, isChoice, isImageUrl, matches, optionColor, valueOf } from "../lib/collections";
+import { applyView, fieldOf, imageSrc, isChoice, isImageUrl, matches, optionColor, valueOf } from "../lib/collections";
 import { MONTHS, today } from "../lib/dates";
 import { dataVersion, openCollection } from "../lib/store";
 import { FieldValue } from "../components/Fields";
@@ -123,7 +123,7 @@ export function CollectionList(p: WidgetProps) {
               {(r) => (
                 <div role="button" tabindex="0" class="mini-book" onClick={() => openCollection(p.widget.config.module, r.path)} title={r.title}>
                   <Show when={isImageUrl(coverField() && valueOf(r, coverField()!))} fallback={<div class="mini-cover" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${data()?.m.color || "var(--accent)"} 60%, var(--card2)), var(--card2))` }}>{r.title.slice(0, 1)}</div>}>
-                    <img class="mini-cover" src={valueOf(r, coverField()!)} alt="" />
+                    <img class="mini-cover" src={imageSrc(valueOf(r, coverField()!))} alt="" />
                   </Show>
                   <span>{r.title}</span>
                 </div>

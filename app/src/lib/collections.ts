@@ -1,6 +1,8 @@
 // View logic shared by the collection screen and the dashboard widgets:
 // filtering, sorting, grouping and formatting record values.
 import type { Field, Filter, Module, RecordData, View } from "./api";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { vault } from "./store";
 
 export const FIELD_TYPES: { type: Field["type"]; label: string; icon: string; hint: string }[] = [
   { type: "text", label: "Text", icon: "Aa", hint: "A short line of text" },
@@ -92,5 +94,14 @@ export function groups(m: Module, view: View, records: RecordData[]) {
 export const viewFields = (m: Module, view?: View) =>
   view?.fields?.length ? view.fields.map((k) => fieldOf(m, k)).filter((f): f is Field => !!f) : m.fields;
 
-export const isImageUrl = (s: any) => typeof s === "string" && /^https?:\/\/.+\.(png|jpe?g|webp|gif|avif)(\?.*)?$/i.test(s);
+const IMG = /\.(png|jpe?g|webp|gif|avif)(\?.*)?$/i;
+/** A web image address, or an image file inside the vault (e.g. a downloaded cover). */
+export const isImageUrl = (s: any) =>
+  typeof s === "string" && IMG.test(s) && (/^https?:\/\//i.test(s) || !s.includes("://"));
+/** Something an <img> can load: web addresses as is, vault files through Tauri's asset protocol. */
+export const imageSrc = (s: string) => {
+  if (/^https?:\/\//i.test(s)) return s;
+  const root = vault()?.path ?? "";
+  return convertFileSrc(s.startsWith("/") ? s : `${root}/${s}`);
+};
 export const uid = () => Math.random().toString(36).slice(2, 8);

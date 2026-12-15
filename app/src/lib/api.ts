@@ -71,9 +71,12 @@ export interface View {
   id: string; name: string; type: ViewType; groupBy?: string; sortBy?: string; sortDesc?: boolean;
   fields: string[]; cover?: string; filters: Filter[];
 }
+export type LookupProvider = "books" | "anime" | "movies" | "shows";
+export interface Lookup { provider: LookupProvider; map: Record<string, string> }
+export interface LookupItem { title: string; subtitle: string; year?: number; cover?: string; fields: Record<string, any> }
 export interface Module {
   id: string; name: string; icon: string; color: string; folder: string; description: string; kind?: string;
-  fields: Field[]; views: View[]; template: string; count?: number;
+  fields: Field[]; views: View[]; template: string; count?: number; lookup?: Lookup | null;
 }
 export interface RecordData {
   path: string; title: string; module: string; values: Record<string, any>; body?: string | null; updated: number; excerpt: string;
@@ -162,4 +165,6 @@ export const api = {
   eventSave: (event: Partial<CalEvent> & { title: string; date: string }) => invoke<CalEvent>("event_save", { event }),
   eventSkip: (path: string, date: string) => invoke<void>("event_skip", { path, date }),
   eventDelete: (path: string) => invoke<void>("event_delete", { path }),
+  lookupSearch: (provider: LookupProvider, query: string) => invoke<LookupItem[]>("lookup_search", { provider, query }),
+  coverDownload: (url: string, title: string) => invoke<string>("cover_download", { url, title }),
 };

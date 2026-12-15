@@ -334,7 +334,8 @@ pub fn collection_templates() -> Vec<crate::modules::Module> {
                 {"id": "shelf", "name": "Shelf", "type": "gallery", "cover": "cover", "fields": ["author", "rating", "status"]},
                 {"id": "all", "name": "All books", "type": "table", "sortBy": "finished", "sortDesc": true, "fields": ["author", "status", "rating", "genre", "finished"]}
             ],
-            "template": "## Why I picked it up\n\n\n## Highlights\n- \n\n## Takeaways\n- \n"
+            "template": "## Why I picked it up\n\n\n## Highlights\n- \n\n## Takeaways\n- \n",
+            "lookup": {"provider": "books", "map": {"author": "author", "cover": "cover", "pages": "pages", "genres": "genre"}}
         }),
         json!({
             "name": "Movies & Shows", "icon": "🎬", "color": rose,
@@ -354,7 +355,8 @@ pub fn collection_templates() -> Vec<crate::modules::Module> {
                 {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["kind", "rating"]},
                 {"id": "log", "name": "Watch log", "type": "table", "sortBy": "watched_on", "sortDesc": true, "fields": ["kind", "status", "rating", "year", "watched_on"]}
             ],
-            "template": "## Thoughts\n\n\n## Favourite scene\n\n"
+            "template": "## Thoughts\n\n\n## Favourite scene\n\n",
+            "lookup": {"provider": "movies", "map": {"kind": "kind", "year": "year", "genres": "genre", "cover": "poster"}}
         }),
         json!({
             "name": "Anime", "icon": "🌸", "color": violet,
@@ -375,7 +377,8 @@ pub fn collection_templates() -> Vec<crate::modules::Module> {
                 {"id": "gallery", "name": "Covers", "type": "gallery", "cover": "cover", "fields": ["status", "rating"]},
                 {"id": "all", "name": "All", "type": "table", "fields": ["status", "episodes_watched", "episodes", "season", "studio", "rating"]}
             ],
-            "template": "## Thoughts\n\n\n## Best episode\n\n"
+            "template": "## Thoughts\n\n\n## Best episode\n\n",
+            "lookup": {"provider": "anime", "map": {"cover": "cover", "episodes": "episodes", "studio": "studio", "season": "season", "genres": "genre", "link": "link"}}
         }),
         json!({
             "name": "Projects", "icon": "◆", "color": amber,

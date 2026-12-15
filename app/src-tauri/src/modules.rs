@@ -81,6 +81,16 @@ pub struct View {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct Lookup {
+    /// books | anime | movies | shows
+    pub provider: String,
+    /// provider field (author, cover, pages, genres, episodes, studio, season, year, link, kind, director, summary) → field key
+    #[serde(default)]
+    pub map: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct Module {
     #[serde(default)]
     pub id: String,
@@ -103,6 +113,9 @@ pub struct Module {
     /// Markdown body for new records.
     #[serde(default)]
     pub template: String,
+    /// Where "Look up" gets details from, and which fields they go into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lookup: Option<Lookup>,
     /// Number of records (filled when listing; not stored).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<i64>,
@@ -243,6 +256,12 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
         view.group_by = valid(&view.group_by);
         view.sort_by = valid(&view.sort_by);
         view.cover = valid(&view.cover);
+    }
+    if let Some(l) = m.lookup.as_mut() {
+        l.map.retain(|_, k| keys.contains(k));
+    }
+    if m.lookup.as_ref().is_some_and(|l| l.provider.is_empty()) {
+        m.lookup = None;
     }
     fs::create_dir_all(manifest_dir(&v.root))?;
     fs::create_dir_all(v.abs(&m.folder))?;

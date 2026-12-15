@@ -1,7 +1,7 @@
 // Displaying and editing collection field values, one component per type.
 import { createResource, createSignal, For, Show, type JSX } from "solid-js";
 import { api, type Field } from "../lib/api";
-import { asText, linkTitles, optionColor } from "../lib/collections";
+import { asText, imageSrc, isImageUrl, linkTitles, optionColor } from "../lib/collections";
 import { shortDate } from "../lib/dates";
 import { followLink } from "../lib/store";
 import { openMenu } from "./ui";
@@ -25,7 +25,9 @@ export function FieldValue(p: { field: Field; value: any }) {
           case "multi_select": return <span class="pills"><For each={Array.isArray(v()) ? v() : [v()]}>{(x) => <Pill color={optionColor(p.field, String(x))}>{String(x)}</Pill>}</For></span>;
           case "date": return <span>{/^\d{4}-\d{2}-\d{2}$/.test(String(v())) ? shortDate(String(v())) : String(v())}</span>;
           case "rating": return <span class="stars">{"★".repeat(Number(v()) || 0)}<span class="faint">{"★".repeat(Math.max(0, (p.field.max ?? 5) - (Number(v()) || 0)))}</span></span>;
-          case "url": return <a class="link" onClick={(e) => { e.stopPropagation(); api.open(String(v())); }} title={String(v())}>{host(String(v()))} ↗</a>;
+          case "url": return isImageUrl(v()) && !/^https?:/.test(String(v()))
+            ? <img class="thumb" src={imageSrc(String(v()))} alt="" title={String(v())} />
+            : <a class="link" onClick={(e) => { e.stopPropagation(); api.open(String(v())); }} title={String(v())}>{host(String(v()))} ↗</a>;
           case "relation": return <span class="pills"><For each={linkTitles(v())}>{(t) => <span class="chip link" onClick={(e) => { e.stopPropagation(); followLink(t); }}>↔ {t}</span>}</For></span>;
           case "number": return <span class="num">{String(v())}</span>;
           default: return <span>{asText(v())}</span>;
@@ -46,7 +48,11 @@ export function FieldEditor(p: { field: Field; value: any; onChange: (v: any) =>
           <input class="fe-input" value={p.value ?? ""} placeholder={f().type === "url" ? "https://…" : "Empty"}
             onChange={(e) => p.onChange(e.currentTarget.value.trim() || null)}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-          <Show when={f().type === "url" && p.value && !p.compact}><button class="btn sm" onClick={() => api.open(p.value)}>Open ↗</button></Show>
+          <Show when={f().type === "url" && p.value && !p.compact}>
+            <Show when={isImageUrl(p.value)} fallback={<button class="btn sm" onClick={() => api.open(p.value)}>Open ↗</button>}>
+              <img class="thumb lg" src={imageSrc(p.value)} alt="" />
+            </Show>
+          </Show>
         </span>
       );
     case "number":
