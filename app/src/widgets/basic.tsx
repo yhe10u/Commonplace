@@ -160,7 +160,7 @@ export function ChartWidget(p: WidgetProps) {
       <div class="w-h">
         <span class="t">{p.widget.config.title || `Mood & energy · last ${days()} days`}</span>
         <span class="more row" style={{ gap: "12px" }}>
-          <span><i style={{ display: "inline-block", width: "8px", height: "8px", "border-radius": "2px", background: "var(--accent)", "margin-right": "5px" }} />Mood</span>
+          <span><i style={{ display: "inline-block", width: "8px", height: "8px", "border-radius": "2px", background: "var(--rose)", "margin-right": "5px" }} />Mood</span>
           <span><i style={{ display: "inline-block", width: "8px", height: "8px", "border-radius": "2px", background: "var(--teal)", "margin-right": "5px" }} />Energy</span>
           <span><i style={{ display: "inline-block", width: "8px", height: "8px", "border-radius": "2px", background: "var(--line2)", "margin-right": "5px" }} />Habits</span>
         </span>

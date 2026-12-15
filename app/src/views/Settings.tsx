@@ -5,7 +5,7 @@ import { openVaultSafely } from "./Welcome";
 import { bump, config, fail, setConfig, setSkin, setThemePref, setVault, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
 
 const SWATCH: Record<Skin, string[]> = {
-  default: ["#141416", "#26262c", "#e8a25c", "#f7f5f0"],
+  default: ["#0e1b1b", "#1e4140", "#32c9ca", "#e48fc1"],
   minimal: ["#fbfbf9", "#fbfbf9", "#1d1d1b", "#e6e6e1"],
   paper: ["#e9dec4", "#f3ead7", "#9a5b2a", "#f8f1e1"],
   xp: ["#6c8fd8", "#0a46b6", "#3c9e3c", "#ece9d8"],

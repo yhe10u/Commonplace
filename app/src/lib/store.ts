@@ -52,7 +52,7 @@ export const [themePref, setThemePrefSignal] = createSignal<ThemePref>(
 /** Themes ("skins"). Some have a fixed light or dark look; the others follow Light / Auto / Dark. */
 export type Skin = "default" | "minimal" | "paper" | "xp" | "aqua" | "tile" | "terminal";
 export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "dark" }[] = [
-  { id: "default", name: "LTMS", desc: "Warm and soft, light or dark" },
+  { id: "default", name: "LTMS", desc: "Teal and pink, light or dark" },
   { id: "minimal", name: "Minimal", desc: "Hairlines, no boxes, lots of space" },
   { id: "paper", name: "Paper", desc: "Cream notebook with ruled lines", scheme: "light" },
   { id: "xp", name: "Windows XP", desc: "Luna blue, beige, glossy buttons", scheme: "light" },

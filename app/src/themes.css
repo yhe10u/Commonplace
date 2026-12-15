@@ -151,3 +151,7 @@
 .skins .sw i { flex: 1 }
 .skins .nm { padding: 6px 9px 0; font-weight: 600; font-size: 12.5px }
 .skins .ds { padding: 0 9px 8px; font-size: 11px; color: var(--faint) }
+
+/* ================= LTMS (default): teal and pink ================= */
+[data-skin="default"] .w.greet { background: linear-gradient(135deg, var(--hero) 0%, var(--card) 55%, color-mix(in srgb, var(--accent) 14%, var(--card)) 100%) }
+[data-skin="default"] .nav a.on { box-shadow: inset 2px 0 0 var(--pink) }

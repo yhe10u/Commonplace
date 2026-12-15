@@ -212,7 +212,7 @@ export function MoodChart(p: { points: ChartPoint[] }) {
           )}
         </For>
         <path d={path("energy")} fill="none" stroke="var(--teal)" stroke-width="2" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />
-        <path d={path("mood")} fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
+        <path d={path("mood")} fill="none" stroke="var(--rose)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
         <Show when={hover() != null}>
           <line x1={x(hover()!)} x2={x(hover()!)} y1="0" y2={H} stroke="var(--faint)" stroke-width="1" vector-effect="non-scaling-stroke" />
         </Show>

@@ -1,10 +1,12 @@
 /* ================= theme tokens ================= */
 :root {
-  --bg: #141416; --panel: #1b1b1f; --card: #212126; --card2: #26262c; --line: #2e2e35; --line2: #3a3a42;
-  --text: #ecebe6; --muted: #9b9aa2; --faint: #6c6b73;
-  --accent: #e8a25c; --accent-ink: #1a1208; --accent-soft: rgba(232, 162, 92, .14);
-  --green: #7cc79a; --blue: #7aa7e8; --rose: #e87a8f; --violet: #a98ae8; --teal: #5cc8c0;
-  --hero: #2a2219; --inset: rgba(0, 0, 0, .22); --body: #dcdad3;
+  /* base palette: the teal and pink of the LTMS mood image */
+  --bg: #0e1b1b; --panel: #112222; --card: #152a2a; --card2: #1a3332; --line: #224240; --line2: #2d5452;
+  --text: #e8f3f2; --muted: #93b6b4; --faint: #628887;
+  --accent: #32c9ca; --accent-ink: #062121; --accent-soft: rgba(50, 201, 202, .14);
+  --pink: #e48fc1; --pink-soft: rgba(228, 143, 193, .16);
+  --green: #7cc79a; --blue: #7aa7e8; --rose: #e48fc1; --violet: #b39ae8; --teal: #32c9ca;
+  --hero: #3a2436; --inset: rgba(0, 0, 0, .22); --body: #d8e9e7;
   --shadow: 0 30px 80px rgba(0, 0, 0, .5); --shadow-sm: 0 1px 2px rgba(0, 0, 0, .2);
   --radius: 12px;
   /* the app's typeface: Georgia everywhere (themes may change the chrome font) */
@@ -14,12 +16,13 @@
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #f7f5f0; --panel: #efece5; --card: #ffffff; --card2: #f3f0ea; --line: #e4e0d7; --line2: #d3cec3;
-  --text: #25231f; --muted: #6b675f; --faint: #9a958b;
-  --accent: #c9782f; --accent-ink: #fff; --accent-soft: rgba(201, 120, 47, .12);
-  --green: #3f9e66; --blue: #3f74c4; --rose: #c94f66; --violet: #7a5cc4; --teal: #2a9a91;
-  --hero: #fbeedd; --inset: rgba(255, 255, 255, .75); --body: #33302a;
-  --shadow: 0 24px 60px rgba(60, 45, 20, .16); --shadow-sm: 0 1px 2px rgba(60, 45, 20, .06);
+  --bg: #f3f9f8; --panel: #e6f2f1; --card: #ffffff; --card2: #eef6f5; --line: #d3e6e4; --line2: #b9d7d4;
+  --text: #132f2e; --muted: #4c7270; --faint: #86a5a3;
+  --accent: #178a88; --accent-ink: #fff; --accent-soft: rgba(23, 138, 136, .12);
+  --pink: #c0569a; --pink-soft: rgba(192, 86, 154, .12);
+  --green: #3f9e66; --blue: #3f74c4; --rose: #c0569a; --violet: #7a5cc4; --teal: #178a88;
+  --hero: #fbe4f1; --inset: rgba(255, 255, 255, .75); --body: #1b3837;
+  --shadow: 0 24px 60px rgba(20, 60, 58, .16); --shadow-sm: 0 1px 2px rgba(20, 60, 58, .06);
   color-scheme: light;
 }
 
@@ -76,7 +79,7 @@ kbd { font: 11px var(--sans); color: var(--faint); border: 1px solid var(--line2
 .side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 46px 10px 12px; min-height: 0 }
 .drag { position: fixed; top: 0; left: 0; right: 0; height: 38px; z-index: 1 }
 .vault-badge { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; margin-bottom: 10px }
-.vault-badge b { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, var(--accent), #c76b4a); display: grid; place-items: center; font-size: 12px; color: #1a1208; flex: none }
+.vault-badge b { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, var(--accent), var(--pink, #c76b4a)); display: grid; place-items: center; font-size: 12px; color: #1a1208; flex: none }
 .vault-badge div { min-width: 0 } .vault-badge .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500 }
 .vault-badge small { color: var(--faint); display: block; font-size: 11px }
 .search-btn { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; color: var(--faint); margin-bottom: 14px; width: 100%; text-align: left }
@@ -129,7 +132,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .welcome .box { width: 520px }
 .welcome h1 { font: 600 34px/1.15 var(--serif); margin: 18px 0 8px }
 .welcome p { color: var(--muted); margin-bottom: 22px; font-size: 14.5px; line-height: 1.55 }
-.welcome .logo { width: 54px; height: 54px; border-radius: 15px; background: linear-gradient(135deg, var(--accent), #c76b4a); display: grid; place-items: center; font: 700 22px var(--serif); color: #1a1208 }
+.welcome .logo { width: 54px; height: 54px; border-radius: 15px; background: linear-gradient(135deg, var(--accent), var(--pink, #c76b4a)); display: grid; place-items: center; font: 700 22px var(--serif); color: #1a1208 }
 .choice { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 10px; cursor: pointer; width: 100%; text-align: left }
 .choice:hover { border-color: var(--accent) }
 .choice .i { font-size: 20px; width: 30px; text-align: center }
