@@ -216,6 +216,7 @@ pub fn sample_data(v: &Vault, today: NaiveDate) -> Result<()> {
     }
 
     sample_collections(v)?;
+    sample_events(v, today)?;
 
     // One entry a year ago, for "On this day".
     let last_year = today.with_year(today.year() - 1).unwrap_or(today - Duration::days(365));
@@ -416,5 +417,26 @@ pub fn sample_collections(v: &Vault) -> Result<()> {
     rec(&projects.id, "LTMS app", json!({"status": "In progress", "priority": "High", "area": "Personal", "start": "2026-12-14", "progress": 40, "related": ["[[Personal knowledge management]]"]}))?;
     rec(&projects.id, "Thesis chapter 2", json!({"status": "Planned", "priority": "High", "area": "Uni", "due": "2027-01-15", "progress": 10}))?;
     rec(&projects.id, "Run a 10K", json!({"status": "Idea", "priority": "Low", "area": "Health", "related": ["[[Run 3 km]]"]}))?;
+    Ok(())
+}
+
+/// A week of sample events: a repeating lecture and gym, a deadline, a trip.
+pub fn sample_events(v: &Vault, today: NaiveDate) -> Result<()> {
+    use crate::calendar::{self, Event};
+    let monday = today - Duration::days(today.weekday().num_days_from_monday() as i64);
+    let d = |n: i64| (monday + Duration::days(n)).format("%Y-%m-%d").to_string();
+    let ev = |title: &str, date: String, start: Option<&str>, end: Option<&str>, repeat: Option<&str>, cal: &str, loc: &str| Event {
+        title: title.into(), date, start: start.map(Into::into), end: end.map(Into::into), all_day: start.is_none(),
+        repeat: repeat.map(Into::into), calendar: cal.into(), location: loc.into(), ..Default::default()
+    };
+    calendar::save(v, &ev("Networks lecture", d(-7), Some("09:00"), Some("10:30"), Some("FREQ=WEEKLY;BYDAY=TU,TH"), "Uni", "Room 304"))?;
+    calendar::save(v, &ev("Gym", d(-7), Some("18:00"), Some("19:00"), Some("FREQ=WEEKLY;BYDAY=MO,WE,FR"), "Personal", ""))?;
+    calendar::save(v, &ev("Thesis consult", d(1), Some("11:00"), Some("12:00"), None, "Uni", "Faculty office"))?;
+    calendar::save(v, &ev("Coffee with Mia", d(2), Some("15:30"), Some("16:30"), None, "Personal", ""))?;
+    calendar::save(v, &ev("Group project sync", d(3), Some("13:00"), Some("14:00"), None, "Work", "Zoom"))?;
+    calendar::save(v, &ev("Lab write-up due", d(4), None, None, None, "Uni", ""))?;
+    let mut trip = ev("Weekend trip", d(5), None, None, None, "Personal", "Tagaytay");
+    trip.end_date = Some(d(6));
+    calendar::save(v, &trip)?;
     Ok(())
 }

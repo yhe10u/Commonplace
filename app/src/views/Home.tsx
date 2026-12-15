@@ -6,7 +6,7 @@ import { api, type Layout, type Widget } from "../lib/api";
 import { fail, toast } from "../lib/store";
 import { Modal } from "../components/ui";
 import {
-  CalendarWidget, ChartWidget, Greeting, HabitsToday, HeatmapWidget, InboxWidget, METRICS, NoteWidget, RandomNoteWidget, RecentJournal, Scorecard, type WidgetProps,
+  CalendarWidget, ChartWidget, Greeting, HabitsToday, HeatmapWidget, InboxWidget, UpcomingWidget, METRICS, NoteWidget, RandomNoteWidget, RecentJournal, Scorecard, type WidgetProps,
 } from "../widgets/basic";
 import { Launchpad } from "../widgets/Launchpad";
 import { CollectionChart, CollectionList, CollectionSettings, CollectionStat } from "../widgets/collections";
@@ -21,7 +21,8 @@ const KINDS: Record<string, Kind> = {
   scorecard: { name: "Scorecard", icon: "#", desc: "Streaks, averages, completion", component: Scorecard, w: 3, h: 1, minW: 2, minH: 1, cls: "sc", config: { metric: "journal_streak" }, settings: ["metric"] },
   launchpad: { name: "Launchpad", icon: "⌘", desc: "Links, apps and nested folders", component: Launchpad, w: 5, h: 3, minW: 2, minH: 2, config: { title: "Links", tiles: [] }, settings: ["title"] },
   habits_today: { name: "Today's habits", icon: "◉", desc: "Check off habits from Home", component: HabitsToday, w: 4, h: 3, minW: 3, minH: 2 },
-  calendar: { name: "Calendar", icon: "▦", desc: "Month view of journal days", component: CalendarWidget, w: 3, h: 3, minW: 3, minH: 3 },
+  calendar: { name: "Mini calendar", icon: "▦", desc: "Month view; click a day to open it", component: CalendarWidget, w: 3, h: 3, minW: 3, minH: 3 },
+  upcoming: { name: "Upcoming", icon: "⏱", desc: "Events in the next days, from every calendar", component: UpcomingWidget, w: 4, h: 3, minW: 3, minH: 2, config: { days: 7 }, settings: ["title", "days"] },
   chart: { name: "Mood chart", icon: "📈", desc: "Mood, energy and habits over time", component: ChartWidget, w: 7, h: 3, minW: 4, minH: 2, config: { days: 30 }, settings: ["title", "days"] },
   heatmap: { name: "Habit heatmap", icon: "▩", desc: "A year of habit consistency", component: HeatmapWidget, w: 5, h: 3, minW: 3, minH: 2, settings: ["title"] },
   journal_recent: { name: "Recent entries", icon: "☰", desc: "Your latest journal days", component: RecentJournal, w: 5, h: 3, minW: 3, minH: 2, settings: ["title"] },
@@ -216,7 +217,9 @@ function WidgetSettings(p: { widget: Widget; kind: Kind; onClose: () => void; on
       <Show when={has("days")}>
         <label class="field"><span>Time range</span>
           <select value={String(cfg().days ?? 30)} onChange={(e) => set("days", Number(e.currentTarget.value))}>
-            <option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="180">Last 6 months</option>
+            <Show when={p.widget.type === "upcoming"} fallback={<><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="180">Last 6 months</option></>}>
+              <option value="3">Next 3 days</option><option value="7">Next 7 days</option><option value="14">Next 14 days</option><option value="30">Next 30 days</option>
+            </Show>
           </select>
         </label>
       </Show>

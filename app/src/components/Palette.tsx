@@ -25,6 +25,7 @@ export default function Palette() {
     { group: "Go to", icon: "◇", label: "Notes", run: () => go("notes") },
     { group: "Go to", icon: "📥", label: "Notes inbox", run: () => go("notes", { filter: "inbox" }) },
     { group: "Go to", icon: "◉", label: "Habits", run: () => go("habits") },
+    { group: "Go to", icon: "▦", label: "Calendar", hint: "⌘5", run: () => go("calendar") },
     { group: "Go to", icon: "⚙", label: "Settings", hint: "⌘,", run: () => go("settings") },
     { group: "Actions", icon: "＋", label: "New note", hint: "⌘N", run: () => import("../views/Notes").then((m) => m.newNote()) },
     { group: "Actions", icon: "✦", label: "Quick capture to inbox", hint: "⇧⌘N", run: () => setCaptureOpen(true) },

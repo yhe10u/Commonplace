@@ -22,6 +22,7 @@ Everything is plain files in the vault folder you choose on first launch:
 Your Vault/
 ├─ Journal/2026/12/2026-12-14.md   one file per day: mood, energy, tags in frontmatter
 ├─ Notes/Atomic notes.md           one file per idea: type, tags, source, seq in frontmatter
+├─ Calendar/2026-12-16 Study group.md  one file per event: date, start, end, repeat (RRULE), calendar
 ├─ Habits/Gym.md                   one file per habit: settings + your notes
 ├─ Habits/_log/2026-12.csv         check-ins: date,habit,value,note
 ├─ Templates/*.md                  journal templates ({{date}}, {{weekday}}, {{yesterday}}…)
@@ -41,6 +42,8 @@ Pick an empty folder for a vault; the app warns if a folder looks like a code pr
 | `src-tauri/src/vault.rs` | atomic file writes, file watcher, app config |
 | `src-tauri/src/journal.rs` | entries, templates, streaks, search |
 | `src-tauri/src/notes.rs` | notes, unlinked mentions, local graph, Luhmann sequences |
+| `src-tauri/src/calendar.rs` | events, recurrence (RRULE subset), iCal subscriptions, calendar layers |
+| `src-tauri/src/modules.rs` | collections: manifests, records, option renames |
 | `src-tauri/src/habits.rs` | habit files, CSV check-ins, streak/rate/heatmap engine |
 | `src-tauri/src/seed.rs` | default templates, module manifests, Home layout, sample data |
 | `src-tauri/src/lib.rs` | Tauri commands (the API the UI calls) |
@@ -55,7 +58,7 @@ Pick an empty folder for a vault; the app warns if a folder looks like a code pr
 cd src-tauri && cargo test
 ```
 
-20 tests cover frontmatter round-trips, link rewriting, indexing and rebuilds, journal streaks, habit streaks for every schedule type, notes (rename, unlinked mentions, graph, sequences), and an end-to-end sample vault.
+24 tests cover frontmatter round-trips, link rewriting, indexing and rebuilds, journal streaks, habit streaks for every schedule type, notes (rename, unlinked mentions, graph, sequences), collections, calendar recurrence and iCal parsing, and an end-to-end sample vault.
 
 A throwaway sample vault for experiments:
 

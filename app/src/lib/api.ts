@@ -79,6 +79,18 @@ export interface RecordData {
   path: string; title: string; module: string; values: Record<string, any>; body?: string | null; updated: number; excerpt: string;
 }
 
+
+export interface CalEvent {
+  id: string; layer: string; title: string; date: string; endDate?: string; start?: string; end?: string;
+  allDay: boolean; color: string; location: string; path?: string; recurring: boolean; calendar: string;
+  repeat?: string; notes?: string; readOnly: boolean;
+}
+export interface LocalCalendar { name: string; color: string }
+export interface Subscription { id: string; name: string; url: string; color: string; enabled: boolean; lastSync: number; lastError: string; eventCount: number }
+export interface CalConfig { calendars: LocalCalendar[]; subscriptions: Subscription[] }
+export interface CalLayer { id: string; name: string; color: string; kind: "journal" | "local" | "ics" | "record"; enabled?: boolean }
+export interface SyncResult { id: string; ok: boolean; events: number; error: string }
+
 export const api = {
   init: () => invoke<InitInfo>("app_init"),
   openVault: (path: string, sample: boolean, force = false) => invoke<VaultInfo>("vault_open", { path, sample, force }),
@@ -141,4 +153,13 @@ export const api = {
   recordCreate: (module: string, title: string, values?: Record<string, any>) => invoke<RecordData>("record_create", { module, title, values }),
   recordSave: (record: RecordData) => invoke<RecordData>("record_save", { record }),
   recordDelete: (path: string) => invoke<void>("record_delete", { path }),
+  calEvents: (from: string, to: string) => invoke<CalEvent[]>("calendar_events", { from, to }),
+  calLayers: () => invoke<CalLayer[]>("calendar_layers"),
+  calConfig: () => invoke<CalConfig>("calendar_config"),
+  calConfigSave: (config: CalConfig) => invoke<CalConfig>("calendar_config_save", { config }),
+  calSync: (id?: string) => invoke<SyncResult[]>("calendar_sync", { id }),
+  eventGet: (path: string) => invoke<CalEvent>("event_get", { path }),
+  eventSave: (event: Partial<CalEvent> & { title: string; date: string }) => invoke<CalEvent>("event_save", { event }),
+  eventSkip: (path: string, date: string) => invoke<void>("event_skip", { path, date }),
+  eventDelete: (path: string) => invoke<void>("event_delete", { path }),
 };

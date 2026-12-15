@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { today } from "../lib/dates";
 import { dataVersion, go, openJournal, route, openCollection, setBuilderFor, setCaptureOpen, setPaletteOpen, setThemePref, themePref, vault, type View } from "../lib/store";
 
-const soon: [string, string, string][] = [["▦", "Calendar", "later"]];
+const soon: [string, string, string][] = [];
 
 export default function Sidebar() {
   const [counts] = createResource(dataVersion, async () => {
@@ -35,6 +35,7 @@ export default function Sidebar() {
           </a>
         </Show>
         {item("habits", "◉", "Habits", () => counts()?.habits)}
+        {item("calendar", "▦", "Calendar")}
         <div class="nav-h row" style={{ "padding-right": "4px" }}>Collections<button class="icon-btn spacer" style={{ width: "20px", height: "20px" }} title="New collection" onClick={() => setBuilderFor("__new")}>＋</button></div>
         <For each={modules()}>
           {(m) => (
@@ -47,7 +48,7 @@ export default function Sidebar() {
         <Show when={!modules()?.length}>
           <a onClick={() => setBuilderFor("__new")} class="faint"><span class="ic">＋</span>New collection</a>
         </Show>
-        <div class="nav-h">Coming up</div>
+        <Show when={soon.length}><div class="nav-h">Coming up</div></Show>
         <For each={soon}>
           {([ic, label, when]) => (
             <a class="off" title={when === "next" ? "Next build" : "A later phase"}>

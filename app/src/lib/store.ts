@@ -6,7 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, type VaultInfo } from "./api";
 import { today } from "./dates";
 
-export type View = "home" | "journal" | "notes" | "habits" | "collection" | "settings";
+export type View = "home" | "journal" | "notes" | "habits" | "collection" | "calendar" | "settings";
 export interface Route { view: View; date?: string; habit?: string; note?: string; filter?: string; module?: string; record?: string; viewId?: string }
 
 export const [vault, setVault] = createSignal<VaultInfo | null>(null);
@@ -25,6 +25,8 @@ export const openJournal = (date = today()) => go("journal", { date });
 export const openHabit = (habit?: string) => go("habits", { habit });
 export const openNote = (note?: string, filter?: string) => go("notes", { note, filter });
 export const [captureOpen, setCaptureOpen] = createSignal(false);
+/** Open the calendar on a date. */
+export const openCalendar = (date?: string) => go("calendar", { date });
 /** Open a collection, optionally with one record's panel open. */
 export const openCollection = (module: string, record?: string, viewId?: string) => go("collection", { module, record, viewId });
 /** Open the collection builder: "__new" for a new collection. */

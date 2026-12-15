@@ -17,6 +17,7 @@ const Journal = lazy(() => import("./views/Journal"));
 const Notes = lazy(() => import("./views/Notes"));
 const Collection = lazy(() => import("./views/Collection"));
 const Builder = lazy(() => import("./views/Builder"));
+const CalendarView = lazy(() => import("./views/Calendar"));
 const Habits = lazy(() => import("./views/Habits"));
 const Settings = lazy(() => import("./views/Settings"));
 
@@ -58,6 +59,7 @@ export default function App() {
     else if (k === "2") { e.preventDefault(); openJournal(); }
     else if (k === "3") { e.preventDefault(); go("notes"); }
     else if (k === "4") { e.preventDefault(); go("habits"); }
+    else if (k === "5") { e.preventDefault(); go("calendar"); }
   };
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));
@@ -77,6 +79,7 @@ export default function App() {
                   <Match when={route().view === "notes"}><Notes /></Match>
                   <Match when={route().view === "habits"}><Habits /></Match>
                   <Match when={route().view === "collection"}><Collection /></Match>
+                  <Match when={route().view === "calendar"}><CalendarView /></Match>
                   <Match when={route().view === "settings"}><Settings /></Match>
                 </Switch>
             </main>

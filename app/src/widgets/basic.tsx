@@ -3,7 +3,7 @@ import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { api, type Widget } from "../lib/api";
 import { habitList, habitSummary, journalStats, todayEntry, yearHeat } from "../lib/data";
 import { addDays, greeting, longDate, MOODS, parse, relative, today } from "../lib/dates";
-import { bump, config, dataVersion, fail, go, openHabit, openJournal, openNote, setCaptureOpen } from "../lib/store";
+import { bump, config, dataVersion, fail, go, openCalendar, openCollection, openHabit, openJournal, openNote, setCaptureOpen } from "../lib/store";
 import { type ChartPoint, Heatmap, HeatLegend, MiniCalendar, MoodChart, MoodPicker, range } from "../components/ui";
 import { logHabit, unitLabel } from "../components/HabitInput";
 
@@ -140,7 +140,7 @@ export function CalendarWidget(_: WidgetProps) {
   });
   return (
     <div class="w-body" style={{ overflow: "hidden" }}>
-      <MiniCalendar marks={marks()} onPick={(d) => openJournal(d)} onMonth={setMonth} />
+      <MiniCalendar marks={marks()} onPick={(d) => openCalendar(d)} onMonth={setMonth} />
     </div>
   );
 }
@@ -261,6 +261,42 @@ export function RandomNoteWidget(p: WidgetProps) {
             </div>
           )}
         </Show>
+      </div>
+    </>
+  );
+}
+
+// ---------- upcoming events ----------
+export function UpcomingWidget(p: WidgetProps) {
+  const days = () => Number(p.widget.config.days ?? 7);
+  const [evs] = createResource(() => [days(), dataVersion()] as const, ([n]) => api.calEvents(today(), addDays(today(), n - 1)));
+  const grouped = createMemo(() => {
+    const m = new Map<string, any[]>();
+    for (const e of (evs() ?? []).filter((x) => x.layer !== "journal")) {
+      const d = e.date < today() ? today() : e.date; // multi-day events that started earlier
+      if (!m.has(d)) m.set(d, []);
+      m.get(d)!.push(e);
+    }
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
+  });
+  return (
+    <>
+      <div class="w-h"><span class="t">{p.widget.config.title || `▦ Next ${days()} days`}</span><a class="more" style={{ cursor: "pointer" }} onClick={() => openCalendar()}>Calendar →</a></div>
+      <div class="w-body">
+        <For each={grouped()} fallback={<div class="empty">Nothing scheduled</div>}>
+          {([d, list]) => (
+            <>
+              <div class="agenda-day">{relative(d)}</div>
+              <For each={list}>
+                {(e) => (
+                  <div class="agenda-ev" onClick={() => (e.layer.startsWith("record:") && e.path ? openCollection(e.layer.split(":")[1], e.path) : openCalendar(e.date))}>
+                    <i style={{ background: e.color }} /><span class="tm">{e.allDay ? "all day" : e.start}</span><span>{e.title}</span>
+                  </div>
+                )}
+              </For>
+            </>
+          )}
+        </For>
       </div>
     </>
   );
