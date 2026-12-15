@@ -78,6 +78,20 @@ pub fn parse_rule(s: &str) -> Option<Rule> {
     Some(rule)
 }
 
+/// True when `expand` handles every part of the rule (no BYMONTHDAY, BYSETPOS,
+/// "2TU"-style ordinals and the like).
+pub fn rule_supported(s: &str) -> bool {
+    parse_rule(s).is_some()
+        && s.trim().trim_start_matches("RRULE:").split(';').all(|part| {
+            let (k, v) = part.split_once('=').unwrap_or((part, ""));
+            match k.trim().to_uppercase().as_str() {
+                "FREQ" | "INTERVAL" | "COUNT" | "UNTIL" | "WKST" => true,
+                "BYDAY" => !v.chars().any(|c| c.is_ascii_digit() || c == '-' || c == '+'),
+                _ => false,
+            }
+        })
+}
+
 #[allow(dead_code)] // used by tests now; the event editor will use it
 pub fn rule_to_string(r: &Rule) -> String {
     let f = match r.freq {
@@ -315,14 +329,27 @@ fn local_events(v: &Vault, cfg: &Config, from: NaiveDate, to: NaiveDate) -> Resu
         let calendar = s("calendar").unwrap_or_else(|| cfg.calendars.first().map(|c| c.name.clone()).unwrap_or_default());
         let color = s("color").or_else(|| colors.get(&calendar).cloned()).unwrap_or_else(|| "#7aa7e8".into());
         let repeat = s("repeat").filter(|r| !r.trim().is_empty());
-        let exdates: Vec<NaiveDate> = match fm.get("exdates") {
-            Some(serde_json::Value::Array(a)) => a.iter().filter_map(|x| x.as_str()).filter_map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).collect(),
-            _ => vec![],
+        let date_list = |k: &str| -> Vec<NaiveDate> {
+            match fm.get(k) {
+                Some(serde_json::Value::Array(a)) => a.iter().filter_map(|x| x.as_str()).filter_map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).collect(),
+                _ => vec![],
+            }
         };
-        let dates: Vec<NaiveDate> = match repeat.as_deref().and_then(parse_rule) {
-            Some(rule) => expand(start_date, &rule, from - Duration::days(span), to, &exdates),
-            None => (start_date <= to && start_date + Duration::days(span) >= from).then_some(start_date).into_iter().collect(),
+        // `overridden`: occurrences Google moved or changed, which live in their own files
+        let mut exdates = date_list("exdates");
+        exdates.extend(date_list("overridden"));
+        // `occurrences`: explicit dates for repeat rules LTMS can't expand itself
+        let explicit = date_list("occurrences");
+        let lo = from - Duration::days(span);
+        let dates: Vec<NaiveDate> = if repeat.is_some() && !explicit.is_empty() {
+            explicit.into_iter().filter(|d| *d >= lo && *d <= to && !exdates.contains(d)).collect()
+        } else {
+            match repeat.as_deref().and_then(parse_rule) {
+                Some(rule) => expand(start_date, &rule, lo, to, &exdates),
+                None => (start_date <= to && start_date + Duration::days(span) >= from).then_some(start_date).into_iter().collect(),
+            }
         };
+        let read_only = fm.get("google_readonly").and_then(|x| x.as_bool()).unwrap_or(false);
         for d in dates {
             out.push(Event {
                 id: format!("{path}#{}", ymd(d)),
@@ -340,7 +367,7 @@ fn local_events(v: &Vault, cfg: &Config, from: NaiveDate, to: NaiveDate) -> Resu
                 calendar: calendar.clone(),
                 repeat: repeat.clone(),
                 notes: None,
-                read_only: false,
+                read_only,
             });
         }
     }
@@ -444,7 +471,7 @@ pub fn get(v: &Vault, path: &str) -> Result<Event> {
     })
 }
 
-fn file_for(v: &Vault, e: &Event, except: Option<&str>) -> String {
+pub(crate) fn file_for(v: &Vault, e: &Event, except: Option<&str>) -> String {
     let base = markdown::safe_filename(&format!("{} {}", e.date, e.title.trim()));
     let mut n = 1;
     loop {
@@ -539,7 +566,7 @@ fn unescape(s: &str) -> String {
 }
 
 /// Parse an iCal date/date-time value into (naive time in its own zone, all-day, zone, is-utc).
-fn ics_time(value: &str, params: &str) -> Option<(NaiveDateTime, bool, Option<chrono_tz::Tz>, bool)> {
+pub(crate) fn ics_time(value: &str, params: &str) -> Option<(NaiveDateTime, bool, Option<chrono_tz::Tz>, bool)> {
     let v = value.trim();
     let tz = params.split(';').find_map(|p| p.strip_prefix("TZID=")).and_then(|z| z.trim_matches('"').parse::<chrono_tz::Tz>().ok());
     if params.contains("VALUE=DATE") && !params.contains("VALUE=DATE-TIME") || v.len() == 8 {
@@ -552,7 +579,7 @@ fn ics_time(value: &str, params: &str) -> Option<(NaiveDateTime, bool, Option<ch
 }
 
 /// Convert a wall-clock time in an event's zone to this Mac's local time.
-fn to_local(dt: NaiveDateTime, tz: Option<chrono_tz::Tz>, utc: bool) -> NaiveDateTime {
+pub(crate) fn to_local(dt: NaiveDateTime, tz: Option<chrono_tz::Tz>, utc: bool) -> NaiveDateTime {
     if utc {
         return chrono::Utc.from_utc_datetime(&dt).with_timezone(&Local).naive_local();
     }

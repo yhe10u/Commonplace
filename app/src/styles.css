@@ -643,3 +643,7 @@ body.capture-body { background: var(--panel) }
 /* custom widgets */
 .cw-frame { width: 100%; height: 100%; border: 0; background: transparent; display: block }
 .cw-code { min-height: 260px; font: 12px/1.5 var(--mono) !important; tab-size: 2; white-space: pre }
+
+/* Google Calendar section in Calendar → ⚙ */
+.gsync { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--card2) }
+.gsync .card-h { margin-bottom: 6px }

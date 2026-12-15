@@ -36,6 +36,10 @@ ureq = { version = "3.6", default-features = false, features = ["native-tls", "g
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-autostart = "2.7.0"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+sha2 = "0.11.3"
+base64 = "0.23.1"
+getrandom = "0.4.4"
+keyring = { version = "3", features = ["apple-native"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -91,6 +91,10 @@ export interface CalEvent {
 export interface LocalCalendar { name: string; color: string }
 export interface Subscription { id: string; name: string; url: string; color: string; enabled: boolean; lastSync: number; lastError: string; eventCount: number }
 export interface CalConfig { calendars: LocalCalendar[]; subscriptions: Subscription[] }
+export interface LinkedCal { id: string; name: string; local: string; color: string; timeZone: string; readOnly: boolean; lastSync: number; lastError: string; count: number }
+export interface GoogleSettings { clientId: string; account: string; calendars: LinkedCal[]; lastSync: number; lastError: string }
+export interface GoogleCal { id: string; name: string; color: string; timeZone: string; readOnly: boolean; primary: boolean }
+export interface GoogleReport { pulled: number; pushed: number; removed: number; errors: string[] }
 export interface CalLayer { id: string; name: string; color: string; kind: "journal" | "local" | "ics" | "record"; enabled?: boolean }
 export interface SyncResult { id: string; ok: boolean; events: number; error: string }
 
@@ -164,6 +168,12 @@ export const api = {
   calConfig: () => invoke<CalConfig>("calendar_config"),
   calConfigSave: (config: CalConfig) => invoke<CalConfig>("calendar_config_save", { config }),
   calSync: (id?: string) => invoke<SyncResult[]>("calendar_sync", { id }),
+  googleStatus: () => invoke<{ settings: GoogleSettings; connected: boolean }>("google_status"),
+  googleConnect: (clientId: string, clientSecret: string) => invoke<GoogleSettings>("google_connect", { clientId, clientSecret }),
+  googleCalendars: () => invoke<GoogleCal[]>("google_calendars"),
+  googleLink: (calendars: LinkedCal[]) => invoke<GoogleSettings>("google_link", { calendars }),
+  googleDisconnect: () => invoke<GoogleSettings>("google_disconnect"),
+  googleSync: () => invoke<GoogleReport>("google_sync"),
   eventGet: (path: string) => invoke<CalEvent>("event_get", { path }),
   eventSave: (event: Partial<CalEvent> & { title: string; date: string }) => invoke<CalEvent>("event_save", { event }),
   eventSkip: (path: string, date: string) => invoke<void>("event_skip", { path, date }),
