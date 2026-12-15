@@ -5,7 +5,7 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { api } from "../lib/api";
 import { addDays, today } from "../lib/dates";
-import { dataVersion, followLink, themePref } from "../lib/store";
+import { dataVersion, followLink, skin, themePref } from "../lib/store";
 import type { WidgetProps } from "./basic";
 
 export type Grant = "journal" | "habits" | "notes" | "collections" | "calendar";
@@ -98,7 +98,7 @@ export function CustomWidget(p: WidgetProps) {
   onMount(() => window.addEventListener("message", onMessage));
   onCleanup(() => window.removeEventListener("message", onMessage));
   // keep the widget in step with the theme and with data changes
-  createEffect(on(themePref, () => setTimeout(() => setDoc(buildDoc(p.widget.config.code ?? "")), 60), { defer: true }));
+  createEffect(on([themePref, skin], () => setTimeout(() => setDoc(buildDoc(p.widget.config.code ?? "")), 60), { defer: true }));
   createEffect(on(dataVersion, () => frame?.contentWindow?.postMessage({ ltms: "refresh" }, "*"), { defer: true }));
   return (
     <>

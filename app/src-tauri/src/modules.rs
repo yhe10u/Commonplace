@@ -77,6 +77,9 @@ pub struct View {
     pub cover: Option<String>,
     #[serde(default)]
     pub filters: Vec<Filter>,
+    /// Gallery: card sizes set by the user, record path → [columns, rows].
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sizes: std::collections::BTreeMap<String, [u8; 2]>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -235,7 +238,7 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
     }
     // views: ids, at least one, references only to existing fields
     if m.views.is_empty() {
-        m.views.push(View { id: String::new(), name: "Table".into(), kind: "table".into(), group_by: None, sort_by: None, sort_desc: false, fields: vec![], cover: None, filters: vec![] });
+        m.views.push(View { id: String::new(), name: "Table".into(), kind: "table".into(), group_by: None, sort_by: None, sort_desc: false, fields: vec![], cover: None, filters: vec![], sizes: Default::default() });
     }
     let keys: Vec<String> = m.fields.iter().map(|f| f.key.clone()).collect();
     let mut used_ids: Vec<String> = vec![];

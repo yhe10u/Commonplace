@@ -2,7 +2,7 @@ import { createResource, For, Show } from "solid-js";
 import { openMenu } from "./ui";
 import { api } from "../lib/api";
 import { today } from "../lib/dates";
-import { dataVersion, go, openJournal, route, openCollection, setBuilderFor, setCaptureOpen, setPaletteOpen, setThemePref, themePref, vault, type View } from "../lib/store";
+import { dataVersion, go, openJournal, route, openCollection, setBuilderFor, setCaptureOpen, setPaletteOpen, setThemePref, skinScheme, themePref, vault, type View } from "../lib/store";
 
 const soon: [string, string, string][] = [];
 
@@ -59,11 +59,13 @@ export default function Sidebar() {
       </nav>
       <div class="grow" />
       <button class="capture-btn" onClick={() => setCaptureOpen(true)}>✦ Quick capture <kbd>⇧⌘N</kbd></button>
-      <div class="seg theme-seg">
-        <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}>☀ Light</button>
-        <button class={themePref() === "system" ? "on" : ""} onClick={() => setThemePref("system")}>◐ Auto</button>
-        <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}>☾ Dark</button>
-      </div>
+      <Show when={!skinScheme()}>
+        <div class="seg theme-seg">
+          <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}>☀ Light</button>
+          <button class={themePref() === "system" ? "on" : ""} onClick={() => setThemePref("system")}>◐ Auto</button>
+          <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}>☾ Dark</button>
+        </div>
+      </Show>
       <nav class="nav">{item("settings", "⚙", "Settings")}</nav>
     </aside>
   );

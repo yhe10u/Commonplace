@@ -124,7 +124,7 @@ export default function Collection() {
               </div>
             }>
               <Show when={view()?.type === "board"}><Board module={m()} view={view()!} records={shown()} setValue={setValue} create={create} open={openRecord} /></Show>
-              <Show when={view()?.type === "gallery"}><Gallery module={m()} view={view()!} records={shown()} open={openRecord} /></Show>
+              <Show when={view()?.type === "gallery"}><Gallery module={m()} view={view()!} records={shown()} open={openRecord} onSave={saveView} /></Show>
               <Show when={!view() || view()!.type === "table"}><Table module={m()} view={view()} records={shown()} setValue={setValue} create={create} open={openRecord} saveView={saveView} /></Show>
             </Show>
 
@@ -239,15 +239,79 @@ function Board(p: {
 }
 
 // ---------- gallery ----------
-function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (path: string) => void }) {
+/** Card sizes in grid cells: [columns, rows]. Rows are 100px. */
+const CARD_DEFAULT: [number, number] = [1, 3];
+const CARD_PRESETS: { label: string; size: [number, number] }[] = [
+  { label: "Small", size: [1, 2] },
+  { label: "Medium", size: [1, 3] },
+  { label: "Large", size: [2, 4] },
+  { label: "Wide", size: [2, 3] },
+  { label: "Tall", size: [1, 5] },
+  { label: "Banner", size: [4, 2] },
+];
+const clampSize = (w: number, h: number): [number, number] => [Math.max(1, Math.min(4, w)), Math.max(2, Math.min(5, h))];
+
+function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (path: string) => void; onSave: (v: View) => void }) {
   const shownFields = () => viewFields(p.module, p.view).filter((f) => f.key !== p.view.cover).slice(0, 4);
+  // live size while dragging a corner: [path, w, h]
+  const [live, setLive] = createSignal<[string, number, number] | null>(null);
+  let grid!: HTMLDivElement;
+  const sizeOf = (path: string): [number, number] => {
+    const l = live();
+    if (l && l[0] === path) return [l[1], l[2]];
+    return p.view.sizes?.[path] ?? CARD_DEFAULT;
+  };
+  const setSize = (path: string, size: [number, number] | null) => {
+    const sizes = { ...(p.view.sizes ?? {}) };
+    if (!size || (size[0] === CARD_DEFAULT[0] && size[1] === CARD_DEFAULT[1])) delete sizes[path];
+    else sizes[path] = size;
+    p.onSave({ ...p.view, sizes });
+  };
+  const startResize = (e: PointerEvent, path: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const cs = getComputedStyle(grid);
+    const cols = cs.gridTemplateColumns.split(" ").length;
+    const gap = parseFloat(cs.columnGap) || 14;
+    const colW = (grid.clientWidth - gap * (cols - 1)) / cols;
+    const rowH = 100 + (parseFloat(cs.rowGap) || 14);
+    const [w0, h0] = sizeOf(path);
+    const x0 = e.clientX, y0 = e.clientY;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const [w, h] = clampSize(w0 + Math.round((ev.clientX - x0) / (colW + gap)), h0 + Math.round((ev.clientY - y0) / rowH));
+      setLive([path, Math.min(w, cols), h]);
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      const l = live();
+      setLive(null);
+      if (l) setSize(path, [l[1], l[2]]);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
+  const menu = (e: MouseEvent, path: string) => {
+    const cur = sizeOf(path);
+    openMenu(e, [
+      ...CARD_PRESETS.map((x) => ({ label: `${x.label}${cur[0] === x.size[0] && cur[1] === x.size[1] ? "  ✓" : ""}`, icon: "▢", action: () => setSize(path, x.size) })),
+      { label: "Reset size", icon: "↺", action: () => setSize(path, null) },
+    ]);
+  };
   return (
-    <div class="gallery">
+    <div class="gallery" ref={grid}>
       <For each={p.records}>
         {(r) => {
           const cover = () => (p.view.cover ? valueOf(r, p.view.cover) : null);
+          const size = () => sizeOf(r.path);
           return (
-            <div class="gcard" role="button" tabindex="0" onClick={() => p.open(r.path)}>
+            <div class={`gcard${live()?.[0] === r.path ? " resizing" : ""}`} role="button" tabindex="0"
+              style={{ "grid-column": `span ${size()[0]}`, "grid-row": `span ${size()[1]}` }}
+              onClick={() => p.open(r.path)} onContextMenu={(e) => menu(e, r.path)}>
               <Show when={isImageUrl(cover())} fallback={
                 <div class="gcover" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${p.module.color || "var(--accent)"} 55%, var(--card2)), var(--card2))` }}>
                   <span>{r.title.slice(0, 1)}</span>
@@ -259,6 +323,7 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
                 <b>{r.title}</b>
                 <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><FieldValue field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
               </div>
+              <span class="gsize" title="Drag to resize · right-click for sizes" onPointerDown={(e) => startResize(e, r.path)} onClick={(e) => e.stopPropagation()} />
             </div>
           );
         }}

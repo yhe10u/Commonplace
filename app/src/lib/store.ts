@@ -49,16 +49,36 @@ const mq = window.matchMedia("(prefers-color-scheme: light)");
 export const [themePref, setThemePrefSignal] = createSignal<ThemePref>(
   (localStorage.getItem("ltms-theme") as ThemePref) || "system",
 );
+/** Themes ("skins"). Some have a fixed light or dark look; the others follow Light / Auto / Dark. */
+export type Skin = "default" | "minimal" | "paper" | "xp" | "aqua" | "tile" | "terminal";
+export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "dark" }[] = [
+  { id: "default", name: "LTMS", desc: "Warm and soft, light or dark" },
+  { id: "minimal", name: "Minimal", desc: "Hairlines, no boxes, lots of space" },
+  { id: "paper", name: "Paper", desc: "Cream notebook with ruled lines", scheme: "light" },
+  { id: "xp", name: "Windows XP", desc: "Luna blue, beige, glossy buttons", scheme: "light" },
+  { id: "aqua", name: "Aqua", desc: "Early Mac OS X: pinstripes and gel", scheme: "light" },
+  { id: "tile", name: "Tile", desc: "Flat colour squares, bold type", scheme: "dark" },
+  { id: "terminal", name: "Terminal", desc: "Phosphor green on black", scheme: "dark" },
+];
+export const [skin, setSkinSignal] = createSignal<Skin>((localStorage.getItem("ltms-skin") as Skin) || "default");
+export const skinScheme = () => SKINS.find((s) => s.id === skin())?.scheme;
 export const applyTheme = (pref: ThemePref = themePref()) => {
-  const light = pref === "light" || (pref === "system" && mq.matches);
+  const fixed = skinScheme();
+  const light = fixed ? fixed === "light" : pref === "light" || (pref === "system" && mq.matches);
   document.documentElement.dataset.theme = light ? "light" : "dark";
+  document.documentElement.dataset.skin = skin();
   // keep the native title bar in step (null = follow macOS)
-  getCurrentWindow().setTheme(pref === "system" ? null : pref).catch(() => {});
+  getCurrentWindow().setTheme(fixed ?? (pref === "system" ? null : pref)).catch(() => {});
 };
 export const setThemePref = (pref: ThemePref) => {
   localStorage.setItem("ltms-theme", pref);
   setThemePrefSignal(pref);
   applyTheme(pref);
+};
+export const setSkin = (s: Skin) => {
+  localStorage.setItem("ltms-skin", s);
+  setSkinSignal(s);
+  applyTheme();
 };
 mq.addEventListener("change", () => themePref() === "system" && applyTheme());
 

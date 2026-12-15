@@ -1,0 +1,153 @@
+/* Themes ("skins"). Each one restyles the same app through the variables in
+   styles.css plus a few component rules. Chosen in Settings → Appearance and
+   stored per Mac. html carries data-skin and data-theme (light/dark). */
+
+/* ================= Minimal: hairlines, no boxes, lots of air ================= */
+:root[data-skin="minimal"] {
+  --bg: #0f0f10; --panel: #0f0f10; --card: #0f0f10; --card2: #18181a; --line: #262628; --line2: #333336;
+  --text: #e9e9e6; --muted: #8d8d8a; --faint: #5f5f5d; --body: #dddcd8;
+  --accent: #e9e9e6; --accent-ink: #0f0f10; --accent-soft: rgba(233, 233, 230, .08);
+  --hero: #0f0f10; --inset: transparent; --radius: 0px; --shadow-sm: none; --shadow: 0 20px 60px rgba(0, 0, 0, .6);
+}
+:root[data-skin="minimal"][data-theme="light"] {
+  --bg: #fbfbf9; --panel: #fbfbf9; --card: #fbfbf9; --card2: #f2f2ef; --line: #e6e6e1; --line2: #d6d6d0;
+  --text: #1d1d1b; --muted: #77776f; --faint: #a6a69e; --body: #2a2a27;
+  --accent: #1d1d1b; --accent-ink: #fbfbf9; --accent-soft: rgba(29, 29, 27, .06);
+  --hero: #fbfbf9; --inset: transparent; --shadow: 0 20px 60px rgba(0, 0, 0, .1);
+}
+[data-skin="minimal"] .side { border-right-color: transparent }
+[data-skin="minimal"] .w, [data-skin="minimal"] .card { border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; background: transparent }
+[data-skin="minimal"] .w-h, [data-skin="minimal"] .card-h, [data-skin="minimal"] .nav-h { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12.5px; font-style: italic }
+[data-skin="minimal"] .btn { border-radius: 0; background: transparent }
+[data-skin="minimal"] .btn.pri { font-weight: 400 }
+[data-skin="minimal"] .nav a.on { background: transparent; text-decoration: underline; text-underline-offset: 4px }
+[data-skin="minimal"] .nav a:hover { background: transparent }
+[data-skin="minimal"] .top h1 { font-weight: 400; font-size: 30px }
+[data-skin="minimal"] .modal { border-radius: 0 }
+[data-skin="minimal"] .gcard, [data-skin="minimal"] .chip, [data-skin="minimal"] .search-btn, [data-skin="minimal"] .input { border-radius: 0 }
+
+/* ================= Paper: cream notebook, ruled lines, ink ================= */
+:root[data-skin="paper"] {
+  --bg: #f3ead7; --panel: #e9dec4; --card: #f8f1e1; --card2: #efe5cf; --line: #dccfb2; --line2: #cbbb98;
+  --text: #3b2f22; --muted: #7a6650; --faint: #a6927a; --body: #3b2f22;
+  --accent: #9a5b2a; --accent-ink: #fff8ec; --accent-soft: rgba(154, 91, 42, .12);
+  --green: #5f8a3a; --blue: #3f6a9c; --rose: #a8483f; --violet: #6f5596; --teal: #3d8077;
+  --hero: #f8ecd3; --inset: rgba(255, 250, 238, .7); --radius: 4px;
+  --shadow-sm: 0 1px 0 rgba(90, 60, 20, .12); --shadow: 0 18px 40px rgba(90, 60, 20, .22);
+}
+[data-skin="paper"] .side { border-right: 1px solid var(--line2); box-shadow: inset -6px 0 10px -8px rgba(90, 60, 20, .25) }
+[data-skin="paper"] .cm-editor, [data-skin="paper"] .capture-box textarea {
+  background-image: repeating-linear-gradient(transparent 0 calc(1.75em - 1px), var(--line) calc(1.75em - 1px) 1.75em) !important;
+}
+[data-skin="paper"] .top h1, [data-skin="paper"] .greet h2 { font-style: italic; font-weight: 400 }
+[data-skin="paper"] .w-h, [data-skin="paper"] .card-h { font-variant: small-caps; text-transform: none; letter-spacing: .04em; font-size: 13px }
+[data-skin="paper"] .nav a.on { background: transparent; color: var(--accent); text-decoration: underline; text-decoration-style: wavy; text-underline-offset: 4px }
+[data-skin="paper"] .btn.pri { background: var(--accent); border-color: #7a4520 }
+
+/* ================= Windows XP (Luna) ================= */
+:root[data-skin="xp"] {
+  --bg: #ece9d8; --panel: #6c8fd8; --card: #ffffff; --card2: #f4f3ea; --line: #7f9db9; --line2: #7f9db9;
+  --text: #000000; --muted: #444444; --faint: #6f6f6f; --body: #111111;
+  --accent: #2c6be0; --accent-ink: #ffffff; --accent-soft: rgba(49, 106, 197, .14);
+  --green: #3c9e3c; --blue: #2c6be0; --rose: #d1452b; --violet: #6b4fb5; --teal: #2a8f8f;
+  --hero: #ffffff; --inset: #ffffff; --radius: 3px;
+  --shadow-sm: 1px 1px 0 rgba(0, 0, 0, .08); --shadow: 4px 4px 0 rgba(0, 0, 0, .25);
+  --sans: Tahoma, Verdana, "Lucida Grande", sans-serif;
+}
+[data-skin="xp"] .side { background: linear-gradient(180deg, #7aa1e6 0%, #6383d6 100%); border-right: 1px solid #3a5fb8; color: #fff }
+[data-skin="xp"] .nav a, [data-skin="xp"] .nav-h, [data-skin="xp"] .vault-badge small, [data-skin="xp"] .nav .cnt { color: #fff }
+[data-skin="xp"] .nav a:hover { background: rgba(255, 255, 255, .18); color: #fff; text-decoration: underline }
+[data-skin="xp"] .nav a.on { background: #fff; color: #0b3a99; font-weight: 700 }
+[data-skin="xp"] .search-btn { background: #fff; border-color: #3a5fb8; color: #555; border-radius: 2px }
+[data-skin="xp"] .w, [data-skin="xp"] .card { border: 1px solid #7f9db9; border-radius: 3px }
+[data-skin="xp"] .w-h, [data-skin="xp"] .card-h {
+  margin: -14px -16px 10px; padding: 5px 10px; text-transform: none; letter-spacing: 0; font: 700 12px var(--sans);
+  color: #fff; background: linear-gradient(180deg, #0a63e5 0%, #2b7af0 12%, #0851d1 55%, #0a46b6 100%); border-bottom: 1px solid #0831a0;
+}
+[data-skin="xp"] .card-h { margin: 0 0 10px; border-radius: 2px }
+[data-skin="xp"] .w-h .more { color: #dfe9ff }
+[data-skin="xp"] .btn { background: linear-gradient(180deg, #fff 0%, #ecebe5 86%, #d6d0c5 100%); border: 1px solid #003c74; border-radius: 3px; color: #000 }
+[data-skin="xp"] .btn:hover { box-shadow: inset 0 0 0 2px #f8b33b }
+[data-skin="xp"] .btn.pri { background: linear-gradient(180deg, #5fc35f 0%, #3c9e3c 55%, #2f8a2f 100%); border-color: #1d6a1d; color: #fff; border-radius: 0 10px 10px 0; font-style: italic }
+[data-skin="xp"] .btn.ghost { background: transparent; border-color: transparent }
+[data-skin="xp"] .input, [data-skin="xp"] .field input, [data-skin="xp"] .field select, [data-skin="xp"] .field textarea { background: #fff; border: 1px solid #7f9db9; border-radius: 0 }
+[data-skin="xp"] .modal { border: 3px solid #0a46b6; border-radius: 8px 8px 3px 3px; padding-top: 0; background: #ece9d8 }
+[data-skin="xp"] .modal h3 { margin: 0 -20px 14px; padding: 7px 12px; color: #fff; font: 700 13px var(--sans); background: linear-gradient(180deg, #0a63e5, #0851d1 55%, #0a46b6) }
+[data-skin="xp"] .top h1 { font-family: var(--sans); font-weight: 700; color: #0b3a99 }
+
+/* ================= Aqua (early Mac OS X) ================= */
+:root[data-skin="aqua"] {
+  --bg: #ececec; --panel: #dde4ec; --card: #ffffff; --card2: #f3f3f3; --line: #b9b9b9; --line2: #9a9a9a;
+  --text: #111111; --muted: #4b4b4b; --faint: #7d7d7d; --body: #111111;
+  --accent: #3d8bf0; --accent-ink: #ffffff; --accent-soft: rgba(61, 139, 240, .15);
+  --green: #2fa84f; --blue: #3d8bf0; --rose: #e0443e; --violet: #7d5bd6; --teal: #1d9e9a;
+  --hero: #ffffff; --inset: #ffffff; --radius: 6px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .18); --shadow: 0 16px 40px rgba(0, 0, 0, .35);
+  --sans: "Lucida Grande", "Helvetica Neue", sans-serif;
+}
+:root[data-skin="aqua"] body { background: repeating-linear-gradient(180deg, #ececec 0 2px, #e2e2e2 2px 4px) }
+[data-skin="aqua"] main { background: repeating-linear-gradient(180deg, #ececec 0 2px, #e4e4e4 2px 4px) }
+[data-skin="aqua"] .side { border-right: 1px solid #a7b0bb }
+[data-skin="aqua"] .nav a.on { background: linear-gradient(180deg, #6fa8f5, #3d80df); color: #fff }
+[data-skin="aqua"] .btn { border-radius: 12px; border: 1px solid #8a8a8a; background: linear-gradient(180deg, #fff 0%, #e8e8e8 50%, #d9d9d9 51%, #f2f2f2 100%) }
+[data-skin="aqua"] .btn.pri { border-color: #2a64b8; color: #fff; background: linear-gradient(180deg, #a9d0ff 0%, #4e9cf6 50%, #2f7ee8 51%, #77b6ff 100%); text-shadow: 0 -1px 0 rgba(0, 0, 0, .25) }
+[data-skin="aqua"] .w-h, [data-skin="aqua"] .card-h { text-transform: none; letter-spacing: 0; font: 700 12px var(--sans); color: #333 }
+[data-skin="aqua"] .top h1 { font-family: var(--sans); font-weight: 700 }
+[data-skin="aqua"] .modal { border-radius: 8px; background: #ececec }
+
+/* ================= Tile (Metro) ================= */
+:root[data-skin="tile"] {
+  --bg: #1d1d1d; --panel: #141414; --card: #262626; --card2: #303030; --line: #333; --line2: #444;
+  --text: #ffffff; --muted: #c4c4c4; --faint: #8f8f8f; --body: #f2f2f2;
+  --accent: #2d89ef; --accent-ink: #ffffff; --accent-soft: rgba(45, 137, 239, .2);
+  --green: #00a300; --blue: #2d89ef; --rose: #e3415b; --violet: #9f62e8; --teal: #00aba9;
+  --hero: #2d89ef; --inset: rgba(0, 0, 0, .25); --radius: 0px; --shadow-sm: none; --shadow: 0 0 0 1px #444;
+  --sans: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+[data-skin="tile"] .w, [data-skin="tile"] .card, [data-skin="tile"] .btn, [data-skin="tile"] .input, [data-skin="tile"] .modal, [data-skin="tile"] .gcard, [data-skin="tile"] .search-btn, [data-skin="tile"] .chip { border-radius: 0 }
+[data-skin="tile"] .w { border: 0; color: #fff }
+/* every Home widget gets its own flat colour, in a fixed rotation */
+[data-skin="tile"] .grid > .w:nth-child(7n+1) { background: #2d89ef }
+[data-skin="tile"] .grid > .w:nth-child(7n+2) { background: #00a300 }
+[data-skin="tile"] .grid > .w:nth-child(7n+3) { background: #b91d47 }
+[data-skin="tile"] .grid > .w:nth-child(7n+4) { background: #603cba }
+[data-skin="tile"] .grid > .w:nth-child(7n+5) { background: #00aba9 }
+[data-skin="tile"] .grid > .w:nth-child(7n+6) { background: #da532c }
+[data-skin="tile"] .grid > .w:nth-child(7n+7) { background: #1e7145 }
+[data-skin="tile"] .grid > .w { --muted: rgba(255, 255, 255, .8); --faint: rgba(255, 255, 255, .62); --line: rgba(255, 255, 255, .22); --line2: rgba(255, 255, 255, .35); --card2: rgba(0, 0, 0, .16); --inset: rgba(0, 0, 0, .18) }
+[data-skin="tile"] .w-h, [data-skin="tile"] .card-h { text-transform: none; letter-spacing: 0; font: 600 14px var(--sans); color: #fff }
+[data-skin="tile"] .top h1 { font: 300 38px var(--sans); letter-spacing: -.01em }
+[data-skin="tile"] .nav a.on { background: var(--accent); color: #fff }
+[data-skin="tile"] .nav-h { font: 300 13px var(--sans); text-transform: lowercase; letter-spacing: 0 }
+[data-skin="tile"] .btn.pri { font-weight: 400 }
+[data-skin="tile"] .gcard { border: 0 }
+
+/* ================= Terminal ================= */
+:root[data-skin="terminal"] {
+  --bg: #0b0f0c; --panel: #0b0f0c; --card: #0e1410; --card2: #131c16; --line: #1f3324; --line2: #2b4a33;
+  --text: #7ce38b; --muted: #4f9a5c; --faint: #3a6e44; --body: #b9f5c2;
+  --accent: #7ce38b; --accent-ink: #0b0f0c; --accent-soft: rgba(124, 227, 139, .1);
+  --green: #7ce38b; --blue: #6fd3e8; --rose: #ff6b6b; --violet: #c6a3ff; --teal: #5be0c4;
+  --hero: #0e1410; --inset: rgba(0, 0, 0, .3); --radius: 0px; --shadow-sm: none; --shadow: 0 0 0 1px #2b4a33;
+  --serif: Menlo, "SF Mono", ui-monospace, monospace; --sans: Menlo, "SF Mono", ui-monospace, monospace;
+}
+[data-skin="terminal"] body { font-size: 12.5px }
+[data-skin="terminal"] .w, [data-skin="terminal"] .card, [data-skin="terminal"] .btn, [data-skin="terminal"] .input, [data-skin="terminal"] .modal, [data-skin="terminal"] .gcard, [data-skin="terminal"] .search-btn, [data-skin="terminal"] .chip, [data-skin="terminal"] .nav a { border-radius: 0 }
+[data-skin="terminal"] .w, [data-skin="terminal"] .card { border-style: dashed }
+[data-skin="terminal"] .w-h::before, [data-skin="terminal"] .card-h::before { content: "# " ; color: var(--faint) }
+[data-skin="terminal"] .w-h, [data-skin="terminal"] .card-h { text-transform: lowercase; letter-spacing: 0 }
+[data-skin="terminal"] .nav a.on { background: var(--accent); color: var(--accent-ink) }
+[data-skin="terminal"] .nav a.on::before { content: ">"; margin-right: -4px }
+[data-skin="terminal"] .top h1 { font-weight: 400; font-size: 22px }
+[data-skin="terminal"] .top h1::before { content: "~/"; color: var(--faint) }
+[data-skin="terminal"] input, [data-skin="terminal"] textarea, [data-skin="terminal"] .cm-content { caret-color: var(--accent) }
+[data-skin="terminal"] .vault-badge b, [data-skin="terminal"] .welcome .logo { background: var(--accent) }
+
+/* theme picker in Settings */
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px }
+.skins button { text-align: left; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card) }
+.skins button.on { outline: 2px solid var(--accent); outline-offset: 1px }
+.skins .sw { height: 54px; display: flex }
+.skins .sw i { flex: 1 }
+.skins .nm { padding: 6px 9px 0; font-weight: 600; font-size: 12.5px }
+.skins .ds { padding: 0 9px 8px; font-size: 11px; color: var(--faint) }

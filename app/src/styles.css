@@ -7,8 +7,9 @@
   --hero: #2a2219; --inset: rgba(0, 0, 0, .22); --body: #dcdad3;
   --shadow: 0 30px 80px rgba(0, 0, 0, .5); --shadow-sm: 0 1px 2px rgba(0, 0, 0, .2);
   --radius: 12px;
-  --serif: "Iowan Old Style", "New York", "Charter", Georgia, serif;
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  /* the app's typeface: Georgia everywhere (themes may change the chrome font) */
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: Georgia, "Times New Roman", serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
@@ -439,10 +440,15 @@ main { overflow: auto; position: relative; min-width: 0 }
 .badd:hover { background: var(--card); color: var(--text) }
 
 /* gallery */
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px }
-.gcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; box-shadow: var(--shadow-sm); transition: transform .12s }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-rows: 100px; grid-auto-flow: dense; gap: 14px }
+.gcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; box-shadow: var(--shadow-sm); transition: transform .12s; position: relative; display: flex; flex-direction: column; min-height: 0 }
 .gcard:hover { transform: translateY(-2px); border-color: var(--line2) }
-.gcover { aspect-ratio: 3 / 4; max-height: 240px; width: 100%; display: grid; place-items: center; overflow: hidden }
+.gcard.resizing { transform: none; outline: 1.5px dashed var(--accent); outline-offset: 2px; transition: none }
+.gcover { flex: 1 1 auto; min-height: 0; width: 100%; display: grid; place-items: center; overflow: hidden }
+.gcard .gbody { flex: none; max-height: 60%; overflow: hidden }
+.gsize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; opacity: 0; transition: opacity .12s;
+  background: linear-gradient(135deg, transparent 50%, var(--faint) 50% 58%, transparent 58% 68%, var(--faint) 68% 76%, transparent 76%) }
+.gcard:hover .gsize, .gcard.resizing .gsize { opacity: 1 }
 .gcover img { width: 100%; height: 100%; object-fit: cover }
 .gcover span { font: 600 54px var(--serif); color: rgba(255, 255, 255, .85) }
 .gbody { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px }

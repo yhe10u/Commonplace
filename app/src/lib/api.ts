@@ -70,6 +70,8 @@ export type ViewType = "table" | "board" | "gallery";
 export interface View {
   id: string; name: string; type: ViewType; groupBy?: string; sortBy?: string; sortDesc?: boolean;
   fields: string[]; cover?: string; filters: Filter[];
+  /** gallery: record path → [columns, rows] */
+  sizes?: Record<string, [number, number]>;
 }
 export type LookupProvider = "books" | "anime" | "movies" | "shows";
 export interface Lookup { provider: LookupProvider; map: Record<string, string> }

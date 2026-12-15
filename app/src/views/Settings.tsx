@@ -1,8 +1,18 @@
-import { createResource, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
-import { bump, config, fail, setConfig, setThemePref, setVault, themePref, toast, vault } from "../lib/store";
+import { bump, config, fail, setConfig, setSkin, setThemePref, setVault, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
+
+const SWATCH: Record<Skin, string[]> = {
+  default: ["#141416", "#26262c", "#e8a25c", "#f7f5f0"],
+  minimal: ["#fbfbf9", "#fbfbf9", "#1d1d1b", "#e6e6e1"],
+  paper: ["#e9dec4", "#f3ead7", "#9a5b2a", "#f8f1e1"],
+  xp: ["#6c8fd8", "#0a46b6", "#3c9e3c", "#ece9d8"],
+  aqua: ["#dde4ec", "#ececec", "#3d8bf0", "#ffffff"],
+  tile: ["#2d89ef", "#00a300", "#b91d47", "#603cba"],
+  terminal: ["#0b0f0c", "#0e1410", "#7ce38b", "#1f3324"],
+};
 
 export default function Settings() {
   const [name, setName] = createSignal<string>(config().name ?? "");
@@ -84,11 +94,24 @@ export default function Settings() {
 
       <div class="card">
         <h3>Appearance</h3>
-        <p>Auto follows your Mac's light or dark mode.</p>
-        <div class="seg">
-          <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}>☀ Light</button>
-          <button class={themePref() === "system" ? "on" : ""} onClick={() => setThemePref("system")}>◐ Auto</button>
-          <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}>☾ Dark</button>
+        <Show when={!skinScheme()} fallback={<p>{SKINS.find((x) => x.id === skin())?.name} is always {skinScheme()}.</p>}>
+          <p>Auto follows your Mac's light or dark mode.</p>
+          <div class="seg">
+            <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}>☀ Light</button>
+            <button class={themePref() === "system" ? "on" : ""} onClick={() => setThemePref("system")}>◐ Auto</button>
+            <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}>☾ Dark</button>
+          </div>
+        </Show>
+        <div class="skins">
+          <For each={SKINS}>
+            {(t) => (
+              <button class={skin() === t.id ? "on" : ""} onClick={() => setSkin(t.id)}>
+                <div class="sw">{SWATCH[t.id].map((c) => <i style={{ background: c }} />)}</div>
+                <div class="nm">{t.name}</div>
+                <div class="ds">{t.desc}</div>
+              </button>
+            )}
+          </For>
         </div>
       </div>
 

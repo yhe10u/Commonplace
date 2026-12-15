@@ -2,6 +2,7 @@
 import { render } from "solid-js/web";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./styles.css";
+import "./themes.css";
 import App from "./App";
 import CaptureWindow from "./views/CaptureWindow";
 
