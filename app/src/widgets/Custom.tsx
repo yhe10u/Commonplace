@@ -57,9 +57,12 @@ body{padding:2px;box-sizing:border-box;overflow:auto}
 a{color:var(--accent);cursor:pointer}.ltms-err{color:var(--rose);font:11px var(--mono);white-space:pre-wrap}`;
 
 /** The iframe document: CSP (no network), theme variables, the ltms runtime, then the widget's code. */
+const scheme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+// the frame must use the app's color scheme, or WebKit paints it on an opaque white backdrop
 const buildDoc = (code: string) => `<!doctype html><html><head><meta charset="utf-8">
+<meta name="color-scheme" content="${scheme()}">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:">
-<style>:root{${Object.entries(themeVars()).map(([k, v]) => `${k}:${v}`).join(";")}}${BASE_CSS}</style>
+<style>:root{color-scheme:${scheme()};${Object.entries(themeVars()).map(([k, v]) => `${k}:${v}`).join(";")}}${BASE_CSS}</style>
 <script>${RUNTIME}</script></head><body>${code}</body></html>`;
 
 /** Run one `ltms.*` call for a widget, if its grants allow it. */
@@ -95,7 +98,7 @@ export function CustomWidget(p: WidgetProps) {
   onMount(() => window.addEventListener("message", onMessage));
   onCleanup(() => window.removeEventListener("message", onMessage));
   // keep the widget in step with the theme and with data changes
-  createEffect(on(themePref, () => setTimeout(() => frame?.contentWindow?.postMessage({ ltms: "theme", vars: themeVars() }, "*"), 60), { defer: true }));
+  createEffect(on(themePref, () => setTimeout(() => setDoc(buildDoc(p.widget.config.code ?? "")), 60), { defer: true }));
   createEffect(on(dataVersion, () => frame?.contentWindow?.postMessage({ ltms: "refresh" }, "*"), { defer: true }));
   return (
     <>
@@ -104,7 +107,7 @@ export function CustomWidget(p: WidgetProps) {
       </div>
       <div class="w-body" style={{ overflow: "hidden" }}>
         <Show when={(p.widget.config.code ?? "").trim()} fallback={<div class="empty">Open ⚙ to write this widget, or start from an example.</div>}>
-          <iframe ref={frame} class="cw-frame" sandbox="allow-scripts" srcdoc={doc()} title={p.widget.config.title || "Custom widget"} />
+          <iframe ref={frame} class="cw-frame" sandbox="allow-scripts" srcdoc={doc()} title={p.widget.config.title || "Custom widget"} style={{ "color-scheme": scheme() }} />
         </Show>
       </div>
     </>

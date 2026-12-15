@@ -68,20 +68,38 @@ export default function Home() {
   const [configuring, setConfiguring] = createSignal<Widget | null>(null);
   let grid!: HTMLDivElement;
 
+  // Every widget id this screen has held. Widgets in the file that aren't in
+  // here were added elsewhere (e.g. by Claude) and must survive our saves.
+  const seen = new Set<string>();
+  const load = (l: Layout) => { l.widgets.forEach((w) => seen.add(w.id)); setLayout(l); };
   createResource(async () => {
-    try { setLayout(await api.layoutGet()); } catch (e) { fail(e); }
+    try { load(await api.layoutGet()); } catch (e) { fail(e); }
   });
   createEffect(on(externalChange, async (c) => {
     if (!c.paths.includes(".ltms/layouts/home.json") || editing()) return;
-    try { setLayout(await api.layoutGet()); } catch {}
+    try { load(await api.layoutGet()); } catch {}
   }, { defer: true }));
 
   let saveTimer: number | undefined;
   const commit = (widgets: Widget[], immediate = false) => {
+    widgets.forEach((w) => seen.add(w.id));
     const next = { ...layout()!, widgets };
     setLayout(next);
     clearTimeout(saveTimer);
-    const run = () => api.layoutSave(next).catch(fail);
+    const run = async () => {
+      // merge: keep widgets added to the file since we loaded it
+      let out = next;
+      try {
+        const disk = await api.layoutGet();
+        const extra = disk.widgets.filter((w) => !seen.has(w.id));
+        if (extra.length) {
+          extra.forEach((w) => seen.add(w.id));
+          out = { ...next, widgets: resolve([...next.widgets, ...extra]) };
+          setLayout(out);
+        }
+      } catch {}
+      api.layoutSave(out).catch(fail);
+    };
     if (immediate) run(); else saveTimer = window.setTimeout(run, 400);
   };
   onCleanup(() => clearTimeout(saveTimer));
@@ -136,7 +154,7 @@ export default function Home() {
   const remove = (id: string) => commit(resolve(layout()!.widgets.filter((w) => w.id !== id)), true);
   const reset = async () => {
     if (!(await ask({ title: "Reset Home?", message: "Your current widgets and Launchpad tiles will be replaced by the default layout.", ok: "Reset", danger: true }))) return;
-    try { setLayout(await api.layoutReset()); } catch (e) { fail(e); }
+    try { load(await api.layoutReset()); } catch (e) { fail(e); }
   };
 
   return (
