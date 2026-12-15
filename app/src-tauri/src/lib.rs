@@ -1,5 +1,6 @@
 #![recursion_limit = "256"]
 mod calendar;
+mod desktop;
 mod habits;
 mod lookup;
 mod index;
@@ -17,7 +18,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, RwLock},
 };
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use vault::{Vault, VaultInfo};
 
 type Res<T> = Result<T, String>;
@@ -531,6 +532,42 @@ async fn cover_download(state: State<'_, AppState>, url: String, title: String) 
         .map_err(err)
 }
 
+// ---------- quick capture & desktop ----------
+
+#[tauri::command]
+fn journal_append(state: State<AppState>, date: String, text: String) -> Res<journal::Entry> {
+    journal::append(&*state.vault()?, &date, &text).map_err(err)
+}
+
+#[tauri::command]
+fn capture_close(app: AppHandle) {
+    desktop::close_capture(&app);
+}
+
+#[tauri::command]
+fn capture_open(app: AppHandle) {
+    desktop::open_capture(&app);
+}
+
+#[tauri::command]
+fn capture_shortcut_get(app: AppHandle) -> String {
+    desktop::shortcut(&app)
+}
+
+/// Change the global capture shortcut ("" turns it off). Saved only if it registers.
+#[tauri::command]
+fn capture_shortcut_set(app: AppHandle, accel: String) -> Res<String> {
+    let old = desktop::shortcut(&app);
+    if let Err(e) = desktop::register_shortcut(&app, &accel) {
+        let _ = desktop::register_shortcut(&app, &old);
+        return Err(e);
+    }
+    let mut cfg = vault::read_config(&app);
+    cfg["captureShortcut"] = Json::String(accel.clone());
+    vault::write_config(&app, &cfg).map_err(err)?;
+    Ok(accel)
+}
+
 // ---------- home layout & system ----------
 
 #[tauri::command]
@@ -578,7 +615,27 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(AppState::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            if let Err(e) = desktop::tray(&handle) {
+                eprintln!("menu bar icon unavailable: {e}");
+            }
+            if let Err(e) = desktop::register_shortcut(&handle, &desktop::shortcut(&handle)) {
+                eprintln!("quick capture shortcut unavailable: {e}");
+            }
+            Ok(())
+        })
+        .on_window_event(|w, ev| {
+            // closing the main window keeps LTMS in the menu bar (unless turned off)
+            if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                if w.label() == "main" && desktop::keep_running(w.app_handle()) {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             app_init,
             vault_open,
@@ -647,9 +704,23 @@ pub fn run() {
             event_delete,
             lookup_search,
             cover_download,
+            journal_append,
+            capture_close,
+            capture_open,
+            capture_shortcut_get,
+            capture_shortcut_set,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running LTMS");
+        .build(tauri::generate_context!())
+        .expect("error while building LTMS")
+        .run(|app, event| {
+            // clicking the Dock icon brings the hidden main window back
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                desktop::show_main(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
 
 /// Create a vault with sample data at `path` (used by `cargo run --example sample_vault`).

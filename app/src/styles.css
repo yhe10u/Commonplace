@@ -614,3 +614,13 @@ body.dragging-any, body.dragging-any * { cursor: grabbing !important; user-selec
 .lk-text small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .lk-go { color: var(--accent); font-size: 12px; font-weight: 600 }
 .map-row { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; margin-bottom: 5px; font-size: 12.5px }
+/* quick-capture window */
+body.capture-body { background: var(--panel) }
+.capwin { height: 100vh; display: flex; flex-direction: column; padding: 34px 16px 14px; gap: 10px }
+.capwin-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 13px; color: var(--accent) }
+.capwin textarea { flex: 1; resize: none; background: var(--card); border: 1px solid var(--line2); border-radius: 10px; padding: 12px; outline: none; font: 16px/1.55 var(--serif); color: var(--text) }
+.capwin textarea:focus { border-color: var(--accent) }
+.capwin-foot { display: flex; justify-content: space-between; align-items: center; font-size: 12px }
+.kbd-rec { min-width: 150px; justify-content: center; font-weight: 600; letter-spacing: .04em }
+.kbd-rec.rec { border-color: var(--accent); color: var(--accent); animation: pulse 1.2s infinite }
+@keyframes pulse { 50% { opacity: .55 } }

@@ -38,6 +38,10 @@ export default function App() {
     setReady(true);
     const unlisten = await startWatching();
     onCleanup(unlisten);
+    // menu-bar commands (e.g. "Today's journal")
+    const { listen } = await import("@tauri-apps/api/event");
+    const un2 = await listen<{ view: string }>("navigate", (e) => (e.payload.view === "journal" ? openJournal() : go(e.payload.view as any)));
+    onCleanup(un2);
   });
 
   const onKey = (e: KeyboardEvent) => {

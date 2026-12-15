@@ -117,6 +117,21 @@ pub fn save(v: &Vault, e: &Entry) -> Result<Entry> {
     get(v, &e.date)
 }
 
+/// Add a timestamped line to the end of a day's entry (creating it from the
+/// template if needed). Used by quick capture.
+pub fn append(v: &Vault, date: &str, text: &str) -> Result<Entry> {
+    let mut e = get(v, date)?;
+    let time = chrono::Local::now().format("%H:%M");
+    let lines: Vec<&str> = text.trim().lines().collect();
+    let mut add = format!("- {time} · {}", lines.first().copied().unwrap_or(""));
+    for l in lines.iter().skip(1) {
+        add.push_str(&format!("\n  {l}"));
+    }
+    let body = e.body.trim_end();
+    e.body = if body.is_empty() { format!("{add}\n") } else { format!("{body}\n{add}\n") };
+    save(v, &e)
+}
+
 pub fn delete(v: &Vault, date: &str) -> Result<()> {
     v.remove_to_trash(&path_for(parse_date(date)?))
 }
@@ -313,6 +328,17 @@ mod tests {
     fn template_variables() {
         let out = render_template("# {{long_date}} ({{weekday}}) [[{{yesterday}}]]", d("2026-12-14"));
         assert_eq!(out, "# Monday, December 14, 2026 (Monday) [[2026-12-13]]");
+    }
+
+    #[test]
+    fn append_adds_timestamped_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let e = append(&v, "2026-12-15", "Idea for the thesis\nwith a second line").unwrap();
+        assert!(e.exists);
+        assert!(e.body.contains("· Idea for the thesis\n  with a second line"));
+        let e = append(&v, "2026-12-15", "Another thought").unwrap();
+        assert_eq!(e.body.matches(" · ").count(), 2);
     }
 
     #[test]

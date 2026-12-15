@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup, onMount } from "solid-js";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
@@ -7,6 +7,27 @@ import { bump, config, fail, setConfig, setThemePref, setVault, themePref, toast
 export default function Settings() {
   const [name, setName] = createSignal<string>(config().name ?? "");
   const [tmdb, setTmdb] = createSignal<string>(config().tmdbKey ?? "");
+  const [shortcut, setShortcut] = createSignal("");
+  const [recording, setRecording] = createSignal(false);
+  api.captureShortcutGet().then(setShortcut).catch(() => {});
+  const saveShortcut = async (accel: string) => {
+    try { setShortcut(await api.captureShortcutSet(accel)); toast(accel ? `Quick capture is now ${prettyAccel(accel)}` : "Quick capture shortcut turned off"); }
+    catch (e) { fail(e); }
+  };
+  // record a new shortcut: needs ⌘, ⌃ or ⌥ plus a key
+  const onRecord = (e: KeyboardEvent) => {
+    if (!recording()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Escape") return setRecording(false);
+    const key = e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : /^(Space|F\d+|Enter|Backquote|Slash|Period|Comma|Semicolon|Quote|Minus|Equal|BracketLeft|BracketRight)$/.test(e.code) ? e.code : null;
+    if (!key || !(e.metaKey || e.ctrlKey || e.altKey)) return;
+    const mods = [e.metaKey && "CommandOrControl", e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift"].filter(Boolean);
+    setRecording(false);
+    saveShortcut([...mods, key].join("+"));
+  };
+  onMount(() => window.addEventListener("keydown", onRecord, true));
+  onCleanup(() => window.removeEventListener("keydown", onRecord, true));
   const [busy, setBusy] = createSignal(false);
 
   const saveName = async () => {
@@ -56,6 +77,23 @@ export default function Settings() {
       </div>
 
       <div class="card">
+        <h3>Quick capture</h3>
+        <p>A shortcut that works in any app: it opens a small box that saves to your Notes inbox or today's journal. LTMS needs to be running for it to work. With the option below on, closing the window keeps LTMS in the menu bar (its icon at the top-right of the screen).</p>
+        <div class="row" style={{ "flex-wrap": "wrap" }}>
+          <button class={`btn kbd-rec ${recording() ? "rec" : ""}`} onClick={() => setRecording(!recording())} title="Click, then press the new shortcut">
+            {recording() ? "Press keys…" : prettyAccel(shortcut()) || "Off"}
+          </button>
+          <button class="btn ghost" onClick={() => saveShortcut("CommandOrControl+Shift+Space")}>Reset to ⇧⌘Space</button>
+          <button class="btn ghost" onClick={() => saveShortcut("")}>Turn off</button>
+          <button class="btn" onClick={() => api.captureOpen()}>Try it</button>
+        </div>
+        <label class="check" style={{ "margin-top": "12px", "margin-bottom": 0 }}>
+          <input type="checkbox" checked={config().keepRunning !== false} onChange={async (e) => { try { setConfig(await api.setConfig({ keepRunning: e.currentTarget.checked })); } catch (err) { fail(err); } }} />
+          Keep LTMS running in the menu bar when I close its window
+        </label>
+      </div>
+
+      <div class="card">
         <h3>Movie posters (optional)</h3>
         <p>Book, anime and TV show lookups work without setup. For movie posters, paste a free API key from TMDB (themoviedb.org → Settings → API). Without it, movie lookups use Wikipedia and have no posters. The key is stored on this Mac only, not in your vault.</p>
         <div class="row">
@@ -85,4 +123,14 @@ export default function Settings() {
       </div>
     </section>
   );
+}
+
+/** "CommandOrControl+Shift+Space" → "⇧⌘Space" */
+export function prettyAccel(a: string) {
+  if (!a) return "";
+  const parts = a.split("+");
+  const key = parts.pop()!;
+  const sym: Record<string, string> = { Control: "⌃", Alt: "⌥", Shift: "⇧", CommandOrControl: "⌘", Command: "⌘", Super: "⌘" };
+  const order = ["Control", "Alt", "Shift", "CommandOrControl", "Command", "Super"];
+  return parts.sort((x, y) => order.indexOf(x) - order.indexOf(y)).map((m) => sym[m] ?? m).join("") + key;
 }

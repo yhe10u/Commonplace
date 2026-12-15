@@ -1,6 +1,15 @@
 /* @refresh reload */
 import { render } from "solid-js/web";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./styles.css";
 import App from "./App";
+import CaptureWindow from "./views/CaptureWindow";
 
-render(() => <App />, document.getElementById("root") as HTMLElement);
+// The same page serves the main window and the small quick-capture window.
+const root = document.getElementById("root") as HTMLElement;
+if (getCurrentWindow().label === "capture") {
+  document.body.classList.add("capture-body");
+  render(() => <CaptureWindow />, root);
+} else {
+  render(() => <App />, root);
+}

@@ -167,4 +167,9 @@ export const api = {
   eventDelete: (path: string) => invoke<void>("event_delete", { path }),
   lookupSearch: (provider: LookupProvider, query: string) => invoke<LookupItem[]>("lookup_search", { provider, query }),
   coverDownload: (url: string, title: string) => invoke<string>("cover_download", { url, title }),
+  journalAppend: (date: string, text: string) => invoke<Entry>("journal_append", { date, text }),
+  captureClose: () => invoke<void>("capture_close"),
+  captureOpen: () => invoke<void>("capture_open"),
+  captureShortcutGet: () => invoke<string>("capture_shortcut_get"),
+  captureShortcutSet: (accel: string) => invoke<string>("capture_shortcut_set", { accel }),
 };
