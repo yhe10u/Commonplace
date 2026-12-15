@@ -669,3 +669,12 @@ body.capture-body { background: var(--panel) }
 .k-pos { position: fixed; inset: 0; display: grid; place-items: center; z-index: 51; pointer-events: none }
 .k-pos > .modal { pointer-events: auto; animation: none }
 .ctx, .num-pop, [data-sonner-toaster] { pointer-events: auto }
+
+/* collapsible settings card */
+.card.fold .fold-h { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer; border-radius: 6px }
+.card.fold .fold-h:focus-visible { outline: 2px solid var(--line2); outline-offset: 4px }
+.card.fold .fold-h h3 { margin: 0 }
+.card.fold .fold-sum { margin-left: auto; color: var(--muted); font-size: 13px }
+.card.fold .fold-chev { color: var(--muted); transition: transform .15s ease; transform: rotate(-90deg) }
+.card.fold.open .fold-chev { transform: none }
+.card.fold.open .fold-h { margin-bottom: 10px }

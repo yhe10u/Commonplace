@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
 import { bump, config, fail, setConfig, setSkin, setThemePref, setVault, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
 import { G } from "../components/Icon";
+import { ChevronDown } from "lucide-solid";
 import { setSoundOn, soundOn } from "../lib/sound";
 
 const SWATCH: Record<Skin, string[]> = {
@@ -66,6 +67,8 @@ export default function Settings() {
   onMount(() => window.addEventListener("keydown", onRecord, true));
   onCleanup(() => window.removeEventListener("keydown", onRecord, true));
   const [busy, setBusy] = createSignal(false);
+  const [lookOpen, setLookOpen] = createSignal(localStorage.getItem("ltms-appearance-open") !== "0");
+  const toggleLook = () => { const v = !lookOpen(); setLookOpen(v); localStorage.setItem("ltms-appearance-open", v ? "1" : "0"); };
 
   const saveName = async () => {
     try {
@@ -94,8 +97,13 @@ export default function Settings() {
     <section class="view settings">
       <div class="top"><div><h1>Settings</h1><div class="sub">Preferences for this Mac and this vault.</div></div></div>
 
-      <div class="card">
-        <h3>Appearance</h3>
+      <div class={"card fold" + (lookOpen() ? " open" : "")}>
+        <button class="fold-h" aria-expanded={lookOpen()} onClick={() => toggleLook()}>
+          <h3>Appearance</h3>
+          <span class="fold-sum">{SKINS.find((x) => x.id === skin())?.name}{skinScheme() ? "" : ` · ${themePref() === "system" ? "Auto" : themePref() === "light" ? "Light" : "Dark"}`}</span>
+          <ChevronDown class="fold-chev" size={16} />
+        </button>
+        <Show when={lookOpen()}>
         <Show when={!skinScheme()} fallback={<p>{SKINS.find((x) => x.id === skin())?.name} is always {skinScheme()}.</p>}>
           <p>Auto follows your Mac's light or dark mode.</p>
           <div class="seg">
@@ -116,6 +124,7 @@ export default function Settings() {
             )}
           </For>
         </div>
+        </Show>
       </div>
 
       <div class="card">
