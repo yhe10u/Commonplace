@@ -99,22 +99,22 @@
 :root[data-skin="tile"] {
   --bg: #1d1d1d; --panel: #141414; --card: #262626; --card2: #303030; --line: #333; --line2: #444;
   --text: #ffffff; --muted: #c4c4c4; --faint: #8f8f8f; --body: #f2f2f2;
-  --accent: #2d89ef; --accent-ink: #ffffff; --accent-soft: rgba(45, 137, 239, .2);
+  --accent: #1d5fa8; --accent-ink: #ffffff; --accent-soft: rgba(29, 95, 168, .25);
   --green: #00a300; --blue: #2d89ef; --rose: #e3415b; --violet: #9f62e8; --teal: #00aba9;
-  --hero: #2d89ef; --inset: rgba(0, 0, 0, .25); --radius: 0px; --shadow-sm: none; --shadow: 0 0 0 1px #444;
+  --hero: #1d5fa8; --inset: rgba(0, 0, 0, .25); --radius: 0px; --shadow-sm: none; --shadow: 0 0 0 1px #444;
   --sans: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
 }
 [data-skin="tile"] .w, [data-skin="tile"] .card, [data-skin="tile"] .btn, [data-skin="tile"] .input, [data-skin="tile"] .modal, [data-skin="tile"] .gcard, [data-skin="tile"] .search-btn, [data-skin="tile"] .chip { border-radius: 0 }
 [data-skin="tile"] .w { border: 0; color: #fff }
 /* every Home widget gets its own flat colour, in a fixed rotation */
-[data-skin="tile"] .grid > .w:nth-child(7n+1) { background: #2d89ef }
-[data-skin="tile"] .grid > .w:nth-child(7n+2) { background: #00a300 }
-[data-skin="tile"] .grid > .w:nth-child(7n+3) { background: #b91d47 }
-[data-skin="tile"] .grid > .w:nth-child(7n+4) { background: #603cba }
-[data-skin="tile"] .grid > .w:nth-child(7n+5) { background: #00aba9 }
-[data-skin="tile"] .grid > .w:nth-child(7n+6) { background: #da532c }
-[data-skin="tile"] .grid > .w:nth-child(7n+7) { background: #1e7145 }
-[data-skin="tile"] .grid > .w { --muted: rgba(255, 255, 255, .8); --faint: rgba(255, 255, 255, .62); --line: rgba(255, 255, 255, .22); --line2: rgba(255, 255, 255, .35); --card2: rgba(0, 0, 0, .16); --inset: rgba(0, 0, 0, .18) }
+[data-skin="tile"] .grid > .w:nth-child(7n+1) { background: #1d5fa8 }
+[data-skin="tile"] .grid > .w:nth-child(7n+2) { background: #1f6b2c }
+[data-skin="tile"] .grid > .w:nth-child(7n+3) { background: #9b1b3d }
+[data-skin="tile"] .grid > .w:nth-child(7n+4) { background: #4f2f9a }
+[data-skin="tile"] .grid > .w:nth-child(7n+5) { background: #0f6766 }
+[data-skin="tile"] .grid > .w:nth-child(7n+6) { background: #a8401f }
+[data-skin="tile"] .grid > .w:nth-child(7n+7) { background: #7a5410 }
+[data-skin="tile"] .grid > .w { --muted: rgba(255, 255, 255, .9); --faint: rgba(255, 255, 255, .78); --accent: #ffffff; --accent-ink: #141414; --accent-soft: rgba(255, 255, 255, .2); --data: #ffffff; --data-soft: rgba(255, 255, 255, .22); --line: rgba(255, 255, 255, .22); --line2: rgba(255, 255, 255, .35); --card2: rgba(0, 0, 0, .16); --inset: rgba(0, 0, 0, .18) }
 [data-skin="tile"] .w-h, [data-skin="tile"] .card-h { text-transform: none; letter-spacing: 0; font: 600 14px var(--sans); color: #fff }
 [data-skin="tile"] .top h1 { font: 300 38px var(--sans); letter-spacing: -.01em }
 [data-skin="tile"] .nav a.on { background: var(--accent); color: #fff }
