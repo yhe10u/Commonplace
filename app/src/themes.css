@@ -140,7 +140,7 @@
 [data-skin="terminal"] .nav a.on::before { content: ">"; margin-right: -4px }
 [data-skin="terminal"] .top h1 { font-weight: 400; font-size: 22px }
 [data-skin="terminal"] .top h1::before { content: "~/"; color: var(--faint) }
-[data-skin="terminal"] input, [data-skin="terminal"] textarea, [data-skin="terminal"] .cm-content { caret-color: var(--accent) }
+[data-skin="terminal"] input, [data-skin="terminal"] textarea, [data-skin="terminal"] .cm-content, [data-skin="terminal"] .cm-line { caret-color: var(--accent) !important }
 [data-skin="terminal"] .vault-badge b, [data-skin="terminal"] .welcome .logo { background: var(--accent) }
 
 /* theme picker in Settings */

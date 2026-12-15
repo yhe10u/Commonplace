@@ -149,6 +149,34 @@ impl Vault {
         Ok(())
     }
 
+    /// Move or rename a whole folder and re-index the files inside it.
+    pub fn rename_dir(&self, from: &str, to: &str) -> Result<()> {
+        let (a, b) = (self.abs(from), self.abs(to));
+        if b.exists() {
+            anyhow::bail!("A folder named “{}” is already there", to.rsplit('/').next().unwrap_or(to));
+        }
+        if let Some(dir) = b.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let old: Vec<String> = {
+            let db = self.db();
+            let mut st = db.prepare("SELECT path FROM files WHERE path LIKE ?1 ESCAPE '\\'")?;
+            let like = format!("{}/%", from.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+            let rows = st.query_map([like], |r| r.get::<_, String>(0))?.flatten().collect();
+            rows
+        };
+        for p in &old {
+            self.touch(p);
+            self.touch(&format!("{to}{}", &p[from.len()..]));
+        }
+        fs::rename(&a, &b)?;
+        for p in &old {
+            index::remove_file(&self.db(), p)?;
+            self.index(&format!("{to}{}", &p[from.len()..]))?;
+        }
+        Ok(())
+    }
+
     /// Rewrite `[[old]]` → `[[new]]` in every file that links to `old`.
     pub fn rewrite_links(&self, old: &str, new: &str) -> Result<usize> {
         if old.trim().is_empty() || old.trim().eq_ignore_ascii_case(new.trim()) {

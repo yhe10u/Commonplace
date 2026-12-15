@@ -1,7 +1,7 @@
 // Notes / Zettelkasten: atomic Markdown notes with types, an inbox for fleeting
 // captures, backlinks, unlinked mentions, Luhmann sequences and a local graph.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import { api, type Note, type NoteKind } from "../lib/api";
+import { api, type Note, type NoteKind, type NoteSummary } from "../lib/api";
 import { relative, ymd } from "../lib/dates";
 import {
   bump, dataVersion, externalChange, fail, followLink, openJournal, openHabit, openNote, route, setCaptureOpen, setRoute, toast,
@@ -12,6 +12,8 @@ import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
 import { G } from "../components/Icon";
+import { ChevronRight, Folder, FolderOpen, FolderPlus } from "lucide-solid";
+import { startPointerDrag } from "../lib/drag";
 
 export const KIND_LABEL: Record<NoteKind, string> = { fleeting: "Fleeting", literature: "Literature", permanent: "Permanent", moc: "Map of content" };
 const KIND_HELP: Record<NoteKind, string> = {
@@ -28,9 +30,9 @@ const FILTERS: { key: string; label: string; kind?: NoteKind }[] = [
   { key: "moc", label: "Maps", kind: "moc" },
 ];
 
-export const newNote = async (kind: NoteKind = "permanent") => {
+export const newNote = async (kind: NoteKind = "permanent", folder?: string) => {
   try {
-    const n = await api.noteCreate("", kind);
+    const n = await api.noteCreate("", kind, undefined, folder);
     bump();
     openNote(n.path);
     setTimeout(() => {
@@ -39,6 +41,26 @@ export const newNote = async (kind: NoteKind = "permanent") => {
       el?.select();
     }, 80);
   } catch (e) { fail(e); }
+};
+
+/** The folder a note lives in, relative to Notes/ ("" = top level). */
+export const folderOf = (path: string) => {
+  const rest = path.startsWith("Notes/") ? path.slice(6) : path;
+  const i = rest.lastIndexOf("/");
+  return i < 0 ? "" : rest.slice(0, i);
+};
+const folderName = (f: string) => f.split("/").pop() || "Notes";
+
+// which folders are folded shut (open is the default), kept between launches
+const [closed, setClosedSignal] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem("ltms-notes-closed") ?? "[]")));
+const saveClosed = (s: Set<string>) => { setClosedSignal(s); localStorage.setItem("ltms-notes-closed", JSON.stringify([...s])); };
+const toggleFolder = (f: string) => { const s = new Set(closed()); s.has(f) ? s.delete(f) : s.add(f); saveClosed(s); };
+const openFolder = (f: string) => {
+  // open f and every folder above it
+  const s = new Set(closed());
+  let changed = false;
+  for (let p = f; p; p = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "") if (s.delete(p)) changed = true;
+  if (changed) saveClosed(s);
 };
 
 export default function Notes() {
@@ -139,6 +161,153 @@ export default function Notes() {
   const [sequence] = createResource(pathKey, (k) => api.noteSequence(k.split("|")[0]));
   const [related] = createResource(pathKey, (k) => api.noteRelated(k.split("|")[0]));
   const words = createMemo(() => (note()?.body.match(/[\p{L}\p{N}]+/gu) ?? []).length);
+  const [folders] = createResource(dataVersion, () => api.noteFolders());
+  const [dropOn, setDropOn] = createSignal<string | null>(null);
+  // the open note's folder is always unfolded, so you can see where it lives
+  createEffect(on(() => note()?.path, (p) => { if (p) openFolder(folderOf(p)); }));
+
+  // ---------- folders ----------
+  const filtered = () => !!(kindFilter() || tag());
+  type Tree = { path: string; folders: Tree[]; notes: NoteSummary[]; count: number };
+  const tree = createMemo<Tree>(() => {
+    const nodes = new Map<string, Tree>();
+    const node = (path: string): Tree => {
+      let t = nodes.get(path);
+      if (!t) {
+        t = { path, folders: [], notes: [], count: 0 };
+        nodes.set(path, t);
+        if (path) node(path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "").folders.push(t);
+      }
+      return t;
+    };
+    node("");
+    for (const f of folders() ?? []) node(f);
+    for (const n of list() ?? []) node(folderOf(n.path)).notes.push(n);
+    const count = (t: Tree): number => (t.count = t.notes.length + t.folders.reduce((a, c) => a + count(c), 0));
+    count(node(""));
+    const sort = (t: Tree) => { t.folders.sort((a, b) => folderName(a.path).localeCompare(folderName(b.path))); t.folders.forEach(sort); };
+    sort(node(""));
+    // while filtering by type or tag, hide folders with nothing that matches
+    const prune = (t: Tree) => { t.folders = t.folders.filter((c) => (prune(c), c.count > 0)); };
+    if (filtered()) prune(node(""));
+    return node("");
+  });
+
+  const newFolder = async (parent = "") => {
+    const name = await askText({ title: parent ? `New folder in “${folderName(parent)}”` : "New folder", placeholder: "Folder name", ok: "Create" });
+    if (!name?.trim()) return;
+    try {
+      const f = await api.noteFolderCreate(parent ? `${parent}/${name.trim()}` : name.trim());
+      openFolder(f);
+      bump();
+    } catch (e) { fail(e); }
+  };
+  const renameFolder = async (f: string) => {
+    const name = await askText({ title: "Rename folder", value: folderName(f), ok: "Rename" });
+    if (!name?.trim() || name.trim() === folderName(f)) return;
+    try {
+      await flush();
+      const to = await api.noteFolderRename(f, name.trim());
+      // keep fold state and the open note pointing at the new place
+      const s = new Set([...closed()].map((c) => (c === f || c.startsWith(f + "/") ? to + c.slice(f.length) : c)));
+      saveClosed(s);
+      const n = note();
+      if (n && (folderOf(n.path) === f || folderOf(n.path).startsWith(f + "/"))) {
+        const path = `Notes/${to}${n.path.slice(6 + f.length)}`;
+        setNote({ ...n, path });
+        setRoute({ ...route(), note: path });
+      }
+      bump();
+    } catch (e) { fail(e); }
+  };
+  const deleteFolder = async (f: string) => {
+    const up = f.includes("/") ? `“${folderName(f.slice(0, f.lastIndexOf("/")))}”` : "the top level";
+    if (!(await ask({ title: `Delete folder “${folderName(f)}”?`, message: `Nothing inside is deleted: its notes and folders move up to ${up}.`, ok: "Delete folder", danger: true }))) return;
+    try {
+      await flush();
+      const n = note();
+      await api.noteFolderDelete(f);
+      if (n && (folderOf(n.path) === f || folderOf(n.path).startsWith(f + "/"))) {
+        const parent = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) + "/" : "";
+        const path = `Notes/${parent}${n.path.slice(6 + f.length + 1)}`;
+        setNote({ ...n, path });
+        setRoute({ ...route(), note: path });
+      }
+      bump();
+    } catch (e) { fail(e); }
+  };
+  const moveNote = async (path: string, folder: string) => {
+    if (folderOf(path) === folder) return;
+    try {
+      if (note()?.path === path) await flush();
+      const to = await api.noteMove(path, folder);
+      if (note()?.path === path) { setNote({ ...note()!, path: to }); setRoute({ ...route(), note: to }); }
+      openFolder(folder);
+      bump();
+      toast(folder ? `Moved to ${folderName(folder)}` : "Moved to the top level");
+    } catch (e) { fail(e); }
+  };
+  const folderMenu = (ev: MouseEvent, f: string) => openMenu(ev, [
+    { label: "New note here", icon: "＋", action: () => newNote("permanent", f) },
+    { label: "New folder inside…", icon: "📁", action: () => newFolder(f) },
+    { label: "Rename…", icon: "✎", action: () => renameFolder(f) },
+    { sep: true, label: "" },
+    { label: "Delete folder", icon: "🗑", danger: true, action: () => deleteFolder(f) },
+  ]);
+  // "Move to…": a second menu at the same spot, listing every folder
+  const moveMenu = (x: number, y: number, path: string) => setTimeout(() => openMenu(new MouseEvent("contextmenu", { clientX: x, clientY: y }), [
+    { label: "Top level", icon: "⌂", action: () => moveNote(path, "") },
+    ...(folders() ?? []).map((f) => ({ label: "  ".repeat(f.split("/").length - 1) + folderName(f), icon: "📁", action: () => moveNote(path, f) })),
+    { sep: true, label: "" },
+    { label: "New folder…", icon: "＋", action: async () => {
+      const name = await askText({ title: "New folder", placeholder: "Folder name", ok: "Create and move" });
+      if (!name?.trim()) return;
+      try { const f = await api.noteFolderCreate(name.trim()); await moveNote(path, f); } catch (e) { fail(e); }
+    } },
+  ]), 0);
+  const dragNote = (e: PointerEvent, path: string) => startPointerDrag(e, {
+    onOver: (t) => setDropOn(t),
+    onDrop: (t) => { if (t.startsWith("folder:")) moveNote(path, t.slice(7)); },
+  });
+
+  const NoteRow = (p: { n: NoteSummary }) => (
+    <div role="button" tabindex="0" class={`li ${p.n.path === note()?.path ? "on" : ""}`}
+      onPointerDown={(e) => dragNote(e, p.n.path)}
+      onClick={() => openNote(p.n.path, filter())}
+      onContextMenu={(e) => openMenu(e, [{ label: "Move to…", icon: "→", action: () => moveMenu(e.clientX, e.clientY, p.n.path) }])}>
+      <div class="d"><i class="kdot" style={{ background: kindColor(p.n.kind) }} />{relative(ymd(new Date(p.n.updated)))}
+        <Show when={p.n.seq}><span class="seq">{p.n.seq}</span></Show>
+        <Show when={p.n.linksIn}><span class="spacer" title="Linked from"><G c="↙" /> {p.n.linksIn}</span></Show>
+      </div>
+      <div class="t">{p.n.title}</div>
+      <div class="x">{p.n.excerpt || <span class="faint">Empty</span>}</div>
+    </div>
+  );
+  const FolderNode = (p: { t: Tree }) => {
+    const open = () => !closed().has(p.t.path);
+    return (
+      <div class="nfolder">
+        <div role="button" tabindex="0" class={`nf-row ${dropOn() === "folder:" + p.t.path ? "drop" : ""}`} data-drop={"folder:" + p.t.path}
+          aria-expanded={open()}
+          onClick={() => toggleFolder(p.t.path)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleFolder(p.t.path); } }}
+          onContextMenu={(e) => folderMenu(e, p.t.path)}>
+          <ChevronRight size={14} class={`nf-chev ${open() ? "open" : ""}`} />
+          <Show when={open()} fallback={<Folder size={15} />}><FolderOpen size={15} /></Show>
+          <span class="nf-name">{folderName(p.t.path)}</span>
+          <span class="nf-count">{p.t.count}</span>
+          <button class="icon-btn nf-more" title="Folder options" onClick={(e) => { e.stopPropagation(); folderMenu(e, p.t.path); }}><G c="⋯" /></button>
+        </div>
+        <Show when={open()}>
+          <div class="nf-kids">
+            <For each={p.t.folders}>{(c) => <FolderNode t={c} />}</For>
+            <For each={p.t.notes}>{(n) => <NoteRow n={n} />}</For>
+            <Show when={!p.t.folders.length && !p.t.notes.length}><div class="nf-empty">Empty. Drag notes here.</div></Show>
+          </div>
+        </Show>
+      </div>
+    );
+  };
 
   // ---------- actions ----------
   const setKind = (kind: NoteKind) => change({ kind }, true);
@@ -224,18 +393,15 @@ export default function Notes() {
           </Show>
           <input class="input" placeholder="⌕ Search notes…" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
           <Show when={query().trim().length >= 2} fallback={
-            <For each={list()} fallback={<div class="empty">{filter() === "inbox" ? "Inbox zero. Capture ideas with ⌘⇧N." : "No notes here yet."}</div>}>
-              {(n) => (
-                <div role="button" tabindex="0" class={`li ${n.path === note()?.path ? "on" : ""}`} onClick={() => openNote(n.path, filter())}>
-                  <div class="d"><i class="kdot" style={{ background: kindColor(n.kind) }} />{relative(ymd(new Date(n.updated)))}
-                    <Show when={n.seq}><span class="seq">{n.seq}</span></Show>
-                    <Show when={n.linksIn}><span class="spacer" title="Linked from"><G c="↙" /> {n.linksIn}</span></Show>
-                  </div>
-                  <div class="t">{n.title}</div>
-                  <div class="x">{n.excerpt || <span class="faint">Empty</span>}</div>
-                </div>
-              )}
-            </For>
+            <>
+              <div class={`nf-head ${dropOn() === "folder:" ? "drop" : ""}`} data-drop="folder:">
+                <span>Folders</span>
+                <button class="icon-btn" title="New folder" onClick={() => newFolder()}><FolderPlus size={15} /></button>
+              </div>
+              <For each={tree().folders}>{(t) => <FolderNode t={t} />}</For>
+              <For each={tree().notes}>{(n) => <NoteRow n={n} />}</For>
+              <Show when={!list()?.length}><div class="empty">{filter() === "inbox" ? "Inbox zero. Capture ideas with ⌘⇧N." : "No notes here yet."}</div></Show>
+            </>
           }>
             <For each={hits()} fallback={<div class="empty">No matches</div>}>
               {(h) => (
@@ -260,8 +426,12 @@ export default function Notes() {
                     </For>
                   </span>
                   <Show when={n().seq}><span class="seq" title="Sequence number">{n().seq}</span></Show>
+                  <button class="nf-chip" title="Move to another folder" onClick={(e) => moveMenu(e.clientX, e.clientY, n().path)}>
+                    <Folder size={13} /> {folderOf(n().path).replace(/\//g, " / ") || "Top level"}
+                  </button>
                   <button class="icon-btn spacer" title="More" onClick={(ev) => openMenu(ev, [
                     { label: "Continue this thought…", icon: "↳", action: continueThought },
+                    { label: "Move to folder…", icon: "→", action: () => moveMenu(ev.clientX, ev.clientY, n().path) },
                     { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${n().title}]]`) },
                     { label: "Show file in Finder", icon: "📁", action: () => api.reveal(n().path) },
                     { sep: true, label: "" },

@@ -34,7 +34,8 @@ input, textarea, [contenteditable], .cm-content, .selectable { user-select: text
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer }
 input, textarea, select { font: inherit; color: var(--text) }
 /* text cursor follows the theme: white in dark mode, near-black in light mode */
-input, textarea, [contenteditable], .cm-content { caret-color: var(--text) }
+/* !important: CodeMirror ships its own black cursor for light pages that would win otherwise */
+input, textarea, [contenteditable], .cm-content, .cm-line { caret-color: var(--text) !important }
 a { color: inherit }
 ::-webkit-scrollbar { width: 10px; height: 10px }
 ::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box }
@@ -274,7 +275,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .cm-editor { font: 17px/1.75 var(--serif); color: var(--body); background: transparent !important }
 .cm-editor.cm-focused { outline: none }
 .cm-scroller { font-family: var(--serif) !important; overflow: visible !important }
-.cm-content { padding: 0 0 40vh !important; caret-color: var(--text) }
+.cm-content { padding: 0 0 40vh !important }
 .cm-line { padding: 0 !important }
 .cm-cursor, .cm-dropCursor { border-left: 2px solid var(--text) !important }
 .cm-selectionBackground, .cm-focused .cm-selectionBackground, ::selection { background: var(--accent-soft) !important }
@@ -678,3 +679,20 @@ body.capture-body { background: var(--panel) }
 .card.fold .fold-chev { color: var(--muted); transition: transform .15s ease; transform: rotate(-90deg) }
 .card.fold.open .fold-chev { transform: none }
 .card.fold.open .fold-h { margin-bottom: 10px }
+
+/* notes: folders */
+.nf-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 8px; margin: 2px 0; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; border-radius: 7px }
+.nf-row { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 7px; color: var(--muted); cursor: pointer }
+.nf-row:hover { background: var(--card); color: var(--text) }
+.nf-row:focus-visible { outline: 2px solid var(--line2) }
+.nf-row.drop, .nf-head.drop { background: var(--card2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line2) }
+.nf-chev { flex: none; transition: transform .12s ease }
+.nf-chev.open { transform: rotate(90deg) }
+.nf-name { flex: 1; min-width: 0; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.nf-count { font-size: 11px; color: var(--faint) }
+.nf-more { opacity: 0; padding: 0 4px }
+.nf-row:hover .nf-more, .nf-row:focus-within .nf-more { opacity: 1 }
+.nf-kids { margin-left: 13px; padding-left: 6px; border-left: 1px solid var(--line) }
+.nf-empty { font-size: 12px; color: var(--faint); padding: 4px 8px }
+.nf-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); padding: 2px 8px; border-radius: 6px }
+.nf-chip:hover { background: var(--card2); color: var(--text) }

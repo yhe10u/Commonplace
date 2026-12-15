@@ -361,8 +361,33 @@ fn note_get(state: State<AppState>, path: String) -> Res<notes::Note> {
 }
 
 #[tauri::command]
-fn note_create(state: State<AppState>, title: String, kind: String, body: Option<String>) -> Res<notes::Note> {
-    notes::create(&*state.vault()?, &title, &kind, body.as_deref().unwrap_or(""), "").map_err(err)
+fn note_create(state: State<AppState>, title: String, kind: String, body: Option<String>, folder: Option<String>) -> Res<notes::Note> {
+    notes::create_in(&*state.vault()?, folder.as_deref().unwrap_or(""), &title, &kind, body.as_deref().unwrap_or(""), "").map_err(err)
+}
+
+#[tauri::command]
+fn note_folders(state: State<AppState>) -> Res<Vec<String>> {
+    notes::folders(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+fn note_folder_create(state: State<AppState>, folder: String) -> Res<String> {
+    notes::folder_create(&*state.vault()?, &folder).map_err(err)
+}
+
+#[tauri::command]
+fn note_folder_rename(state: State<AppState>, folder: String, name: String) -> Res<String> {
+    notes::folder_rename(&*state.vault()?, &folder, &name).map_err(err)
+}
+
+#[tauri::command]
+fn note_folder_delete(state: State<AppState>, folder: String) -> Res<()> {
+    notes::folder_delete(&*state.vault()?, &folder).map_err(err)
+}
+
+#[tauri::command]
+fn note_move(state: State<AppState>, path: String, folder: String) -> Res<String> {
+    notes::move_note(&*state.vault()?, &path, &folder).map_err(err)
 }
 
 #[tauri::command]
@@ -887,6 +912,11 @@ pub fn run() {
             notes_list,
             note_get,
             note_create,
+            note_folders,
+            note_folder_create,
+            note_folder_rename,
+            note_folder_delete,
+            note_move,
             note_save,
             note_delete,
             note_unlinked,

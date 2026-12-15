@@ -122,18 +122,166 @@ fn now_id() -> String {
     chrono::Local::now().format("%Y%m%d%H%M%S").to_string()
 }
 
-/// A free `Notes/<title>.md` path, adding " 2", " 3"… if the name is taken.
-fn free_path(v: &Vault, title: &str, except: Option<&str>) -> String {
+/// A free `Notes/<folder>/<title>.md` path, adding " 2", " 3"… if the name is
+/// taken. Names stay unique across every folder, so `[[Title]]` links never
+/// become ambiguous.
+fn free_path(v: &Vault, title: &str, except: Option<&str>, folder: &str) -> String {
     let base = markdown::safe_filename(title);
+    let taken: HashSet<String> = {
+        let db = v.db();
+        let st = db.prepare("SELECT path FROM files WHERE module = 'note'");
+        match st {
+            Ok(mut st) => st
+                .query_map([], |r| r.get::<_, String>(0))
+                .map(|rows| rows.flatten().filter(|p| except != Some(p.as_str())).map(|p| journal::stem(&p).to_lowercase()).collect())
+                .unwrap_or_default(),
+            Err(_) => HashSet::new(),
+        }
+    };
+    let dir = if folder.is_empty() { "Notes".to_string() } else { format!("Notes/{folder}") };
     let mut n = 1;
     loop {
         let name = if n == 1 { base.clone() } else { format!("{base} {n}") };
-        let rel = format!("Notes/{name}.md");
-        if !v.abs(&rel).exists() || except == Some(rel.as_str()) {
+        let rel = format!("{dir}/{name}.md");
+        if except == Some(rel.as_str()) || (!v.abs(&rel).exists() && !taken.contains(&name.to_lowercase())) {
             return rel;
         }
         n += 1;
     }
+}
+
+// ---------- folders ----------
+
+/// Clean a folder path typed by the user: each part made safe, no empty parts,
+/// nothing that climbs out of `Notes/`.
+pub fn clean_folder(folder: &str) -> Result<String> {
+    let parts: Vec<String> = folder
+        .split('/')
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            if p == "." || p == ".." || p.starts_with('.') {
+                bail!("A folder name can't start with a dot");
+            }
+            Ok(markdown::safe_filename(p))
+        })
+        .collect::<Result<_>>()?;
+    Ok(parts.join("/"))
+}
+
+/// The folder a note lives in, relative to `Notes/` ("" for the top level).
+pub fn folder_of(path: &str) -> String {
+    let rest = path.strip_prefix("Notes/").unwrap_or(path);
+    rest.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default()
+}
+
+/// Every folder under `Notes/`, empty ones included, sorted.
+pub fn folders(v: &Vault) -> Result<Vec<String>> {
+    let root = v.abs("Notes");
+    let mut out = vec![];
+    if !root.exists() {
+        return Ok(out);
+    }
+    for e in walkdir::WalkDir::new(&root).min_depth(1).into_iter().filter_entry(|e| {
+        let n = e.file_name().to_string_lossy();
+        !n.starts_with('.') && !crate::index::IGNORED_DIRS.contains(&n.as_ref())
+    }) {
+        let Ok(e) = e else { continue };
+        if e.file_type().is_dir() {
+            if let Ok(rel) = e.path().strip_prefix(&root) {
+                out.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    out.sort_by_key(|a| a.to_lowercase());
+    Ok(out)
+}
+
+pub fn folder_create(v: &Vault, folder: &str) -> Result<String> {
+    let f = clean_folder(folder)?;
+    if f.is_empty() {
+        bail!("Give the folder a name");
+    }
+    let abs = v.abs(&format!("Notes/{f}"));
+    if abs.exists() {
+        bail!("There's already a folder named “{}”", f.rsplit('/').next().unwrap_or(&f));
+    }
+    std::fs::create_dir_all(abs)?;
+    Ok(f)
+}
+
+/// Rename a folder in place (same parent). Links use note titles, so nothing
+/// else needs rewriting.
+pub fn folder_rename(v: &Vault, folder: &str, name: &str) -> Result<String> {
+    let from = clean_folder(folder)?;
+    let name = clean_folder(name)?;
+    if from.is_empty() || name.is_empty() || name.contains('/') {
+        bail!("Give the folder a name, without slashes");
+    }
+    let to = match from.rsplit_once('/') {
+        Some((parent, _)) => format!("{parent}/{name}"),
+        None => name,
+    };
+    if to == from {
+        return Ok(to);
+    }
+    if to.eq_ignore_ascii_case(&from) {
+        // a change of case only: go through a temporary name (macOS ignores case)
+        let tmp = format!("{from}.renaming");
+        v.rename_dir(&format!("Notes/{from}"), &format!("Notes/{tmp}"))?;
+        v.rename_dir(&format!("Notes/{tmp}"), &format!("Notes/{to}"))?;
+    } else {
+        v.rename_dir(&format!("Notes/{from}"), &format!("Notes/{to}"))?;
+    }
+    Ok(to)
+}
+
+/// Delete a folder. Its notes and sub-folders move up one level first, so no
+/// note is ever lost.
+pub fn folder_delete(v: &Vault, folder: &str) -> Result<()> {
+    let f = clean_folder(folder)?;
+    if f.is_empty() {
+        bail!("No folder given");
+    }
+    let parent = f.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
+    let dir = v.abs(&format!("Notes/{f}"));
+    let entries: Vec<_> = std::fs::read_dir(&dir)?.flatten().collect();
+    for e in entries {
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let from = format!("Notes/{f}/{name}");
+        let to = if parent.is_empty() { format!("Notes/{name}") } else { format!("Notes/{parent}/{name}") };
+        if e.path().is_dir() {
+            v.rename_dir(&from, &to)?;
+        } else if v.abs(&to).exists() {
+            bail!("“{name}” is already in the folder above. Move or rename it first.");
+        } else {
+            v.rename(&from, &to)?;
+        }
+    }
+    // only hidden files (like .DS_Store) can be left
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+/// Move a note into a folder ("" for the top level). The title stays the same.
+pub fn move_note(v: &Vault, path: &str, folder: &str) -> Result<String> {
+    let f = clean_folder(folder)?;
+    if !v.abs(path).exists() {
+        bail!("This note no longer exists on disk");
+    }
+    if folder_of(path) == f {
+        return Ok(path.to_string());
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let to = if f.is_empty() { format!("Notes/{name}") } else { format!("Notes/{f}/{name}") };
+    if v.abs(&to).exists() {
+        bail!("A note with that name is already in that folder");
+    }
+    v.rename(path, &to)?;
+    Ok(to)
 }
 
 fn write_note(v: &Vault, rel: &str, n: &Note) -> Result<()> {
@@ -156,9 +304,15 @@ fn write_note(v: &Vault, rel: &str, n: &Note) -> Result<()> {
 }
 
 pub fn create(v: &Vault, title: &str, kind: &str, body: &str, seq: &str) -> Result<Note> {
+    create_in(v, "", title, kind, body, seq)
+}
+
+/// Create a note inside a folder under `Notes/` ("" for the top level).
+pub fn create_in(v: &Vault, folder: &str, title: &str, kind: &str, body: &str, seq: &str) -> Result<Note> {
+    let folder = clean_folder(folder)?;
     let title = title.trim();
     let title = if title.is_empty() { format!("Note {}", chrono::Local::now().format("%Y-%m-%d %H%M")) } else { title.to_string() };
-    let rel = free_path(v, &title, None);
+    let rel = free_path(v, &title, None, &folder);
     write_note(v, &rel, &Note { title, kind: kind.into(), body: body.into(), seq: seq.into(), ..Default::default() })?;
     get(v, &rel)
 }
@@ -172,7 +326,7 @@ pub fn save(v: &Vault, n: &Note) -> Result<Note> {
     let new_title = n.title.trim();
     let mut rel = n.path.clone();
     if !new_title.is_empty() && markdown::safe_filename(new_title) != old_title {
-        rel = free_path(v, new_title, Some(&n.path));
+        rel = free_path(v, new_title, Some(&n.path), &folder_of(&n.path));
         v.rename(&n.path, &rel)?;
     }
     write_note(v, &rel, n)?;
@@ -610,7 +764,7 @@ pub fn continue_from(v: &Vault, parent_path: &str, title: &str) -> Result<Note> 
         parent = save(v, &parent)?;
     }
     let seq = next_child_seq(&parent.seq, &all_seqs(v)?);
-    create(v, title, "permanent", &format!("Continues [[{}]].\n\n", parent.title), &seq)
+    create_in(v, &folder_of(&parent.path), title, "permanent", &format!("Continues [[{}]].\n\n", parent.title), &seq)
 }
 
 #[derive(Serialize)]
@@ -713,6 +867,51 @@ mod tests {
         assert_eq!(out, "See [[Spaced repetition]] and [[Spaced repetition|spaced repetition]] works. Spaced repetitions too.");
         assert!(link_first_mention("nothing here", "Zettel").is_none());
         assert!(link_first_mention("Zettelkasten", "Zettel").is_none(), "whole words only");
+    }
+
+    #[test]
+    fn folders_nest_rename_move_and_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        assert_eq!(folder_create(&v, "Work").unwrap(), "Work");
+        assert_eq!(folder_create(&v, "Work/Clients").unwrap(), "Work/Clients");
+        assert!(folder_create(&v, "../escape").is_err());
+        assert_eq!(folders(&v).unwrap(), vec!["Work", "Work/Clients"]);
+
+        let a = create_in(&v, "Work/Clients", "Acme brief", "permanent", "See [[Plan]].", "").unwrap();
+        assert_eq!(a.path, "Notes/Work/Clients/Acme brief.md");
+        let p = create(&v, "Plan", "permanent", "", "").unwrap();
+        // titles stay unique across folders, so links never become ambiguous
+        assert_eq!(create_in(&v, "Work", "Plan", "permanent", "", "").unwrap().path, "Notes/Work/Plan 2.md");
+        // notes in folders are still notes, and still linkable
+        assert!(list(&v, None, None).unwrap().iter().any(|n| n.path == a.path));
+        let bl = crate::index::backlinks(&v.db(), &["plan".into()], &p.path).unwrap();
+        assert_eq!(bl.len(), 1);
+
+        // renaming the folder moves the notes and keeps the index right
+        assert_eq!(folder_rename(&v, "Work", "Job").unwrap(), "Job");
+        assert!(v.abs("Notes/Job/Clients/Acme brief.md").exists());
+        assert!(list(&v, None, None).unwrap().iter().any(|n| n.path == "Notes/Job/Clients/Acme brief.md"));
+        assert!(!list(&v, None, None).unwrap().iter().any(|n| n.path.starts_with("Notes/Work/")));
+        assert_eq!(folder_rename(&v, "Job", "job").unwrap(), "job", "a change of case works on macOS");
+
+        // moving a note keeps its title, so links still work
+        let moved = move_note(&v, &p.path, "job").unwrap();
+        assert_eq!(moved, "Notes/job/Plan.md");
+        assert_eq!(get(&v, &moved).unwrap().title, "Plan");
+
+        // renaming a note keeps it in its folder
+        let mut n = get(&v, "Notes/job/Clients/Acme brief.md").unwrap();
+        n.title = "Acme proposal".into();
+        assert_eq!(save(&v, &n).unwrap().path, "Notes/job/Clients/Acme proposal.md");
+
+        // deleting a folder moves what is inside up one level; nothing is lost
+        folder_delete(&v, "job/Clients").unwrap();
+        assert!(v.abs("Notes/job/Acme proposal.md").exists());
+        folder_delete(&v, "job").unwrap();
+        assert!(v.abs("Notes/Acme proposal.md").exists() && v.abs("Notes/Plan.md").exists() && v.abs("Notes/Plan 2.md").exists());
+        assert!(folders(&v).unwrap().is_empty());
+        assert_eq!(list(&v, None, None).unwrap().len(), 3);
     }
 
     #[test]
