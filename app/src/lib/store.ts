@@ -64,11 +64,37 @@ export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "
 ];
 export const [skin, setSkinSignal] = createSignal<Skin>((localStorage.getItem("ltms-skin") as Skin) || "default");
 export const skinScheme = () => SKINS.find((s) => s.id === skin())?.scheme;
+/** Typefaces for the LTMS theme. All ship with macOS, so nothing is downloaded. */
+export const FONTS: { id: string; name: string; desc: string; stack: string }[] = [
+  { id: "georgia", name: "Georgia", desc: "Classic serif, easy on screens", stack: 'Georgia, "Times New Roman", serif' },
+  { id: "newyork", name: "New York", desc: "Apple's own serif", stack: 'ui-serif, "New York", Georgia, serif' },
+  { id: "charter", name: "Charter", desc: "Sturdy book serif", stack: 'Charter, "Bitstream Charter", Georgia, serif' },
+  { id: "iowan", name: "Iowan Old Style", desc: "Warm, like a printed book", stack: '"Iowan Old Style", Palatino, Georgia, serif' },
+  { id: "palatino", name: "Palatino", desc: "Calligraphic, elegant", stack: 'Palatino, "Palatino Linotype", Georgia, serif' },
+  { id: "baskerville", name: "Baskerville", desc: "Sharp, high-contrast serif", stack: 'Baskerville, "Baskerville Old Face", Georgia, serif' },
+  { id: "times", name: "Times New Roman", desc: "Newspaper serif", stack: '"Times New Roman", Times, serif' },
+  { id: "system", name: "San Francisco", desc: "The Mac's own sans-serif", stack: 'system-ui, -apple-system, "Helvetica Neue", sans-serif' },
+  { id: "avenir", name: "Avenir Next", desc: "Round, friendly sans", stack: '"Avenir Next", Avenir, system-ui, sans-serif' },
+  { id: "helvetica", name: "Helvetica Neue", desc: "Neutral Swiss sans", stack: '"Helvetica Neue", Helvetica, Arial, sans-serif' },
+  { id: "optima", name: "Optima", desc: "Flared, between serif and sans", stack: 'Optima, Candara, system-ui, sans-serif' },
+  { id: "mono", name: "SF Mono", desc: "Typewriter-like monospace", stack: 'ui-monospace, "SF Mono", Menlo, monospace' },
+];
+export const [font, setFontSignal] = createSignal<string>(localStorage.getItem("ltms-font") || "georgia");
+export const setFont = (id: string) => {
+  localStorage.setItem("ltms-font", id);
+  setFontSignal(id);
+  applyTheme();
+};
 export const applyTheme = (pref: ThemePref = themePref()) => {
   const fixed = skinScheme();
   const light = fixed ? fixed === "light" : pref === "light" || (pref === "system" && mq.matches);
   document.documentElement.dataset.theme = light ? "light" : "dark";
   document.documentElement.dataset.skin = skin();
+  // the chosen typeface applies to the LTMS theme; other themes keep their own
+  const f = FONTS.find((x) => x.id === font());
+  const st = document.documentElement.style;
+  if (skin() === "default" && f && f.id !== "georgia") { st.setProperty("--sans", f.stack); st.setProperty("--serif", f.stack); }
+  else { st.removeProperty("--sans"); st.removeProperty("--serif"); }
   // keep the native title bar in step (null = follow macOS)
   getCurrentWindow().setTheme(fixed ?? (pref === "system" ? null : pref)).catch(() => {});
 };

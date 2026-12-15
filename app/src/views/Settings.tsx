@@ -2,7 +2,7 @@ import { createResource, createSignal, For, onCleanup, onMount, Show } from "sol
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
-import { bump, config, fail, setConfig, setSkin, setThemePref, setVault, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
+import { bump, config, fail, FONTS, font, setConfig, setFont, setSkin, setThemePref, setVault, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
 import { G } from "../components/Icon";
 import { ChevronDown } from "lucide-solid";
 import { setSoundOn, soundOn } from "../lib/sound";
@@ -13,7 +13,7 @@ const SWATCH: Record<Skin, string[]> = {
   paper: ["#e9dec4", "#f3ead7", "#9a5b2a", "#f8f1e1"],
   xp: ["#6c8fd8", "#0a46b6", "#3c9e3c", "#ece9d8"],
   aqua: ["#dde4ec", "#ececec", "#3d8bf0", "#ffffff"],
-  tile: ["#2d89ef", "#00a300", "#b91d47", "#603cba"],
+  tile: ["#1d5fa8", "#1f6b2c", "#9b1b3d", "#4f2f9a"],
   terminal: ["#0b0f0c", "#0e1410", "#7ce38b", "#1f3324"],
 };
 
@@ -124,6 +124,20 @@ export default function Settings() {
             )}
           </For>
         </div>
+        <h4 class="fonts-h">Font</h4>
+        <Show when={skin() === "default"} fallback={<p class="faint">Font choices apply to the LTMS theme. {SKINS.find((x) => x.id === skin())?.name} uses its own typeface.</p>}>
+          <div class="fonts">
+            <For each={FONTS}>
+              {(f) => (
+                <button class={font() === f.id ? "on" : ""} onClick={() => setFont(f.id)} style={{ "font-family": f.stack }}>
+                  <div class="aa">Aa</div>
+                  <div class="nm">{f.name}</div>
+                  <div class="ds">{f.desc}</div>
+                </button>
+              )}
+            </For>
+          </div>
+        </Show>
         </Show>
       </div>
 

@@ -166,3 +166,13 @@
   --hero: var(--card);
 }
 [data-skin="default"] .vault-badge b, [data-skin="default"] .welcome .logo { background: var(--text); color: var(--bg) }
+
+/* font picker (LTMS theme) */
+.fonts-h { margin: 18px 0 2px; font-size: 13px }
+.fonts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 8px }
+.fonts button { text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 10px 11px }
+.fonts button:hover { border-color: var(--line2) }
+.fonts button.on { outline: 2px solid var(--accent); outline-offset: 1px }
+.fonts .aa { font-size: 26px; line-height: 1.1 }
+.fonts .nm { font-weight: 600; font-size: 13px; margin-top: 6px }
+.fonts .ds { font-size: 11px; color: var(--faint) }

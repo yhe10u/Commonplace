@@ -31,7 +31,18 @@ export function Modal(p: { title: JSX.Element; onClose: () => void; children: JS
         <Dialog.Overlay class="overlay k-overlay" />
         <div class="k-pos">
           <Dialog.Content class={`modal ${p.class ?? ""}`} style={p.width ? { width: `${p.width}px` } : undefined}
-            onInteractOutside={ours} onFocusOutside={ours} onEscapeKeyDown={(e) => e.preventDefault()}>
+            onInteractOutside={ours} onFocusOutside={ours} onEscapeKeyDown={(e) => e.preventDefault()}
+            onOpenAutoFocus={(e) => {
+              // put the cursor in the first text field (not on the close button);
+              // dialogs that focus something themselves keep it
+              e.preventDefault();
+              const c = e.currentTarget as HTMLElement;
+              queueMicrotask(() => {
+                if (c.contains(document.activeElement)) return;
+                const f = c.querySelector<HTMLElement>('input:not([type="checkbox"]):not([type="radio"]):not([disabled]), textarea, [contenteditable="true"]');
+                (f ?? c).focus();
+              });
+            }}>
             <Motion.div initial={{ opacity: 0, scale: 0.97, y: 6 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.16, easing: [0.2, 0.8, 0.2, 1] }}>
               <Dialog.Title as="h3">{p.title}<Dialog.CloseButton class="icon-btn spacer" aria-label="Close"><G c="✕" /></Dialog.CloseButton></Dialog.Title>
               {p.children}
