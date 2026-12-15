@@ -1,20 +1,21 @@
 // Home: a 12-column grid of widgets. In edit mode, drag to move, drag the corner
 // to resize, and add or remove widgets. The layout is saved to .ltms/layouts/home.json.
-import { type Component, createResource, createSignal, For, onCleanup, Show } from "solid-js";
+import { type Component, createEffect, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { api, type Layout, type Widget } from "../lib/api";
-import { fail, toast } from "../lib/store";
+import { externalChange, fail, toast } from "../lib/store";
 import { Modal } from "../components/ui";
 import {
   CalendarWidget, ChartWidget, Greeting, HabitsToday, HeatmapWidget, InboxWidget, UpcomingWidget, METRICS, NoteWidget, RandomNoteWidget, RecentJournal, Scorecard, type WidgetProps,
 } from "../widgets/basic";
 import { Launchpad } from "../widgets/Launchpad";
 import { CollectionChart, CollectionList, CollectionSettings, CollectionStat } from "../widgets/collections";
+import { CustomSettings, CustomWidget } from "../widgets/Custom";
 import { ask } from "../components/Dialog";
 
 interface Kind {
   name: string; icon: string; desc: string; component: Component<WidgetProps>;
-  w: number; h: number; minW: number; minH: number; cls?: string; config?: Record<string, any>; settings?: ("title" | "metric" | "days" | "collection")[];
+  w: number; h: number; minW: number; minH: number; cls?: string; config?: Record<string, any>; settings?: ("title" | "metric" | "days" | "collection" | "custom")[];
 }
 const KINDS: Record<string, Kind> = {
   greeting: { name: "Journal prompt", icon: "✎", desc: "Greeting, quick entry and mood", component: Greeting, w: 6, h: 2, minW: 4, minH: 2, cls: "greet" },
@@ -31,6 +32,7 @@ const KINDS: Record<string, Kind> = {
   collection_stat: { name: "Collection scorecard", icon: "Σ", desc: "Count, sum or average from any collection", component: CollectionStat, w: 3, h: 1, minW: 2, minH: 1, cls: "sc", config: { agg: "count" }, settings: ["collection", "title"] },
   collection_chart: { name: "Collection chart", icon: "📊", desc: "Bars by status, genre, rating or month", component: CollectionChart, w: 4, h: 3, minW: 3, minH: 2, settings: ["collection", "title"] },
   collection_list: { name: "Collection list", icon: "▤", desc: "e.g. books you're reading, with covers", component: CollectionList, w: 4, h: 3, minW: 3, minH: 2, config: { limit: 8 }, settings: ["collection", "title"] },
+  custom: { name: "Custom widget", icon: "⟨⟩", desc: "Your own HTML/JS mini-app (or ask Claude)", component: CustomWidget, w: 4, h: 3, minW: 2, minH: 1, config: { title: "", code: "", grants: [] }, settings: ["title", "custom"] },
   note: { name: "Sticky note", icon: "¶", desc: "A sticky note on your canvas", component: NoteWidget, w: 4, h: 2, minW: 2, minH: 1, config: { title: "Note", text: "" }, settings: ["title"] },
 };
 
@@ -69,6 +71,10 @@ export default function Home() {
   createResource(async () => {
     try { setLayout(await api.layoutGet()); } catch (e) { fail(e); }
   });
+  createEffect(on(externalChange, async (c) => {
+    if (!c.paths.includes(".ltms/layouts/home.json") || editing()) return;
+    try { setLayout(await api.layoutGet()); } catch {}
+  }, { defer: true }));
 
   let saveTimer: number | undefined;
   const commit = (widgets: Widget[], immediate = false) => {
@@ -184,7 +190,7 @@ export default function Home() {
               </button>
             )}
           </For>
-          <p style={{ "margin-top": "10px" }}>Charts on any tracker, calendar views and custom mini-apps arrive with later modules.</p>
+          <p style={{ "margin-top": "10px" }}>Custom widgets run your own HTML/JS in a sandbox; ask Claude to write one.</p>
         </div>
       </Show>
 
@@ -198,9 +204,12 @@ export default function Home() {
 function WidgetSettings(p: { widget: Widget; kind: Kind; onClose: () => void; onSave: (c: Record<string, any>) => void }) {
   const [cfg, setCfg] = createSignal<Record<string, any>>({ ...p.widget.config });
   const set = (k: string, v: any) => setCfg({ ...cfg(), [k]: v });
-  const has = (s: "title" | "metric" | "days" | "collection") => p.kind.settings?.includes(s);
+  const has = (s: "title" | "metric" | "days" | "collection" | "custom") => p.kind.settings?.includes(s);
   return (
-    <Modal title={<>{p.kind.icon} {p.kind.name}</>} onClose={p.onClose}>
+    <Modal title={<>{p.kind.icon} {p.kind.name}</>} onClose={p.onClose} width={p.widget.type === "custom" ? 680 : undefined}>
+      <Show when={has("custom")}>
+        <CustomSettings config={cfg()} set={set} />
+      </Show>
       <Show when={has("collection")}>
         <CollectionSettings type={p.widget.type} config={cfg()} set={set} />
       </Show>

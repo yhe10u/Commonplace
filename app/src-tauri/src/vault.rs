@@ -187,6 +187,16 @@ impl Vault {
                             }
                             continue;
                         }
+                        // Home layout edited outside the app (e.g. Claude added a widget)
+                        if rel.starts_with(".ltms/layouts/") && rel.ends_with(".json") {
+                            if !v.touched_recently(&rel) {
+                                paths.push(rel);
+                                if !modules.contains(&"layout".to_string()) {
+                                    modules.push("layout".into());
+                                }
+                            }
+                            continue;
+                        }
                         let Some(module) = index::module_for(&rel, &reg) else { continue };
                         let changed = if ev.path.exists() {
                             v.index(&rel).unwrap_or(false)
@@ -228,6 +238,7 @@ impl Vault {
     }
 
     pub fn write_json(&self, rel: &str, value: &serde_json::Value) -> Result<()> {
+        self.touch(&format!(".ltms/{rel}"));
         let p = self.root.join(".ltms").join(rel);
         if let Some(dir) = p.parent() {
             fs::create_dir_all(dir)?;

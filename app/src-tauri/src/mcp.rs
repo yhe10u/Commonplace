@@ -134,6 +134,7 @@ fn tools() -> Vec<Json> {
         tool("record_from_lookup", "Look a title up in the collection's catalogue (Open Library, AniList, TVmaze, TMDB/Wikipedia) and add it with cover and details filled in. Use pick to choose a result other than the first (see lookup).", json!({"collection": {"type": "string"}, "query": {"type": "string"}, "pick": {"type": "integer"}, "values": {"type": "object", "description": "extra values, e.g. status"}}), &["collection", "query"], false),
         tool("lookup", "Search a public catalogue without saving: provider books | anime | movies | shows.", json!({"provider": {"type": "string", "enum": ["books", "anime", "movies", "shows"]}, "query": {"type": "string"}}), &["provider", "query"], true),
         tool("calendar_events", "Events between two dates: the user's calendars, subscriptions (e.g. Google), journal days and collection dates.", json!({"from": date, "to": date}), &[], true),
+        tool("home_widget_add", "Add a custom mini-app widget to the user's Home screen. html is a full widget body (HTML + <style> + <script>) that runs in a sandbox with no network. Read data with ltms.today(), ltms.journal.recent(n), ltms.journal.range(from,to) → [{date,mood,energy,words}], ltms.habits.list(), ltms.habits.summary() → {todayDue,todayDone,habits:[{id,streak,best,rate30,doneToday}]}, ltms.habits.heatmap(from,to,habitId?) → [{date,ratio}], ltms.notes.list(type?), ltms.collections(), ltms.collection(id) → [{title,values}], ltms.calendar.events(from,to), ltms.addDays(date,n), ltms.onRefresh(fn). All return promises. grants must list the areas read: journal, habits, notes, collections, calendar. Use theme CSS variables (var(--text), var(--muted), var(--accent), var(--card2), var(--green)…) and helper classes .big .muted .faint .row .bar>i.", json!({"title": {"type": "string"}, "html": {"type": "string"}, "grants": {"type": "array", "items": {"type": "string", "enum": ["journal", "habits", "notes", "collections", "calendar"]}}, "width": {"type": "integer", "description": "grid columns 2-12, default 4"}, "height": {"type": "integer", "description": "rows of 84px, default 3"}}), &["title", "html"], false),
         tool("event_create", "Add a calendar event. Times HH:MM (24h); omit start for all-day. repeat uses RRULE, e.g. FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270601.", json!({"title": {"type": "string"}, "date": date, "start": {"type": "string"}, "end": {"type": "string"}, "end_date": {"type": "string"}, "repeat": {"type": "string"}, "calendar": {"type": "string"}, "location": {"type": "string"}, "notes": {"type": "string"}}), &["title"], false),
     ]
 }
@@ -312,6 +313,20 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
             let to = arg(a, "to").map(String::from).unwrap_or_else(|| (chrono::Local::now().date_naive() + chrono::Duration::days(7)).format("%Y-%m-%d").to_string());
             let evs = calendar::events(v, &from, &to)?;
             Ok(json!(evs.into_iter().map(|e| json!({"title": e.title, "date": e.date, "endDate": e.end_date, "start": e.start, "end": e.end, "allDay": e.all_day, "calendar": e.calendar, "location": e.location, "recurring": e.recurring})).collect::<Vec<_>>()))
+        }
+        "home_widget_add" => {
+            let mut layout = v.read_json("layouts/home.json").unwrap_or_else(crate::seed::default_layout);
+            let widgets = layout["widgets"].as_array_mut().ok_or_else(|| anyhow!("Home layout is malformed"))?;
+            let bottom = widgets.iter().map(|w| w["y"].as_i64().unwrap_or(0) + w["h"].as_i64().unwrap_or(1)).max().unwrap_or(0);
+            let grants: Vec<String> = a["grants"].as_array().map(|g| g.iter().filter_map(|x| x.as_str().map(String::from)).filter(|x| ["journal", "habits", "notes", "collections", "calendar"].contains(&x.as_str())).collect()).unwrap_or_default();
+            let id = format!("w-{}", chrono::Local::now().format("%H%M%S%3f"));
+            widgets.push(json!({
+                "id": id, "type": "custom", "x": 0, "y": bottom,
+                "w": a["width"].as_i64().unwrap_or(4).clamp(2, 12), "h": a["height"].as_i64().unwrap_or(3).clamp(1, 8),
+                "config": {"title": arg(a, "title").unwrap_or("Custom widget"), "code": a["html"].as_str().unwrap_or(""), "grants": grants}
+            }));
+            v.write_json("layouts/home.json", &layout)?;
+            Ok(json!(format!("Added “{}” to the bottom of Home. The user can move, resize or edit it (⚙) there.", arg(a, "title").unwrap_or("Custom widget"))))
         }
         "event_create" => {
             let cal = arg(a, "calendar").map(String::from).unwrap_or_else(|| calendar::config(v).calendars.first().map(|c| c.name.clone()).unwrap_or_default());
