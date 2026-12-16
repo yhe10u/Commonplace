@@ -80,9 +80,10 @@ export interface View {
   /** gallery: record path → [columns, rows] */
   sizes?: Record<string, [number, number]>;
 }
-export type LookupProvider = "books" | "anime" | "movies" | "shows";
+export type LookupProvider = "books" | "anime" | "movies" | "shows" | "manga" | "games" | "music";
 export interface Lookup { provider: LookupProvider; map: Record<string, string> }
-export interface LookupItem { title: string; subtitle: string; year?: number; cover?: string; fields: Record<string, any> }
+export interface RecentVault { path: string; name: string; opened: string; exists: boolean }
+export interface LookupItem { title: string; medium: string; subtitle: string; year?: number; cover?: string; fields: Record<string, any> }
 export interface Module {
   id: string; name: string; icon: string; color: string; folder: string; description: string; kind?: string;
   fields: Field[]; views: View[]; template: string; count?: number; lookup?: Lookup | null;
@@ -110,6 +111,9 @@ export interface SyncResult { id: string; ok: boolean; events: number; error: st
 export const api = {
   init: () => invoke<InitInfo>("app_init"),
   openVault: (path: string, sample: boolean, force = false) => invoke<VaultInfo>("vault_open", { path, sample, force }),
+  vaultRecents: () => invoke<RecentVault[]>("vault_recents"),
+  vaultForget: (path: string) => invoke<void>("vault_forget", { path }),
+  vaultClose: () => invoke<void>("vault_close"),
   rebuildIndex: () => invoke<{ files: number; updated: number; removed: number }>("vault_rebuild_index"),
   setConfig: (patch: Record<string, any>) => invoke<Record<string, any>>("config_set", { patch }),
 
@@ -207,6 +211,7 @@ export const api = {
   eventSkip: (path: string, date: string) => invoke<void>("event_skip", { path, date }),
   eventDelete: (path: string) => invoke<void>("event_delete", { path }).then((r) => { sfx("delete"); return r; }),
   lookupSearch: (provider: LookupProvider, query: string) => invoke<LookupItem[]>("lookup_search", { provider, query }),
+  lookupSearchAll: (query: string) => invoke<LookupItem[]>("lookup_search_all", { query }),
   coverDownload: (url: string, title: string) => invoke<string>("cover_download", { url, title }),
   journalAppend: (date: string, text: string) => invoke<Entry>("journal_append", { date, text }),
   captureClose: () => invoke<void>("capture_close"),

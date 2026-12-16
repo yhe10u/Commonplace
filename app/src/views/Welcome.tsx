@@ -1,6 +1,6 @@
-import { createSignal } from "solid-js";
+import { createResource, createSignal, For, Show } from "solid-js";
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, type VaultInfo } from "../lib/api";
+import { api, type RecentVault, type VaultInfo } from "../lib/api";
 import { fail, setVault } from "../lib/store";
 import { ask } from "../components/Dialog";
 import { G } from "../components/Icon";
@@ -20,7 +20,21 @@ export async function openVaultSafely(path: string, sample: boolean): Promise<Va
   }
 }
 
+/** "3 days ago" for a recent vault. */
+const ago = (iso: string) => {
+  if (!iso) return "";
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  const d = Math.round(h / 24);
+  if (d < 30) return d === 1 ? "yesterday" : `${d} days ago`;
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+};
+
 export default function Welcome(p: { defaultPath: string }) {
+  const [recents, { refetch }] = createResource(() => api.vaultRecents());
   const [sample, setSample] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
 
@@ -41,6 +55,11 @@ export default function Welcome(p: { defaultPath: string }) {
     await start(typeof dir === "string" ? dir : null, withSample);
   };
 
+  const forget = async (e: MouseEvent, r: RecentVault) => {
+    e.stopPropagation();
+    try { await api.vaultForget(r.path); refetch(); } catch (err) { fail(err); }
+  };
+
   return (
     <div class="welcome">
       <div class="box">
@@ -50,6 +69,22 @@ export default function Welcome(p: { defaultPath: string }) {
           Everything is stored as plain Markdown and CSV files in a folder you choose. No account, no cloud.
           You can open the same folder in Obsidian or any text editor.
         </p>
+        <Show when={recents()?.length}>
+          <div class="recents">
+            <div class="recents-h">Recent vaults</div>
+            <For each={recents()}>
+              {(r) => (
+                <div role="button" tabindex="0" class={`recent ${r.exists ? "" : "gone"}`} title={r.exists ? r.path : "This folder isn't there anymore"}
+                  onClick={() => r.exists && !busy() && start(r.path, false)}>
+                  <span class="recent-name">{r.name || r.path.split("/").pop()}</span>
+                  <span class="recent-path">{r.exists ? r.path.replace(/^\/Users\/[^/]+/, "~") : "Not found"}</span>
+                  <span class="recent-when">{ago(r.opened)}</span>
+                  <button class="icon-btn recent-x" title="Remove from this list (the folder stays)" onClick={(e) => forget(e, r)}><G c="✕" /></button>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
         <button class="choice" disabled={busy()} onClick={() => start(p.defaultPath, sample())}>
           <span class="i"><G c="✦" /></span>
           <div><b>Create a new vault</b><small>{p.defaultPath.replace(/^\/Users\/[^/]+/, "~")}</small></div>

@@ -27,6 +27,8 @@ export const openJournal = (date = today(), anchor?: string) => go("journal", { 
 export const openHabit = (habit?: string) => go("habits", { habit });
 export const openNote = (note?: string, filter?: string, anchor?: string) => go("notes", { note, filter, anchor });
 export const [captureOpen, setCaptureOpen] = createSignal(false);
+/** "Log media": search any book, film, show, anime, manga, game or album and add it to a tracker. */
+export const [logMediaOpen, setLogMediaOpen] = createSignal(false);
 /** Open the calendar on a date. */
 export const openCalendar = (date?: string) => go("calendar", { date });
 /** Open a collection, optionally with one record's panel open. */

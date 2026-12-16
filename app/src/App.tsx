@@ -2,7 +2,7 @@ import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch, type JSX }
 import { Motion } from "solid-motionone";
 import { api } from "./lib/api";
 import {
-  applyTheme, builderFor, captureOpen, fail, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setSideMode, setVault, sideMode, startWatching, vault,
+  applyTheme, builderFor, captureOpen, fail, logMediaOpen, setLogMediaOpen, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setSideMode, setVault, sideMode, startWatching, vault,
 } from "./lib/store";
 import Sidebar from "./components/Sidebar";
 import Palette from "./components/Palette";
@@ -11,6 +11,7 @@ import { HabitInputHost } from "./components/HabitInput";
 import Welcome from "./views/Welcome";
 import Home from "./views/Home";
 import Capture from "./components/Capture";
+import LogMedia from "./components/LogMedia";
 import { DialogHost } from "./components/Dialog";
 
 // Less-used screens load on demand to keep startup light.
@@ -43,6 +44,17 @@ export default function App() {
     const { listen } = await import("@tauri-apps/api/event");
     const un2 = await listen<{ view: string }>("navigate", (e) => (e.payload.view === "journal" ? openJournal() : go(e.payload.view as any)));
     onCleanup(un2);
+    // the window's close button closes the vault and shows the start screen.
+    // Leaving the pages makes them save what's unsaved; the vault closes after.
+    const un3 = await listen("close-vault", async () => {
+      setPaletteOpen(false);
+      setCaptureOpen(false);
+      setVault(null);
+      await new Promise((r) => setTimeout(r, 400));
+      try { await api.vaultClose(); } catch { /* already closed */ }
+      go("home");
+    });
+    onCleanup(un3);
   });
 
   const onKey = (e: KeyboardEvent) => {
@@ -59,6 +71,7 @@ export default function App() {
     else if (k === "j") { e.preventDefault(); openJournal(); }
     else if (k === "\\") { e.preventDefault(); setSideMode(sideMode() === "open" ? "collapsed" : "open"); }
     else if (k === ",") { e.preventDefault(); go("settings"); }
+    else if (k === "l") { e.preventDefault(); setLogMediaOpen(true); }
     else if (k === "n" && e.shiftKey) { e.preventDefault(); setCaptureOpen(true); }
     else if (k === "n") { e.preventDefault(); import("./views/Notes").then((m) => m.newNote()); }
     else if (k === "1") { e.preventDefault(); go("home"); }
@@ -104,6 +117,7 @@ export default function App() {
           </div>
           <Show when={paletteOpen()}><Palette /></Show>
           <Show when={captureOpen()}><Capture /></Show>
+          <Show when={logMediaOpen()}><LogMedia onClose={() => setLogMediaOpen(false)} /></Show>
           <Show when={builderFor()}>{(id) => <Builder id={id()} />}</Show>
         </Show>
       </Show>

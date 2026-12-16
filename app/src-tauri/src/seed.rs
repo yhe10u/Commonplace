@@ -254,6 +254,19 @@ fn mk(name: &str, icon: &str, color: &str, kind: &str, target: f64, unit: &str, 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_collection_template_parses_and_looks_up() {
+        let t = collection_templates();
+        let names: Vec<_> = t.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["Books", "Movies & Shows", "Anime", "Projects", "Manga", "Games", "Music"]);
+        for m in t.iter().filter(|m| m.lookup.is_some()) {
+            let keys: Vec<_> = m.fields.iter().map(|f| f.key.as_str()).collect();
+            for k in m.lookup.as_ref().unwrap().map.values() {
+                assert!(keys.contains(&k.as_str()), "{}: lookup fills missing field {k}", m.name);
+            }
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -397,6 +410,74 @@ pub fn collection_templates() -> Vec<crate::modules::Module> {
                 {"id": "all", "name": "By due date", "type": "table", "sortBy": "due", "fields": ["status", "priority", "area", "due", "progress"]}
             ],
             "template": "## Goal\n\n\n## Next actions\n- [ ] \n\n## Log\n"
+        }),
+        json!({
+            "name": "Manga", "icon": "📖", "color": violet,
+            "description": "Manga and light novels you read, with chapters and volumes.",
+            "fields": [
+                {"key": "author", "name": "Author", "type": "text"},
+                {"key": "status", "name": "Status", "type": "status", "options": opts(&[("Plan to read", gray), ("Reading", blue), ("Completed", green), ("On hold", amber), ("Dropped", rose)])},
+                {"key": "kind", "name": "Type", "type": "select", "options": opts(&[("Manga", violet), ("Light novel", teal), ("One-shot", amber)])},
+                {"key": "chapters_read", "name": "Chapters read", "type": "number"},
+                {"key": "chapters", "name": "Total chapters", "type": "number"},
+                {"key": "volumes", "name": "Volumes", "type": "number"},
+                {"key": "rating", "name": "Rating", "type": "rating"},
+                {"key": "genre", "name": "Genre", "type": "multi_select", "options": opts(&[("Action", rose), ("Fantasy", violet), ("Slice of life", green), ("Romance", amber), ("Mystery", blue), ("Drama", teal)])},
+                {"key": "year", "name": "Year", "type": "number"},
+                {"key": "cover", "name": "Cover", "type": "url"},
+                {"key": "link", "name": "AniList", "type": "url"}
+            ],
+            "views": [
+                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["chapters_read", "chapters", "rating"]},
+                {"id": "gallery", "name": "Covers", "type": "gallery", "cover": "cover", "fields": ["author", "status", "rating"]},
+                {"id": "all", "name": "All", "type": "table", "fields": ["author", "status", "chapters_read", "chapters", "rating"]}
+            ],
+            "template": "## Thoughts\n\n\n## Favourite arc\n\n",
+            "lookup": {"provider": "manga", "map": {"author": "author", "kind": "kind", "chapters": "chapters", "volumes": "volumes", "genres": "genre", "year": "year", "cover": "cover", "link": "link"}}
+        }),
+        json!({
+            "name": "Games", "icon": "🎮", "color": teal,
+            "description": "Games you want to play, are playing and have finished.",
+            "fields": [
+                {"key": "developer", "name": "Developer", "type": "text"},
+                {"key": "status", "name": "Status", "type": "status", "options": opts(&[("Backlog", gray), ("Playing", blue), ("Finished", green), ("On hold", amber), ("Dropped", rose)])},
+                {"key": "rating", "name": "Rating", "type": "rating"},
+                {"key": "platform", "name": "Platform", "type": "select", "options": opts(&[("PC", blue), ("PlayStation", violet), ("Switch", rose), ("Xbox", green), ("Mobile", amber)])},
+                {"key": "genre", "name": "Genre", "type": "multi_select", "options": opts(&[("Action", rose), ("RPG", violet), ("Adventure", green), ("Strategy", blue), ("Puzzle", amber), ("Indie", teal)])},
+                {"key": "year", "name": "Year", "type": "number"},
+                {"key": "hours", "name": "Hours played", "type": "number"},
+                {"key": "finished", "name": "Finished", "type": "date"},
+                {"key": "cover", "name": "Cover", "type": "url"},
+                {"key": "link", "name": "Link", "type": "url"}
+            ],
+            "views": [
+                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["platform", "rating"]},
+                {"id": "all", "name": "All games", "type": "table", "sortBy": "finished", "sortDesc": true, "fields": ["developer", "status", "platform", "hours", "rating", "finished"]}
+            ],
+            "template": "## First impressions\n\n\n## Thoughts after finishing\n\n",
+            "lookup": {"provider": "games", "map": {"author": "developer", "genres": "genre", "year": "year", "cover": "cover", "link": "link"}}
+        }),
+        json!({
+            "name": "Music", "icon": "🎧", "color": green,
+            "description": "Albums and EPs you want to hear and have listened to.",
+            "fields": [
+                {"key": "artist", "name": "Artist", "type": "text"},
+                {"key": "status", "name": "Status", "type": "status", "options": opts(&[("To listen", gray), ("On repeat", blue), ("Listened", green)])},
+                {"key": "kind", "name": "Type", "type": "select", "options": opts(&[("Album", blue), ("EP", violet), ("Single", amber)])},
+                {"key": "rating", "name": "Rating", "type": "rating"},
+                {"key": "year", "name": "Year", "type": "number"},
+                {"key": "genre", "name": "Genre", "type": "multi_select", "options": opts(&[("Pop", rose), ("Rock", amber), ("Hip hop", violet), ("Jazz", teal), ("Electronic", blue), ("OPM", green)])},
+                {"key": "listened_on", "name": "Listened on", "type": "date"},
+                {"key": "cover", "name": "Cover", "type": "url"},
+                {"key": "link", "name": "MusicBrainz", "type": "url"}
+            ],
+            "views": [
+                {"id": "wall", "name": "Covers", "type": "gallery", "cover": "cover", "fields": ["artist", "rating"]},
+                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["artist", "rating"]},
+                {"id": "all", "name": "All", "type": "table", "sortBy": "listened_on", "sortDesc": true, "fields": ["artist", "kind", "year", "rating", "listened_on"]}
+            ],
+            "template": "## Favourite tracks\n- \n\n## Thoughts\n\n",
+            "lookup": {"provider": "music", "map": {"author": "artist", "kind": "kind", "year": "year", "genres": "genre", "cover": "cover", "link": "link"}}
         }),
     ];
     raw.into_iter().filter_map(|j| serde_json::from_value(j).ok()).collect()

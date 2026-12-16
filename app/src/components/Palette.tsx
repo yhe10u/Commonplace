@@ -2,7 +2,7 @@ import { createEffect, createMemo, createResource, createSignal, For, on, onMoun
 import { Portal } from "solid-js/web";
 import { api, type Habit } from "../lib/api";
 import { addDays, shortDate, today } from "../lib/dates";
-import { bump, fail, followLink, go, openCollection, openHabit, openJournal, openNote, setBuilderFor, setCaptureOpen, setPaletteOpen, setThemePref, themePref, toast } from "../lib/store";
+import { bump, fail, followLink, go, openCollection, openHabit, openJournal, openNote, setBuilderFor, setCaptureOpen, setLogMediaOpen, setPaletteOpen, setThemePref, themePref, toast } from "../lib/store";
 
 interface Item { group: string; icon: string; label: string; detail?: string; hint?: string; run: () => void }
 
@@ -29,6 +29,7 @@ export default function Palette() {
     { group: "Go to", icon: "⚙", label: "Settings", hint: "⌘,", run: () => go("settings") },
     { group: "Actions", icon: "＋", label: "New note", hint: "⌘N", run: () => import("../views/Notes").then((m) => m.newNote()) },
     { group: "Actions", icon: "✦", label: "Quick capture to inbox", hint: "⇧⌘N", run: () => setCaptureOpen(true) },
+    { group: "Actions", icon: "🎬", label: "Log media (book, film, show, anime, manga, game, album)", hint: "⌘L", run: () => setLogMediaOpen(true) },
     { group: "Actions", icon: "＋", label: "New map of content", run: () => import("../views/Notes").then((m) => m.newNote("moc")) },
     { group: "Actions", icon: "＋", label: "New habit", run: () => go("habits", { habit: "__new" }) },
     { group: "Actions", icon: "▤", label: "New collection (Books, Projects, your own…)", run: () => setBuilderFor("__new") },

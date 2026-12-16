@@ -72,9 +72,80 @@ fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool, r
     if remember {
         let mut cfg = vault::read_config(app);
         cfg["lastVault"] = Json::String(info.path.clone());
+        remember_recent(&mut cfg, &info);
         vault::write_config(app, &cfg).map_err(err)?;
     }
     Ok(info)
+}
+
+/// Most recently opened first, at most eight, each folder once.
+fn remember_recent(cfg: &mut Json, info: &VaultInfo) {
+    let mut list: Vec<Json> = cfg.get("recentVaults").and_then(|l| l.as_array()).cloned().unwrap_or_default();
+    list.retain(|r| r.get("path").and_then(|p| p.as_str()) != Some(info.path.as_str()));
+    list.insert(0, serde_json::json!({ "path": info.path, "name": info.name, "opened": chrono::Local::now().to_rfc3339() }));
+    list.truncate(8);
+    cfg["recentVaults"] = Json::Array(list);
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecentVault {
+    path: String,
+    name: String,
+    opened: String,
+    /// The folder is still there and is a vault.
+    exists: bool,
+}
+
+#[tauri::command]
+fn vault_recents(app: AppHandle) -> Vec<RecentVault> {
+    let cfg = vault::read_config(&app);
+    let mut out: Vec<RecentVault> = cfg
+        .get("recentVaults")
+        .and_then(|l| l.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            let path = r.get("path")?.as_str()?.to_string();
+            Some(RecentVault {
+                exists: PathBuf::from(&path).join(".ltms").exists(),
+                name: r.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
+                opened: r.get("opened").and_then(|n| n.as_str()).unwrap_or("").to_string(),
+                path,
+            })
+        })
+        .collect();
+    // the vault opened before recents were kept still shows up
+    if let Some(last) = cfg.get("lastVault").and_then(|p| p.as_str()) {
+        if !out.iter().any(|r| r.path == last) {
+            out.push(RecentVault {
+                exists: PathBuf::from(last).join(".ltms").exists(),
+                name: PathBuf::from(last).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                opened: String::new(),
+                path: last.to_string(),
+            });
+        }
+    }
+    out
+}
+
+/// Take a folder off the recent list (nothing on disk changes).
+#[tauri::command]
+fn vault_forget(app: AppHandle, path: String) -> Res<()> {
+    let mut cfg = vault::read_config(&app);
+    if let Some(list) = cfg.get_mut("recentVaults").and_then(|l| l.as_array_mut()) {
+        list.retain(|r| r.get("path").and_then(|p| p.as_str()) != Some(path.as_str()));
+    }
+    if cfg.get("lastVault").and_then(|p| p.as_str()) == Some(path.as_str()) {
+        cfg.as_object_mut().map(|o| o.remove("lastVault"));
+    }
+    vault::write_config(&app, &cfg).map_err(err)
+}
+
+/// Close the open vault (after the window closed): back to the start screen.
+#[tauri::command]
+fn vault_close(state: State<AppState>) {
+    *state.vault.write().unwrap() = None;
 }
 
 #[tauri::command]
@@ -711,6 +782,16 @@ async fn lookup_search(app: AppHandle, provider: String, query: String) -> Res<V
         .map_err(err)
 }
 
+/// "Log media": search every catalogue at once.
+#[tauri::command]
+async fn lookup_search_all(app: AppHandle, query: String) -> Res<Vec<lookup::Item>> {
+    let key = vault::read_config(&app).get("tmdbKey").and_then(|k| k.as_str()).map(String::from);
+    tauri::async_runtime::spawn_blocking(move || lookup::search_all(&query, key.as_deref(), 6))
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
 /// Save a cover image into the vault; returns its vault path.
 #[tauri::command]
 async fn cover_download(state: State<'_, AppState>, url: String, title: String) -> Res<String> {
@@ -914,8 +995,16 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, ev| {
-            // closing the main window keeps LTMS in the menu bar (unless turned off)
             if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                // closing the window with a vault open closes the vault and shows the
+                // start screen (recent vaults); the page saves anything unsaved first
+                let has_vault = w.app_handle().state::<AppState>().vault.read().unwrap().is_some();
+                if w.label() == "main" && has_vault {
+                    api.prevent_close();
+                    let _ = w.emit("close-vault", ());
+                    return;
+                }
+                // closing the start screen keeps LTMS in the menu bar (unless turned off)
                 if w.label() == "main" && desktop::keep_running(w.app_handle()) {
                     api.prevent_close();
                     let _ = w.hide();
@@ -925,6 +1014,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_init,
             vault_open,
+            vault_recents,
+            vault_forget,
+            vault_close,
             vault_rebuild_index,
             config_set,
             journal_get,
@@ -1016,6 +1108,7 @@ pub fn run() {
             event_skip,
             event_delete,
             lookup_search,
+            lookup_search_all,
             cover_download,
             journal_append,
             capture_close,

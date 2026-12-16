@@ -792,3 +792,25 @@ body.capture-body { background: var(--panel) }
 .split { display: inline-flex }
 .split > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0 }
 .split > .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 6px 7px; border-left-color: color-mix(in srgb, var(--accent-ink) 30%, transparent) }
+
+/* Log media */
+.lm-kinds { margin-top: 10px }
+.lm-kind { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; flex: none }
+.lm-picked { display: flex; gap: 12px; align-items: center; padding: 4px 2px 14px; border-bottom: 1px solid var(--line); margin-bottom: 12px }
+.lm-row { display: grid; grid-template-columns: 70px 1fr; gap: 10px; align-items: start; margin: 10px 0 }
+.lm-k { font-size: 12px; color: var(--muted); padding-top: 5px }
+.lm-note { font-size: 12px; margin: 4px 0 0 80px }
+
+/* start screen: recent vaults */
+.recents { margin: 0 0 18px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.recents-h { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 9px 14px 6px }
+.recent { display: grid; grid-template-columns: auto 1fr auto 24px; gap: 10px; align-items: center; padding: 8px 10px 8px 14px; border-top: 1px solid var(--line); cursor: pointer }
+.recent:hover { background: var(--card) }
+.recent-name { font-weight: 600 }
+.recent-path { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.recent-when { color: var(--faint); font-size: 12px }
+.recent-x { opacity: 0 }
+.recent:hover .recent-x { opacity: 1 }
+.recent.gone { cursor: default }
+.recent.gone .recent-name { color: var(--faint); text-decoration: line-through }
+.welcome { overflow: auto }

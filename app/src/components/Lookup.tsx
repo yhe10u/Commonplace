@@ -11,6 +11,9 @@ export const PROVIDERS: { id: LookupProvider; label: string; short: string; sour
   { id: "anime", label: "Anime", short: "AniList", source: "AniList", fields: ["cover", "episodes", "studio", "season", "year", "genres", "link", "summary"] },
   { id: "movies", label: "Movies & shows", short: "TMDB or Wikipedia", source: "TMDB with a key, otherwise Wikipedia (no posters)", fields: ["cover", "kind", "year", "director", "summary", "link"] },
   { id: "shows", label: "TV shows", short: "TVmaze", source: "TVmaze", fields: ["cover", "kind", "year", "genres", "summary", "link"] },
+  { id: "manga", label: "Manga", short: "AniList", source: "AniList", fields: ["cover", "author", "kind", "chapters", "volumes", "year", "genres", "link", "summary"] },
+  { id: "games", label: "Games", short: "Wikidata", source: "Wikidata (no covers)", fields: ["author", "kind", "year", "genres", "summary", "link"] },
+  { id: "music", label: "Music", short: "MusicBrainz", source: "MusicBrainz and the Cover Art Archive", fields: ["cover", "author", "kind", "year", "genres", "link"] },
 ];
 export const providerName = (id?: string) => PROVIDERS.find((p) => p.id === id);
 
@@ -25,7 +28,9 @@ export function autoMap(m: Module, provider: LookupProvider): Record<string, str
       pf === "link" ? find((f) => f.type === "url" && name(f, "link", "url", "anilist", "page", "site")) :
       pf === "genres" ? find((f) => isChoice(f) && name(f, "genre", "tag", "categor")) :
       pf === "kind" ? find((f) => isChoice(f) && name(f, "type", "kind", "format")) :
-      pf === "pages" || pf === "episodes" || pf === "year" ? find((f) => f.type === "number" && name(f, pf === "pages" ? "page" : pf === "year" ? "year" : "total")) :
+      pf === "pages" || pf === "episodes" || pf === "year" || pf === "chapters" || pf === "volumes" ?
+        find((f) => f.type === "number" && name(f, pf === "pages" ? "page" : pf === "year" ? "year" : pf === "volumes" ? "volume" : "total")) :
+      pf === "author" ? find((f) => f.type === "text" && name(f, "author", "artist", "developer", "creator", "by")) :
       find((f) => (f.type === "text" || f.type === "select") && name(f, pf));
     if (key) out[pf] = key;
   }
@@ -33,10 +38,10 @@ export function autoMap(m: Module, provider: LookupProvider): Record<string, str
 }
 
 /** Turn a lookup result into field values, matching choices to existing options. */
-async function valuesFrom(m: Module, item: LookupItem, current: Record<string, any> = {}, onlyEmpty = false) {
+export async function valuesFrom(m: Module, item: LookupItem, current: Record<string, any> = {}, onlyEmpty = false, map = m.lookup?.map ?? {}) {
   const vals: Record<string, any> = {};
   const isEmpty = (v: any) => v == null || v === "" || (Array.isArray(v) && !v.length);
-  for (const [pf, key] of Object.entries(m.lookup?.map ?? {})) {
+  for (const [pf, key] of Object.entries(map)) {
     const f = fieldOf(m, key);
     if (!f || (onlyEmpty && !isEmpty(current[key]))) continue;
     if (pf === "cover") {
