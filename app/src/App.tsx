@@ -68,6 +68,18 @@ export default function App() {
     else if (k === "5") { e.preventDefault(); go("calendar"); }
   };
   onMount(() => window.addEventListener("keydown", onKey));
+  // scrollbars: visible while scrolling, fade out a second after scrolling stops
+  const sbTimers = new WeakMap<Element, number>();
+  const onScroll = (e: Event) => {
+    const el = e.target instanceof Element ? e.target : document.scrollingElement;
+    if (!el) return;
+    el.classList.remove("sb-off");
+    el.classList.add("sb-on");
+    clearTimeout(sbTimers.get(el));
+    sbTimers.set(el, window.setTimeout(() => { el.classList.remove("sb-on"); el.classList.add("sb-off"); }, 1000));
+  };
+  onMount(() => document.addEventListener("scroll", onScroll, { capture: true, passive: true }));
+  onCleanup(() => document.removeEventListener("scroll", onScroll, { capture: true }));
   onCleanup(() => window.removeEventListener("keydown", onKey));
 
   return (

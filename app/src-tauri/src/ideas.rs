@@ -328,14 +328,86 @@ fn titles(v: &Vault) -> HashMap<String, String> {
 }
 
 /// Rank other entries by their closest passage to any of `mine`.
+/// Everyday diary sentences on unrelated topics. Their average, mixed with the
+/// average of your own passages, is the "sounds like a journal" direction that
+/// every entry shares; taking it out before comparing leaves what an entry is
+/// actually about. The built-in part keeps this steady while a journal is young.
+const GENERIC: [&str; 16] = [
+    "Today was a normal day, I woke up, went to class and came home.",
+    "I feel tired tonight and I am going to sleep early.",
+    "Had lunch with a friend and we talked for a while.",
+    "It rained all afternoon so I stayed inside.",
+    "Work was busy today, lots of small tasks.",
+    "I watched a movie in the evening and relaxed.",
+    "Went for a walk and bought some groceries on the way back.",
+    "I am grateful for my family and friends.",
+    "Tomorrow I need to finish my assignment and clean my room.",
+    "I felt a bit anxious today but it got better later.",
+    "Spent the morning reading and drinking coffee.",
+    "The commute was long and the traffic was bad.",
+    "I learned something new today and it felt good.",
+    "Called home and caught up with everyone.",
+    "Not much happened today, just a quiet day.",
+    "I want to be more productive and take better care of myself.",
+];
+static GENERIC_MEAN: Mutex<Option<Vec<f32>>> = Mutex::new(None);
+
+fn center(all: &[Stored]) -> Result<Vec<f32>> {
+    let generic = {
+        let cached = GENERIC_MEAN.lock().unwrap().clone();
+        match cached {
+            Some(g) => g,
+            None => {
+                let vs = embed(&GENERIC.iter().map(|s| s.to_string()).collect::<Vec<_>>())?;
+                let g = mean(vs.iter().map(|v| v.as_slice()));
+                *GENERIC_MEAN.lock().unwrap() = Some(g.clone());
+                g
+            }
+        }
+    };
+    if all.is_empty() {
+        return Ok(generic);
+    }
+    // the journal's own average counts more as it grows
+    let own = mean(all.iter().map(|s| s.vec.as_slice()));
+    let w = (all.len() as f32 / (all.len() as f32 + 40.0)).min(0.8);
+    Ok(generic.iter().zip(&own).map(|(g, o)| g * (1.0 - w) + o * w).collect())
+}
+
+fn mean<'a>(vs: impl Iterator<Item = &'a [f32]>) -> Vec<f32> {
+    let mut sum: Vec<f32> = vec![];
+    let mut n = 0.0f32;
+    for v in vs {
+        if sum.is_empty() {
+            sum = vec![0.0; v.len()];
+        }
+        sum.iter_mut().zip(v).for_each(|(a, b)| *a += b);
+        n += 1.0;
+    }
+    sum.iter_mut().for_each(|a| *a /= n.max(1.0));
+    sum
+}
+
+fn centered(v: &[f32], c: &[f32]) -> Vec<f32> {
+    let mut out: Vec<f32> = v.iter().zip(c).map(|(a, b)| a - b).collect();
+    let n = out.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-6);
+    out.iter_mut().for_each(|x| *x /= n);
+    out
+}
+
 fn rank(v: &Vault, mine: &[(String, Vec<f32>)], skip_date: Option<&str>, min: f32, limit: usize) -> Result<Vec<Related>> {
     let mut best: HashMap<String, (f32, String, String)> = HashMap::new();
-    for s in stored(v)? {
+    let all = stored(v)?;
+    let c = center(&all)?;
+    let prep = |x: &[f32]| centered(x, &c);
+    let mine: Vec<(String, Vec<f32>)> = mine.iter().map(|(t, q)| (t.clone(), prep(q))).collect();
+    for s in all {
         if Some(s.date.as_str()) == skip_date {
             continue;
         }
-        for (t, q) in mine {
-            let score = dot(q, &s.vec);
+        let sv = prep(&s.vec);
+        for (t, q) in &mine {
+            let score = dot(q, &sv);
             let e = best.entry(s.date.clone()).or_insert((f32::MIN, String::new(), String::new()));
             if score > e.0 {
                 *e = (score, s.text.clone(), t.clone());
@@ -365,7 +437,7 @@ pub fn related(v: &Vault, date: &str, body: &str, limit: usize) -> Result<Vec<Re
     }
     let vecs = embed(&ps)?;
     let mine: Vec<(String, Vec<f32>)> = ps.into_iter().zip(vecs).collect();
-    rank(v, &mine, Some(date), 0.3, limit)
+    rank(v, &mine, Some(date), 0.2, limit)
 }
 
 /// Entries whose meaning is close to a free-text question.
@@ -375,7 +447,7 @@ pub fn search(v: &Vault, query: &str, limit: usize) -> Result<Vec<Related>> {
         return Ok(vec![]);
     }
     let vecs = embed(&[q.to_string()])?;
-    rank(v, &[(q.to_string(), vecs.into_iter().next().unwrap_or_default())], None, 0.2, limit)
+    rank(v, &[(q.to_string(), vecs.into_iter().next().unwrap_or_default())], None, 0.12, limit)
 }
 
 /// Start the engine on launch if this vault turned it on before (the model is
@@ -422,6 +494,68 @@ mod tests {
         assert_eq!(r.first().map(|x| x.date.as_str()), Some("2024-02-01"), "{r:?}");
         let s = search(&v, "cooking dinner", 5).unwrap();
         assert_eq!(s.first().map(|x| x.date.as_str()), Some("2024-05-01"), "{s:?}");
+    }
+
+    /// Quality report on a labelled set of entries: for each entry, are the
+    /// entries sharing its theme ranked above unrelated ones, and where should
+    /// the cut-off sit? `IDEAS_EVAL=path cargo test --release ideas_eval -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn ideas_eval() {
+        let Ok(file) = std::env::var("IDEAS_EVAL") else { return };
+        let rows: Vec<(String, String, String)> = std::fs::read_to_string(file).unwrap().lines().filter(|l| !l.trim().is_empty())
+            .map(|l| { let p: Vec<&str> = l.splitn(3, '|').collect(); (p[0].into(), p[1].into(), p[2].into()) }).collect();
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        for (_, d, body) in &rows {
+            crate::journal::save(&v, &crate::journal::Entry { date: d.clone(), body: body.clone(), ..Default::default() }).unwrap();
+        }
+        let name = std::env::var("IDEAS_MODEL").unwrap_or_default();
+        let model = match name.as_str() {
+            "bge-small" => EmbeddingModel::BGESmallENV15Q,
+            "para-ml" => EmbeddingModel::ParaphraseMLMiniLML12V2Q,
+            "gte-base" => EmbeddingModel::GTEBaseENV15Q,
+            "e5-ml" => EmbeddingModel::MultilingualE5Small,
+            "bge-base" => EmbeddingModel::BGEBaseENV15Q,
+            _ => EmbeddingModel::AllMiniLML6V2Q,
+        };
+        let m = TextEmbedding::try_new(TextInitOptions::new(model).with_cache_dir(dirs_models())).unwrap();
+        *MODEL.lock().unwrap() = Some(m);
+        refresh(&v).unwrap();
+        let theme: HashMap<String, String> = rows.iter().map(|(t, d, _)| (d.clone(), t.clone())).collect();
+        let (mut same, mut diff) = (vec![], vec![]);
+        let mut top1 = (0, 0);
+        for (t, d, body) in &rows {
+            let r = rank_all(&v, d, body);
+            for x in &r {
+                if t != "noise" && theme[&x.date] == *t { same.push(x.score) } else { diff.push(x.score) }
+            }
+            if t != "noise" {
+                top1.1 += 1;
+                if r.first().is_some_and(|x| theme[&x.date] == *t) { top1.0 += 1 } else {
+                    eprintln!("MISS {t} {d}: top is {} ({:.2})", r.first().map(|x| theme[&x.date].as_str()).unwrap_or("-"), r.first().map(|x| x.score).unwrap_or(0.0));
+                }
+            }
+        }
+        eprintln!("TOP1 {}/{}", top1.0, top1.1);
+        let mut best = (0.0f32, 0.0f32, 0usize, 0usize);
+        for i in 0..80 {
+            let cut = 0.1 + i as f32 * 0.01;
+            let hit = same.iter().filter(|s| **s >= cut).count();
+            let fp = diff.iter().filter(|s| **s >= cut).count();
+            let p = hit as f32 / (hit + fp).max(1) as f32;
+            let r = hit as f32 / same.len().max(1) as f32;
+            let f = if p + r > 0.0 { 2.0 * p * r / (p + r) } else { 0.0 };
+            if f > best.0 { best = (f, cut, hit, fp) }
+        }
+        eprintln!("BEST cut {:.2}: finds {}/{} same-idea pairs, {} unrelated shown, F1 {:.2}", best.1, best.2, same.len(), best.3, best.0);
+    }
+
+    fn rank_all(v: &Vault, date: &str, body: &str) -> Vec<Related> {
+        let ps = passages(body);
+        let vecs = embed(&ps).unwrap();
+        let mine: Vec<(String, Vec<f32>)> = ps.into_iter().zip(vecs).collect();
+        rank(v, &mine, Some(date), -1.0, 100).unwrap()
     }
 
     fn dirs_models() -> PathBuf {

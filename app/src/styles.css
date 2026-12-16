@@ -38,7 +38,16 @@ input, textarea, select { font: inherit; color: var(--text) }
 input, textarea, [contenteditable], .cm-content, .cm-line { caret-color: var(--text) !important }
 a { color: inherit }
 ::-webkit-scrollbar { width: 10px; height: 10px }
-::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box }
+/* scrollbars show while you scroll, then fade out after a second still
+   (App.tsx toggles sb-on / sb-off on whatever is scrolling) */
+@property --sb { syntax: "<color>"; inherits: true; initial-value: transparent }
+::-webkit-scrollbar-thumb { background: var(--sb); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box }
+.sb-on { --sb: var(--line2) }
+.sb-off { animation: sb-fade .6s ease forwards }
+@keyframes sb-fade { from { --sb: var(--line2) } to { --sb: transparent } }
+/* the Journal page has no scrollbars at all */
+.jwrap *, .jwrap { scrollbar-width: none }
+.jwrap ::-webkit-scrollbar, .jwrap::-webkit-scrollbar, main:has(.jwrap)::-webkit-scrollbar { display: none; width: 0; height: 0 }
 ::-webkit-scrollbar-track { background: transparent }
 body, .side, .w, .btn, .card { transition: background-color .2s, border-color .2s, color .2s }
 .muted { color: var(--muted) } .faint { color: var(--faint) }
