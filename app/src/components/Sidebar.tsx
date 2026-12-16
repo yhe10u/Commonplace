@@ -3,7 +3,7 @@ import { PanelLeft, PanelLeftClose, PanelLeftDashed } from "lucide-solid";
 import { openMenu } from "./ui";
 import { api } from "../lib/api";
 import { today } from "../lib/dates";
-import { dataVersion, go, openJournal, route, openCollection, setBuilderFor, setCaptureOpen, setPaletteOpen, setThemePref, setSideMode, SIDE_MODES, sideMode, skinScheme, themePref, vault, type View } from "../lib/store";
+import { dataVersion, go, openJournal, route, openCollection, setBuilderFor, setCaptureOpen, setPaletteOpen, setSideMode, SIDE_MODES, sideMode, vault, type View } from "../lib/store";
 import { G } from "../components/Icon";
 
 const soon: [string, string, string][] = [];
@@ -87,13 +87,6 @@ export default function Sidebar() {
       </nav>
       <div class="grow" />
       <button class="capture-btn" title={mini() ? "Quick capture (⇧⌘N)" : undefined} onClick={() => setCaptureOpen(true)}><G c="✦" /> <span class="lbl">Quick capture</span> <kbd>⇧⌘N</kbd></button>
-      <Show when={!skinScheme()}>
-        <div class="seg theme-seg">
-          <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}><G c="☀" /> Light</button>
-          <button class={themePref() === "system" ? "on" : ""} onClick={() => setThemePref("system")}><G c="◐" /> Auto</button>
-          <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}><G c="☾" /> Dark</button>
-        </div>
-      </Show>
       <nav class="nav">{item("settings", "⚙", "Settings")}</nav>
     </aside>
   );

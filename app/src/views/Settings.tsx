@@ -2,7 +2,7 @@ import { createResource, createSignal, For, onCleanup, onMount, Show } from "sol
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
-import { bump, config, fail, FONTS, font, setConfig, setFont, setSideMode, setSkin, setThemePref, setVault, SIDE_MODES, sideMode, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
+import { bump, config, fail, FONTS, font, setConfig, setFont, setSideMode, setSkin, setThemePref, setVault, SIDE_MODES, sideMode, skin, type SideMode, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
 import { G } from "../components/Icon";
 import { ChevronDown } from "lucide-solid";
 import { setSoundOn, soundOn } from "../lib/sound";
@@ -68,6 +68,10 @@ export default function Settings() {
   onCleanup(() => window.removeEventListener("keydown", onRecord, true));
   const [busy, setBusy] = createSignal(false);
   const [lookOpen, setLookOpen] = createSignal(localStorage.getItem("ltms-appearance-open") !== "0");
+  const [hoverFont, setHoverFont] = createSignal<string | null>(null);
+  const [hoverSide, setHoverSide] = createSignal<SideMode | null>(null);
+  const previewFont = () => FONTS.find((f) => f.id === (skin() === "default" ? hoverFont() ?? font() : "")) ?? { id: "", name: "", desc: "", stack: "var(--serif)" };
+  const previewSide = () => hoverSide() ?? sideMode();
   const toggleLook = () => { const v = !lookOpen(); setLookOpen(v); localStorage.setItem("ltms-appearance-open", v ? "1" : "0"); };
 
   const saveName = async () => {
@@ -104,45 +108,77 @@ export default function Settings() {
           <ChevronDown class="fold-chev" size={16} />
         </button>
         <Show when={lookOpen()}>
-        <Show when={!skinScheme()} fallback={<p>{SKINS.find((x) => x.id === skin())?.name} is always {skinScheme()}.</p>}>
-          <p>Auto follows your Mac's light or dark mode.</p>
-          <div class="seg">
-            <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}><G c="☀" /> Light</button>
-            <button class={themePref() === "system" ? "on" : ""} onClick={() => setThemePref("system")}><G c="◐" /> Auto</button>
-            <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}><G c="☾" /> Dark</button>
+        <div class="look">
+          <div class="look-opts">
+            <div class="look-row">
+              <span class="look-k">Mode</span>
+              <Show when={!skinScheme()} fallback={<span class="faint look-note">{SKINS.find((x) => x.id === skin())?.name} is always {skinScheme()}.</span>}>
+                <div class="seg sm">
+                  <button class={themePref() === "light" ? "on" : ""} onClick={() => setThemePref("light")}><G c="☀" /> Light</button>
+                  <button class={themePref() === "system" ? "on" : ""} title="Follows your Mac's light or dark mode" onClick={() => setThemePref("system")}><G c="◐" /> Auto</button>
+                  <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}><G c="☾" /> Dark</button>
+                </div>
+              </Show>
+            </div>
+            <div class="look-row">
+              <span class="look-k">Theme</span>
+              <div class="opt-list">
+                <For each={SKINS}>
+                  {(t) => (
+                    <button class={`opt ${skin() === t.id ? "on" : ""}`} title={t.desc} onClick={() => setSkin(t.id)}>
+                      <span class="opt-sw">{SWATCH[t.id].slice(0, 3).map((c) => <i style={{ background: c }} />)}</span>{t.name}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+            <div class="look-row">
+              <span class="look-k">Font</span>
+              <Show when={skin() === "default"} fallback={<span class="faint look-note">Font choices apply to the LTMS theme. {SKINS.find((x) => x.id === skin())?.name} uses its own typeface.</span>}>
+                <div class="opt-list" onMouseLeave={() => setHoverFont(null)}>
+                  <For each={FONTS}>
+                    {(f) => (
+                      <button class={`opt ${font() === f.id ? "on" : ""}`} style={{ "font-family": f.stack }} title={f.desc}
+                        onMouseEnter={() => setHoverFont(f.id)} onFocus={() => setHoverFont(f.id)} onClick={() => setFont(f.id)}>{f.name}</button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+            </div>
+            <div class="look-row">
+              <span class="look-k">Sidebar</span>
+              <div class="seg sm" onMouseLeave={() => setHoverSide(null)}>
+                <For each={SIDE_MODES}>{(m) => <button class={sideMode() === m.id ? "on" : ""} onMouseEnter={() => setHoverSide(m.id)} onClick={() => setSideMode(m.id)}>{m.label}</button>}</For>
+              </div>
+            </div>
+            <div class="look-row">
+              <span class="look-k">Sounds</span>
+              <label class="check"><input type="checkbox" checked={soundOn()} onChange={(e) => setSoundOn(e.currentTarget.checked)} /> Soft sounds for check-offs, deletes, copied links and drops</label>
+            </div>
           </div>
-        </Show>
-        <h4 class="fonts-h">Sidebar</h4>
-        <div class="seg">
-          <For each={SIDE_MODES}>{(m) => <button class={sideMode() === m.id ? "on" : ""} onClick={() => setSideMode(m.id)}>{m.label}</button>}</For>
-        </div>
-        <p style={{ margin: "6px 0 0" }}>"Open on hover" keeps it narrow until the pointer reaches the left edge. ⌘\ opens or collapses it.</p>
-        <label class="check" style={{ margin: "10px 0 0" }}><input type="checkbox" checked={soundOn()} onChange={(e) => setSoundOn(e.currentTarget.checked)} /> Soft sounds when you check off habits, delete, copy a link or drop something</label>
-        <div class="skins">
-          <For each={SKINS}>
-            {(t) => (
-              <button class={skin() === t.id ? "on" : ""} onClick={() => setSkin(t.id)}>
-                <div class="sw">{SWATCH[t.id].map((c) => <i style={{ background: c }} />)}</div>
-                <div class="nm">{t.name}</div>
-                <div class="ds">{t.desc}</div>
-              </button>
-            )}
-          </For>
-        </div>
-        <h4 class="fonts-h">Font</h4>
-        <Show when={skin() === "default"} fallback={<p class="faint">Font choices apply to the LTMS theme. {SKINS.find((x) => x.id === skin())?.name} uses its own typeface.</p>}>
-          <div class="fonts">
-            <For each={FONTS}>
-              {(f) => (
-                <button class={font() === f.id ? "on" : ""} onClick={() => setFont(f.id)} style={{ "font-family": f.stack }}>
-                  <div class="aa">Aa</div>
-                  <div class="nm">{f.name}</div>
-                  <div class="ds">{f.desc}</div>
-                </button>
-              )}
-            </For>
+
+          {/* one preview of the whole look: hovering a font or sidebar option shows it here first */}
+          <div class="look-prev">
+            <div class={`pv-win pv-${previewSide()}`}>
+              <div class="pv-side">
+                <div class="pv-dots"><i /><i /><i /></div>
+                <For each={["Home", "Journal", "Notes", "Habits"]}>
+                  {(l, i) => <div class={`pv-nav ${i() === 1 ? "on" : ""}`}><b /><span>{l}</span></div>}
+                </For>
+              </div>
+              <div class="pv-main" style={{ "font-family": previewFont().stack }}>
+                <div class="pv-date">Wednesday, December 16</div>
+                <div class="pv-title">A quiet, good day</div>
+                <p class="pv-body">Walked for almost two hours with no plan. Felt the week finally leave my shoulders.</p>
+                <div class="pv-chips"><span>#rest</span><span>#walks</span></div>
+              </div>
+            </div>
+            <div class="pv-cap">
+              <span>{skin() === "default" ? previewFont().name : SKINS.find((x) => x.id === skin())?.name}</span>
+              <span class="faint">{previewSide() === "auto" ? "Sidebar opens when the pointer reaches the left edge" : previewSide() === "collapsed" ? "Sidebar stays narrow (⌘\\ to open)" : "Sidebar stays open (⌘\\ to collapse)"}</span>
+            </div>
           </div>
-        </Show>
+        </div>
         </Show>
       </div>
 
