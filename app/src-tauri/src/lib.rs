@@ -1,6 +1,7 @@
 #![recursion_limit = "256"]
 mod backup;
 mod calendar;
+mod demo;
 mod desktop;
 mod google;
 mod habits;
@@ -1088,6 +1089,12 @@ async fn ideas_search(state: State<'_, AppState>, query: String, only: Option<St
 /// `ltms mcp`: the Claude (MCP) server on stdin/stdout. See mcp.rs.
 pub fn run_mcp() {
     mcp::serve()
+}
+
+/// Create the long-running demo vault at `path` (`cargo run --example demo_vault`).
+pub fn create_demo_vault(path: &std::path::Path, today: chrono::NaiveDate) -> anyhow::Result<()> {
+    let v = Vault::open(path)?;
+    demo::create(&v, today)
 }
 
 /// Create a vault with sample data at `path` (used by `cargo run --example sample_vault`).

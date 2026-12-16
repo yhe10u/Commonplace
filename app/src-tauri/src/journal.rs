@@ -370,6 +370,7 @@ pub fn default_for(v: &Vault, target: &str) -> String {
         .unwrap_or_else(|| if target_of(target) == "note" { BLANK.into() } else { "Daily".into() })
 }
 
+#[cfg(test)]
 pub fn set_default_template(v: &Vault, name: &str) -> Result<()> {
     set_default_for(v, "journal", name)
 }
@@ -382,6 +383,7 @@ pub fn set_default_for(v: &Vault, target: &str, name: &str) -> Result<()> {
 }
 
 /// Blank first, then the template files meant for the journal.
+#[cfg(test)]
 pub fn templates(v: &Vault) -> Result<Vec<Template>> {
     templates_for(v, "journal")
 }
@@ -440,6 +442,7 @@ pub fn template_get(v: &Vault, name: &str) -> Result<TemplateDoc> {
 
 /// Create a template, or update one (`old` is its current name; renaming
 /// moves the file and keeps it the default if it was).
+#[cfg(test)]
 pub fn template_save(v: &Vault, old: Option<&str>, t: &TemplateDoc) -> Result<String> {
     template_save_for(v, "journal", old, t)
 }
@@ -486,6 +489,7 @@ pub fn template_save_for(v: &Vault, target: &str, old: Option<&str>, t: &Templat
 }
 
 /// Move a template file to the trash. If it was the default, new days start blank.
+#[cfg(test)]
 pub fn template_delete(v: &Vault, name: &str) -> Result<()> {
     template_delete_for(v, "journal", name)
 }
