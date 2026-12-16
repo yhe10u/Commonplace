@@ -2,7 +2,7 @@ import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch, type JSX }
 import { Motion } from "solid-motionone";
 import { api } from "./lib/api";
 import {
-  applyTheme, builderFor, captureOpen, fail, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setVault, startWatching, vault,
+  applyTheme, builderFor, captureOpen, fail, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setSideMode, setVault, sideMode, startWatching, vault,
 } from "./lib/store";
 import Sidebar from "./components/Sidebar";
 import Palette from "./components/Palette";
@@ -57,6 +57,7 @@ export default function App() {
     const k = e.key.toLowerCase();
     if (k === "k") { e.preventDefault(); setPaletteOpen(!paletteOpen()); }
     else if (k === "j") { e.preventDefault(); openJournal(); }
+    else if (k === "\\") { e.preventDefault(); setSideMode(sideMode() === "open" ? "collapsed" : "open"); }
     else if (k === ",") { e.preventDefault(); go("settings"); }
     else if (k === "n" && e.shiftKey) { e.preventDefault(); setCaptureOpen(true); }
     else if (k === "n") { e.preventDefault(); import("./views/Notes").then((m) => m.newNote()); }
@@ -74,7 +75,7 @@ export default function App() {
       <div class="drag" data-tauri-drag-region />
       <Show when={ready()}>
         <Show when={vault()} fallback={<Welcome defaultPath={defaultPath()} />}>
-          <div class="app">
+          <div class={`app ${sideMode() === "open" ? "" : "side-mini"}`}>
             <Sidebar />
             <main>
                 {/* no <Suspense> here: refetching data must never unmount the page (it steals focus) */}

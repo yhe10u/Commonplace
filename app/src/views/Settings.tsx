@@ -2,7 +2,7 @@ import { createResource, createSignal, For, onCleanup, onMount, Show } from "sol
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
-import { bump, config, fail, FONTS, font, setConfig, setFont, setSkin, setThemePref, setVault, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
+import { bump, config, fail, FONTS, font, setConfig, setFont, setSideMode, setSkin, setThemePref, setVault, SIDE_MODES, sideMode, skin, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
 import { G } from "../components/Icon";
 import { ChevronDown } from "lucide-solid";
 import { setSoundOn, soundOn } from "../lib/sound";
@@ -112,6 +112,11 @@ export default function Settings() {
             <button class={themePref() === "dark" ? "on" : ""} onClick={() => setThemePref("dark")}><G c="☾" /> Dark</button>
           </div>
         </Show>
+        <h4 class="fonts-h">Sidebar</h4>
+        <div class="seg">
+          <For each={SIDE_MODES}>{(m) => <button class={sideMode() === m.id ? "on" : ""} onClick={() => setSideMode(m.id)}>{m.label}</button>}</For>
+        </div>
+        <p style={{ margin: "6px 0 0" }}>"Open on hover" keeps it narrow until the pointer reaches the left edge. ⌘\ opens or collapses it.</p>
         <label class="check" style={{ margin: "10px 0 0" }}><input type="checkbox" checked={soundOn()} onChange={(e) => setSoundOn(e.currentTarget.checked)} /> Soft sounds when you check off habits, delete, copy a link or drop something</label>
         <div class="skins">
           <For each={SKINS}>

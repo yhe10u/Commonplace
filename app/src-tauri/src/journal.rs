@@ -1,7 +1,7 @@
 //! Journal: one Markdown file per day at `Journal/YYYY/MM/YYYY-MM-DD.md`.
 
 use crate::{index, markdown, vault::Vault};
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use chrono::{Datelike, Duration, NaiveDate};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -87,7 +87,7 @@ pub fn get(v: &Vault, date: &str) -> Result<Entry> {
             date: date.into(),
             path: rel,
             exists: false,
-            body: render_template(&template_body(v, "Daily"), d),
+            body: render_template(&template_body(v, &default_template(v)), d),
             ..Default::default()
         }),
     }
@@ -156,6 +156,73 @@ pub fn list(v: &Vault, limit: i64, before: Option<&str>) -> Result<Vec<EntrySumm
     let db = v.db();
     let mut st = db.prepare(&format!("{SUMMARY_SQL} WHERE j.date < ?1 ORDER BY j.date DESC LIMIT ?2"))?;
     let rows = st.query_map(params![before.unwrap_or("9999-99-99"), limit], summary_from_row)?;
+    Ok(rows.flatten().collect())
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Filter {
+    /// Words to look for (title and text). Empty: every entry.
+    #[serde(default)]
+    pub query: String,
+    /// Inclusive date bounds, YYYY-MM-DD.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// Entries must carry every one of these tags.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub limit: Option<i64>,
+}
+
+/// Entries matching words, a date range and tags, newest first (best match
+/// first when searching words). With words, `excerpt` is a «marked» snippet.
+pub fn find(v: &Vault, f: &Filter) -> Result<Vec<EntrySummary>> {
+    let db = v.db();
+    let mut sql = String::new();
+    let mut args: Vec<Box<dyn rusqlite::ToSql>> = vec![];
+    let fq = index::fts_query(&f.query);
+    if let Some(fq) = &fq {
+        sql.push_str("SELECT j.date, j.path, j.title, j.mood, j.energy, j.words, snippet(fts, 2, '«', '»', '…', 14)
+            FROM fts JOIN journal j ON j.path = fts.path WHERE fts MATCH ?");
+        args.push(Box::new(fq.clone()));
+    } else {
+        sql.push_str(SUMMARY_SQL);
+        sql.push_str(" WHERE 1=1");
+    }
+    if let Some(from) = &f.from {
+        sql.push_str(" AND j.date >= ?");
+        args.push(Box::new(from.clone()));
+    }
+    if let Some(to) = &f.to {
+        sql.push_str(" AND j.date <= ?");
+        args.push(Box::new(to.clone()));
+    }
+    for t in &f.tags {
+        sql.push_str(" AND EXISTS (SELECT 1 FROM json_each(j.tags) WHERE lower(value) = lower(?))");
+        args.push(Box::new(t.clone()));
+    }
+    sql.push_str(if fq.is_some() { " ORDER BY rank LIMIT ?" } else { " ORDER BY j.date DESC LIMIT ?" });
+    args.push(Box::new(f.limit.unwrap_or(200)));
+    let mut st = db.prepare(&sql)?;
+    let rows = st.query_map(rusqlite::params_from_iter(args.iter().map(|a| a.as_ref())), |r| {
+        if fq.is_some() {
+            Ok(EntrySummary {
+                date: r.get(0)?, path: r.get(1)?, title: r.get(2)?, mood: r.get(3)?, energy: r.get(4)?, words: r.get(5)?, excerpt: r.get(6)?,
+            })
+        } else {
+            summary_from_row(r)
+        }
+    })?;
+    Ok(rows.flatten().collect())
+}
+
+/// Every tag used in the journal with how many entries carry it, most used first.
+pub fn tags(v: &Vault) -> Result<Vec<(String, i64)>> {
+    let db = v.db();
+    let mut st = db.prepare(
+        "SELECT value, COUNT(*) n FROM journal, json_each(journal.tags) GROUP BY lower(value) ORDER BY n DESC, value COLLATE NOCASE",
+    )?;
+    let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
     Ok(rows.flatten().collect())
 }
 
@@ -259,40 +326,134 @@ pub fn stem(path: &str) -> String {
 
 const BUILTIN_DAILY: &str = "## What happened\n\n\n## Grateful for\n- \n\n## Tomorrow\n- [ ] \n";
 
+/// The built-in empty template. It has no file; choosing it gives an empty page.
+pub const BLANK: &str = "Blank";
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Template {
     pub name: String,
     pub path: String,
     pub icon: String,
+    /// New days start from this template.
+    pub is_default: bool,
 }
 
+#[derive(Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateDoc {
+    pub name: String,
+    pub icon: String,
+    pub body: String,
+}
+
+/// The template new days start from (vault setting, "Daily" if unset).
+pub fn default_template(v: &Vault) -> String {
+    v.read_json("journal.json")
+        .and_then(|j| j.get("template").and_then(|x| x.as_str()).map(String::from))
+        .unwrap_or_else(|| "Daily".into())
+}
+
+pub fn set_default_template(v: &Vault, name: &str) -> Result<()> {
+    let mut j = v.read_json("journal.json").unwrap_or_else(|| serde_json::json!({}));
+    j["template"] = serde_json::Value::String(name.to_string());
+    v.write_json("journal.json", &j)
+}
+
+/// Blank first, then the template files meant for the journal.
 pub fn templates(v: &Vault) -> Result<Vec<Template>> {
+    let def = default_template(v);
     let db = v.db();
-    let mut st = db.prepare("SELECT path, fm FROM files WHERE module='template' ORDER BY path")?;
+    let mut st = db.prepare("SELECT path, fm FROM files WHERE module='template' ORDER BY path COLLATE NOCASE")?;
     let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-    Ok(rows
-        .flatten()
-        .filter_map(|(path, fm)| {
-            let fm: serde_json::Value = serde_json::from_str(&fm).unwrap_or_default();
-            let target = fm.get("for").and_then(|x| x.as_str()).unwrap_or("journal");
-            (target == "journal").then(|| Template {
-                name: stem(&path),
-                icon: fm.get("icon").and_then(|x| x.as_str()).unwrap_or("📄").to_string(),
-                path,
-            })
+    let mut out = vec![Template { name: BLANK.into(), path: String::new(), icon: String::new(), is_default: def == BLANK }];
+    out.extend(rows.flatten().filter_map(|(path, fm)| {
+        let fm: serde_json::Value = serde_json::from_str(&fm).unwrap_or_default();
+        let target = fm.get("for").and_then(|x| x.as_str()).unwrap_or("journal");
+        let name = stem(&path);
+        (target == "journal" && name != BLANK).then(|| Template {
+            is_default: name == def,
+            name,
+            icon: fm.get("icon").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            path,
         })
-        .collect())
+    }));
+    Ok(out)
 }
 
 fn template_body(v: &Vault, name: &str) -> String {
+    if name == BLANK {
+        return String::new();
+    }
     v.read(&format!("Templates/{name}.md"))
         .map(|s| markdown::parse(&s).body)
-        .unwrap_or_else(|| BUILTIN_DAILY.to_string())
+        .unwrap_or_else(|| if name == "Daily" { BUILTIN_DAILY.to_string() } else { String::new() })
 }
 
 pub fn apply_template(v: &Vault, name: &str, date: &str) -> Result<String> {
     Ok(render_template(&template_body(v, name), parse_date(date)?))
+}
+
+/// A template's raw text (variables not filled in), for editing.
+pub fn template_get(v: &Vault, name: &str) -> Result<TemplateDoc> {
+    let src = v.read(&format!("Templates/{name}.md")).with_context(|| format!("no template called {name}"))?;
+    let doc = markdown::parse(&src);
+    Ok(TemplateDoc {
+        name: name.into(),
+        icon: markdown::get_str(&doc.fm, "icon").unwrap_or_default(),
+        body: doc.body.trim_start_matches('\n').to_string(),
+    })
+}
+
+/// Create a template, or update one (`old` is its current name; renaming
+/// moves the file and keeps it the default if it was).
+pub fn template_save(v: &Vault, old: Option<&str>, t: &TemplateDoc) -> Result<String> {
+    let name = markdown::safe_filename(t.name.trim());
+    if name.is_empty() || name.starts_with('.') {
+        bail!("Give the template a name");
+    }
+    if name.eq_ignore_ascii_case(BLANK) {
+        bail!("\"Blank\" is the built-in empty template. Pick another name");
+    }
+    let rel = format!("Templates/{name}.md");
+    let old_rel = old.map(|o| format!("Templates/{o}.md"));
+    let same = old_rel.as_deref().is_some_and(|o| o.eq_ignore_ascii_case(&rel));
+    if !same && v.abs(&rel).exists() {
+        bail!("There is already a template called {name}");
+    }
+    let mut doc = old_rel.as_deref().and_then(|o| v.read(o)).map(|s| markdown::parse(&s)).unwrap_or_default();
+    if markdown::get(&doc.fm, "for").is_none() {
+        markdown::set(&mut doc.fm, "for", Value::String("journal".into()));
+    }
+    markdown::set(&mut doc.fm, "icon", markdown::str_val(t.icon.trim()));
+    doc.body = format!("\n{}", t.body.trim_start_matches('\n'));
+    if let (Some(o), Some(orel)) = (old, old_rel.as_deref()) {
+        if orel != rel && v.abs(orel).exists() {
+            if same {
+                // case-only rename on a case-insensitive disk
+                let tmp = format!("Templates/{name}.renaming");
+                std::fs::rename(v.abs(orel), v.abs(&tmp))?;
+                std::fs::rename(v.abs(&tmp), v.abs(&rel))?;
+                crate::index::remove_file(&v.db(), orel)?;
+            } else {
+                v.rename(orel, &rel)?;
+            }
+        }
+        if default_template(v) == o {
+            set_default_template(v, &name)?;
+        }
+    }
+    v.write(&rel, &markdown::render(&doc))?;
+    Ok(name)
+}
+
+/// Move a template file to the trash. If it was the default, new days start blank.
+pub fn template_delete(v: &Vault, name: &str) -> Result<()> {
+    v.remove_to_trash(&format!("Templates/{name}.md"))?;
+    if default_template(v) == name {
+        set_default_template(v, BLANK)?;
+    }
+    Ok(())
 }
 
 /// `{{date}}`, `{{weekday}}`, `{{long_date}}`, `{{yesterday}}`, `{{tomorrow}}`, `{{week}}`.
@@ -322,6 +483,51 @@ mod tests {
         assert_eq!(streaks(&dates, d("2026-12-14")), (4, 4)); // today empty: streak ends yesterday
         assert_eq!(streaks(&dates, d("2026-12-13")), (4, 4));
         assert_eq!(streaks(&dates, d("2026-12-16")), (0, 4)); // gap of two days breaks it
+    }
+
+    #[test]
+    fn templates_write_rename_default_and_blank() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let t = |name: &str, body: &str| TemplateDoc { name: name.into(), icon: "x".into(), body: body.into() };
+        assert_eq!(template_save(&v, None, &t("Gym day", "## Lifts {{date}}\n")).unwrap(), "Gym day");
+        assert!(template_save(&v, None, &t("Gym day", "")).is_err());
+        assert!(template_save(&v, None, &t("blank", "")).is_err());
+        assert_eq!(template_get(&v, "Gym day").unwrap().body, "## Lifts {{date}}\n");
+        set_default_template(&v, "Gym day").unwrap();
+        assert_eq!(get(&v, "2026-12-16").unwrap().body, "## Lifts 2026-12-16\n");
+        template_save(&v, Some("Gym day"), &t("Leg day", "## Legs\n")).unwrap();
+        assert!(!v.abs("Templates/Gym day.md").exists());
+        assert_eq!(default_template(&v), "Leg day");
+        let names: Vec<_> = templates(&v).unwrap().into_iter().map(|t| (t.name, t.is_default)).collect();
+        assert_eq!(names[0], ("Blank".to_string(), false));
+        assert!(names.contains(&("Leg day".to_string(), true)));
+        template_delete(&v, "Leg day").unwrap();
+        assert_eq!(default_template(&v), BLANK);
+        assert_eq!(get(&v, "2026-12-16").unwrap().body, "");
+    }
+
+    #[test]
+    fn find_filters_by_words_dates_and_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let mk = |date: &str, body: &str, tags: &[&str]| {
+            save(&v, &Entry { date: date.into(), body: body.into(), tags: tags.iter().map(|s| s.to_string()).collect(), ..Default::default() }).unwrap();
+        };
+        mk("2025-03-02", "Ran in the rain", &["running"]);
+        mk("2026-03-10", "Long run by the bay", &["running", "Health"]);
+        mk("2026-04-01", "Thesis writing", &["school"]);
+        let f = |q: &str, from: Option<&str>, to: Option<&str>, tags: &[&str]| {
+            find(&v, &Filter { query: q.into(), from: from.map(Into::into), to: to.map(Into::into), tags: tags.iter().map(|s| s.to_string()).collect(), limit: None })
+                .unwrap().into_iter().map(|e| e.date).collect::<Vec<_>>()
+        };
+        assert_eq!(f("", None, None, &[]), ["2026-04-01", "2026-03-10", "2025-03-02"]);
+        assert_eq!(f("", Some("2026-01-01"), Some("2026-12-31"), &[]), ["2026-04-01", "2026-03-10"]);
+        assert_eq!(f("", None, None, &["running"]), ["2026-03-10", "2025-03-02"]);
+        assert_eq!(f("", None, None, &["running", "health"]), ["2026-03-10"]);
+        assert_eq!(f("rain", None, None, &["running"]), ["2025-03-02"]);
+        assert_eq!(f("run", Some("2026-03-01"), Some("2026-03-31"), &[]), ["2026-03-10"]);
+        assert_eq!(tags(&v).unwrap()[0], ("running".to_string(), 2));
     }
 
     #[test]

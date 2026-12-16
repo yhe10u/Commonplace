@@ -1,12 +1,13 @@
 // Journal: one Markdown file per day. Fields (mood, energy, tags) live in the
 // file's frontmatter; the body is free Markdown with [[links]].
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import { api, type Entry } from "../lib/api";
-import { addDays, isoWeek, longDate, MOODS, parse, relative, shortDate, today } from "../lib/dates";
+import { api, type Entry, type EntrySummary, type IdeasStatus, type Related, type Template } from "../lib/api";
+import { addDays, dateWithYear, distance, isoWeek, longDate, MONTHS, MOODS, parse, relative, shortDate, today, weekStart } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, openJournal, route, toast } from "../lib/store";
 import Editor from "../components/Editor";
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
+import TemplateEditor from "../components/TemplateEditor";
 import { G } from "../components/Icon";
 
 const PROMPTS = [
@@ -27,6 +28,31 @@ const PROMPTS = [
   "What made you laugh recently?",
 ];
 
+// ---------- layout: column widths and which widgets show ----------
+const WIDGETS = [
+  { id: "calendar", label: "Calendar", side: "left" },
+  { id: "entries", label: "Search and entries", side: "left" },
+  { id: "related", label: "Thought this before", side: "right" },
+  { id: "streak", label: "Streak", side: "right" },
+  { id: "mentions", label: "Linked mentions", side: "right" },
+  { id: "onthisday", label: "On this day", side: "right" },
+  { id: "prompt", label: "Prompt", side: "right" },
+  { id: "templates", label: "Templates", side: "right" },
+] as const;
+type WidgetId = (typeof WIDGETS)[number]["id"];
+const COLS = { left: 250, right: 280 };
+const readJSON = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) ?? "{}") }; } catch { return d; } };
+const [cols, setCols] = createSignal(readJSON("ltms-journal-cols", COLS));
+const [hidden, setHidden] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem("ltms-journal-hidden") ?? "[]")));
+const shown = (id: WidgetId) => !hidden().has(id);
+const toggleWidget = (id: WidgetId) => {
+  const h = new Set(hidden());
+  h.has(id) ? h.delete(id) : h.add(id);
+  setHidden(h);
+  localStorage.setItem("ltms-journal-hidden", JSON.stringify([...h]));
+};
+const saveCols = (c: typeof COLS) => { setCols(c); localStorage.setItem("ltms-journal-cols", JSON.stringify(c)); };
+
 export default function Journal() {
   const date = () => route().date ?? today();
   const [entry, setEntry] = createSignal<Entry | null>(null);
@@ -43,14 +69,17 @@ export default function Journal() {
   let editorApi: { insert: (t: string) => void; focus: () => void; reveal: (a: string) => boolean } | undefined;
 
   // ---------- load & save ----------
+  // an unsaved day is only written once it holds something of yours: picking a
+  // template (Blank included) on an empty day doesn't create a file
   const meaningful = (e: Entry) =>
-    e.exists || !!e.title.trim() || e.mood != null || e.energy != null || e.tags.length > 0 || e.body.trim() !== templateBody.trim();
+    e.exists || !!e.title.trim() || e.mood != null || e.energy != null || e.tags.length > 0 ||
+    (!!e.body.trim() && e.body.trim() !== templateBody.trim());
 
   const flush = async () => {
     clearTimeout(timer);
     const e = entry();
     if (!dirty || !e) return;
-    if (!meaningful(e)) { dirty = false; return; }
+    if (!meaningful(e)) { dirty = false; setStatus(""); return; }
     dirty = false;
     setStatus("saving");
     try {
@@ -103,7 +132,80 @@ export default function Journal() {
 
   // ---------- side data ----------
   const [list] = createResource(() => [dataVersion(), listLimit()] as const, ([, n]) => api.journalList(n));
-  const [hits] = createResource(() => (query().trim().length >= 2 ? query().trim() : null), (q) => api.search(q, "journal", 40));
+  // ---------- filters: words or meaning, a year / month / week, tags ----------
+  const [mode, setMode] = createSignal<"words" | "meaning">("words");
+  const [period, setPeriod] = createSignal<"any" | "year" | "month" | "week">("any");
+  const [anchor, setAnchor] = createSignal(today());
+  const [tagsOn, setTagsOn] = createSignal<string[]>([]);
+  const [allTags, setAllTags] = createSignal(false);
+  const [tagList] = createResource(dataVersion, () => api.journalTags());
+  const span = (): { from?: string; to?: string; label: string } => {
+    const a = anchor();
+    const y = a.slice(0, 4);
+    switch (period()) {
+      case "year": return { from: `${y}-01-01`, to: `${y}-12-31`, label: y };
+      case "month": { const m = a.slice(0, 7); return { from: `${m}-01`, to: addDays(addDays(`${m}-01`, 31).slice(0, 7) + "-01", -1), label: `${MONTHS[parse(a).getMonth()]} ${y}` }; }
+      case "week": { const s = weekStart(a); return { from: s, to: addDays(s, 6), label: `Week ${isoWeek(a)} · ${shortDate(s).replace(/^\w+, /, "")} – ${shortDate(addDays(s, 6)).replace(/^\w+, /, "")}, ${s.slice(0, 4)}` }; }
+      default: return { label: "" };
+    }
+  };
+  const stepPeriod = (n: number) => {
+    const a = parse(anchor());
+    if (period() === "year") a.setFullYear(a.getFullYear() + n);
+    else if (period() === "month") { a.setDate(1); a.setMonth(a.getMonth() + n); }
+    else a.setDate(a.getDate() + 7 * n);
+    setAnchor(`${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, "0")}-${String(a.getDate()).padStart(2, "0")}`);
+  };
+  const pickPeriod = (p: "any" | "year" | "month" | "week") => { setPeriod(p); setAnchor(date()); };
+  const toggleTag = (t: string) => setTagsOn(tagsOn().includes(t) ? tagsOn().filter((x) => x !== t) : [...tagsOn(), t]);
+  const filtering = () => query().trim().length >= 2 || period() !== "any" || tagsOn().length > 0;
+  const clearFilters = () => { setQuery(""); setPeriod("any"); setTagsOn([]); };
+  type Found = EntrySummary & { why?: string };
+  const [found] = createResource(
+    () => (filtering() ? { q: query().trim(), m: mode(), ...span(), tags: tagsOn(), v: dataVersion() } : null),
+    async (f): Promise<Found[]> => {
+      const words = f.q.length >= 2 && f.m === "words" ? f.q : "";
+      if (f.m === "meaning" && f.q.length >= 2) {
+        const [hits, allowed] = await Promise.all([
+          api.ideasSearch(f.q),
+          f.from || f.tags.length ? api.journalFind({ from: f.from, to: f.to, tags: f.tags, limit: 100000 }) : Promise.resolve(null),
+        ]);
+        const ok = allowed && new Set(allowed.map((e) => e.date));
+        return hits.filter((h) => !ok || ok.has(h.date)).map((h) => ({ date: h.date, path: "", title: h.title, mood: null, energy: null, words: 0, excerpt: h.then }));
+      }
+      return api.journalFind({ query: words, from: f.from, to: f.to, tags: f.tags, limit: 300 });
+    },
+  );
+
+  // ---------- idea engine ----------
+  const [ideas, setIdeas] = createSignal<IdeasStatus | null>(null);
+  const pollIdeas = async () => {
+    try { setIdeas(await api.ideasStatus()); } catch { /* no vault */ }
+  };
+  let ideasTimer: number | undefined;
+  createEffect(on(() => ideas()?.state, (st) => {
+    clearInterval(ideasTimer);
+    if (st === "loading" || st === "indexing") ideasTimer = window.setInterval(pollIdeas, 1200);
+  }));
+  onMount(pollIdeas);
+  onCleanup(() => clearInterval(ideasTimer));
+  const turnOnIdeas = async () => {
+    try { await api.ideasStart(); setIdeas({ ...(ideas() ?? { done: 0, total: 0, error: "" }), enabled: true, state: "loading" }); } catch (err) { fail(err); }
+  };
+  // re-ask a moment after typing stops, so the list follows what you write
+  const [relKey, setRelKey] = createSignal("");
+  let relTimer: number | undefined;
+  createEffect(on(() => [entry()?.date, entry()?.body, ideas()?.state] as const, ([d, b, st]) => {
+    clearTimeout(relTimer);
+    if (!d || st !== "ready") return;
+    relTimer = window.setTimeout(() => setRelKey(`${d}\u0000${b ?? ""}`), relKey().startsWith(`${d}\u0000`) ? 1500 : 0);
+  }));
+  onCleanup(() => clearTimeout(relTimer));
+  const [related] = createResource(relKey, async (k): Promise<Related[]> => {
+    if (!k) return [];
+    const [d, body] = k.split("\u0000");
+    return api.ideasRelated(d, body);
+  });
   const [marks] = createResource(() => [calMonth().slice(0, 7), dataVersion()] as const, async ([m]) => {
     const from = addDays(`${m}-01`, -7);
     return new Set((await api.journalRange(from, addDays(`${m}-01`, 45))).filter((p) => p.words > 0 || p.mood).map((p) => p.date));
@@ -126,12 +228,17 @@ export default function Journal() {
   const words = createMemo(() => (entry()?.body.match(/[\p{L}\p{N}]+/gu) ?? []).length);
 
   // ---------- actions ----------
+  const [editing, setEditing] = createSignal<{ name: string | null; isDefault: boolean } | null>(null);
   const applyTemplate = async (name: string) => {
     const e = entry();
     if (!e) return;
     const body = await api.applyTemplate(name, e.date);
     const blank = !e.body.trim() || e.body.trim() === templateBody.trim();
-    if (blank) {
+    if (!body.trim() && !blank) {
+      if (!(await ask({ title: "Clear this page?", message: "The blank template empties the entry's text. Title, mood, energy and tags stay.", ok: "Clear", danger: true }))) return;
+    }
+    if (blank || !body.trim()) {
+      if (!e.exists) templateBody = body;
       setEntry({ ...e, body });
       setEditorKey(`${e.date}:${Date.now()}`);
       change({ body });
@@ -156,6 +263,49 @@ export default function Journal() {
       toast("Entry moved to .ltms/trash");
     } catch (err) { fail(err); }
   };
+  const templateMenu = (ev: MouseEvent, t: Template) => openMenu(ev, [
+    ...(t.path ? [{ label: "Edit…", icon: "✎", action: () => setEditing({ name: t.name, isDefault: t.isDefault }) }] : []),
+    { label: t.isDefault ? "New days start with this" : "Use for new days", icon: t.isDefault ? "✓" : "📅", action: async () => {
+      if (t.isDefault) return;
+      try { await api.templateDefault(t.name); bump(); toast(`New days start with ${t.name}`); } catch (err) { fail(err); }
+    } },
+    ...(t.path ? [{ sep: true, label: "" }, { label: "Delete…", icon: "🗑", danger: true, action: async () => {
+      if (!(await ask({ title: `Delete "${t.name}"?`, message: "The template file moves to your vault's .ltms/trash folder.", ok: "Delete", danger: true }))) return;
+      try { await api.templateDelete(t.name); bump(); } catch (err) { fail(err); }
+    } }] : []),
+  ]);
+
+  // ---------- layout ----------
+  const [layoutOpen, setLayoutOpen] = createSignal(false);
+  const showLeft = () => shown("calendar") || shown("entries");
+  const showRight = () => WIDGETS.some((w) => w.side === "right" && shown(w.id));
+  const resize = (side: "left" | "right") => (e: PointerEvent) => {
+    e.preventDefault();
+    const start = e.clientX;
+    const from = cols()[side];
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add("on");
+    document.body.style.cursor = "col-resize";
+    const move = (m: PointerEvent) => {
+      const dx = (m.clientX - start) * (side === "left" ? 1 : -1);
+      const w = Math.round(Math.min(side === "left" ? 440 : 480, Math.max(side === "left" ? 180 : 220, from + dx)));
+      setCols({ ...cols(), [side]: w });
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.classList.remove("on");
+      document.body.style.cursor = "";
+      saveCols(cols());
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  };
+  const closeLayout = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".jlayout")) setLayoutOpen(false); };
+  onMount(() => window.addEventListener("mousedown", closeLayout));
+  onCleanup(() => window.removeEventListener("mousedown", closeLayout));
+
   const nav = (n: number) => openJournal(addDays(date(), n));
 
   const onKey = (e: KeyboardEvent) => {
@@ -172,17 +322,69 @@ export default function Journal() {
       <div class="top">
         <div><h1>Journal</h1><div class="sub">{stats()?.entries ?? 0} entries · {(stats()?.words ?? 0).toLocaleString()} words · one Markdown file per day</div></div>
         <div class="acts">
+          <div class="jlayout">
+            <button class={`btn ${layoutOpen() ? "on" : ""}`} title="Choose what shows on this page" onClick={() => setLayoutOpen(!layoutOpen())}><G c="▥" /> Layout</button>
+            <Show when={layoutOpen()}>
+              <div class="jlayout-pop">
+                <div class="jlayout-h">Show</div>
+                <For each={WIDGETS}>
+                  {(w) => (
+                    <label class="jlayout-row">
+                      <input type="checkbox" checked={shown(w.id)} onChange={() => toggleWidget(w.id)} />
+                      <span>{w.label}</span>
+                      <span class="faint">{w.side === "left" ? "left" : "right"}</span>
+                    </label>
+                  )}
+                </For>
+                <hr />
+                <button class="btn ghost sm" onClick={() => saveCols({ ...COLS })}>Reset column widths</button>
+                <div class="faint jlayout-tip">Drag the lines between the columns to resize them.</div>
+              </div>
+            </Show>
+          </div>
           <button class="btn" onClick={() => nav(-1)} title="Previous day (⌘[)"><G c="‹" /></button>
           <button class="btn" onClick={() => openJournal(today())} disabled={date() === today()}>Today</button>
           <button class="btn" onClick={() => nav(1)} title="Next day (⌘])"><G c="›" /></button>
         </div>
       </div>
-      <div class="jwrap">
+      <div class={`jwrap ${showLeft() ? "" : "no-left"} ${showRight() ? "" : "no-right"}`} style={{ "--jl": `${cols().left}px`, "--jr": `${cols().right}px` }}>
         {/* ---------- left: calendar + entries ---------- */}
+        <Show when={showLeft()}>
         <div class="jcol jlist">
-          <MiniCalendar selected={date()} marks={marks()} onPick={(d) => openJournal(d)} onMonth={setCalMonth} />
-          <input class="input" placeholder="⌕ Search entries…" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
-          <Show when={query().trim().length >= 2} fallback={
+          <Show when={shown("calendar")}><MiniCalendar selected={date()} marks={marks()} onPick={(d) => openJournal(d)} onMonth={setCalMonth} /></Show>
+          <Show when={shown("entries")}>
+          <div class="jfind">
+            <div class="jfind-q">
+              <input class="input" placeholder={mode() === "meaning" ? "⌕ Describe an idea or feeling…" : "⌕ Search entries…"} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+              <Show when={ideas()?.state === "ready" || ideas()?.state === "indexing"}>
+                <div class="seg jfind-mode">
+                  <button class={mode() === "words" ? "on" : ""} title="Find these words" onClick={() => setMode("words")}>Words</button>
+                  <button class={mode() === "meaning" ? "on" : ""} title="Find entries about this, in any words" onClick={() => setMode("meaning")}>Meaning</button>
+                </div>
+              </Show>
+            </div>
+            <div class="jfind-period">
+              <For each={[["any", "Any time"], ["year", "Year"], ["month", "Month"], ["week", "Week"]] as const}>
+                {([id, label]) => <button class={period() === id ? "on" : ""} onClick={() => pickPeriod(id)}>{label}</button>}
+              </For>
+            </div>
+            <Show when={period() !== "any"}>
+              <div class="jfind-step">
+                <button class="icon-btn" title="Earlier" onClick={() => stepPeriod(-1)}><G c="‹" /></button>
+                <span>{span().label}</span>
+                <button class="icon-btn" title="Later" onClick={() => stepPeriod(1)}><G c="›" /></button>
+              </div>
+            </Show>
+            <Show when={tagList()?.length}>
+              <div class="jfind-tags">
+                <For each={(allTags() ? tagList()! : tagList()!.slice(0, 8)).concat(tagsOn().filter((t) => !(allTags() ? tagList()! : tagList()!.slice(0, 8)).some(([x]) => x === t)).map((t) => [t, 0] as [string, number]))}>
+                  {([t, n]) => <button class={`chip ${tagsOn().includes(t) ? "on" : ""}`} onClick={() => toggleTag(t)}>#{t}<Show when={n}><span class="faint"> {n}</span></Show></button>}
+                </For>
+                <Show when={tagList()!.length > 8}><button class="chip ghost" onClick={() => setAllTags(!allTags())}>{allTags() ? "fewer" : `+${tagList()!.length - 8} more`}</button></Show>
+              </div>
+            </Show>
+          </div>
+          <Show when={filtering()} fallback={
             <>
               <For each={list()} fallback={<div class="empty">No entries yet. Start writing today.</div>}>
                 {(e) => (
@@ -198,17 +400,24 @@ export default function Journal() {
               </Show>
             </>
           }>
-            <For each={hits()} fallback={<div class="empty">No matches</div>}>
+            <div class="jfind-count">
+              <span>{found.loading ? "Searching…" : `${found()?.length ?? 0} ${found()?.length === 1 ? "entry" : "entries"}`}</span>
+              <button class="btn ghost sm" onClick={clearFilters}>Clear</button>
+            </div>
+            <For each={found()} fallback={<Show when={!found.loading}><div class="empty">No matches</div></Show>}>
               {(h) => (
-                <div role="button" tabindex="0" class="li" onClick={() => openJournal(h.date!)}>
-                  <div class="d">{shortDate(h.date!)}</div>
+                <div role="button" tabindex="0" class={`li ${h.date === date() ? "on" : ""}`} onClick={() => openJournal(h.date)}>
+                  <div class="d">{dateWithYear(h.date)} <span>{h.mood ? MOODS[h.mood - 1] : ""}</span></div>
                   <div class="t">{h.title || "Untitled"}</div>
-                  <div class="x">{h.snippet.split(/(«[^»]*»)/).map((part) => (part.startsWith("«") ? <span class="hl">{part.slice(1, -1)}</span> : part))}</div>
+                  <div class="x">{h.excerpt.split(/(«[^»]*»)/).map((part) => (part.startsWith("«") ? <span class="hl">{part.slice(1, -1)}</span> : part))}</div>
                 </div>
               )}
             </For>
           </Show>
+          </Show>
         </div>
+        <div class="jresize jl-h" title="Drag to resize. Double-click to reset." onPointerDown={resize("left")} onDblClick={() => saveCols({ ...cols(), left: COLS.left })} />
+        </Show>
 
         {/* ---------- center: the entry ---------- */}
         <div class="editor-col">
@@ -276,14 +485,54 @@ export default function Journal() {
         </div>
 
         {/* ---------- right: context ---------- */}
+        <Show when={showRight()}>
+        <div class="jresize jr-h" title="Drag to resize. Double-click to reset." onPointerDown={resize("right")} onDblClick={() => saveCols({ ...cols(), right: COLS.right })} />
         <div class="jcol jside">
+          <Show when={shown("related")}>
+          <div class="card">
+            <div class="card-h"><G c="✦" /> Thought this before
+              <Show when={ideas()?.state === "ready" && related()?.length}><span class="more">{related()!.length}</span></Show>
+            </div>
+            <Show when={ideas()?.state === "ready"} fallback={
+              <Show when={ideas()?.enabled && ideas()?.state !== "error"} fallback={
+                <>
+                  <div class="faint rel-intro">Finds older entries where you had the same idea or realisation, even in different words.</div>
+                  <Show when={ideas()?.state === "error"}><div class="rel-err">{ideas()!.error}</div></Show>
+                  <button class="btn sm" onClick={turnOnIdeas}>{ideas()?.state === "error" ? "Try again" : "Turn on"}</button>
+                  <div class="faint rel-intro" style={{ "margin-top": "6px" }}>Downloads a 23 MB language model once. It runs on this Mac; your entries never leave it.</div>
+                </>
+              }>
+                <div class="faint rel-intro">
+                  {ideas()?.state === "loading" ? "Getting the language model ready…" : `Reading your entries… ${ideas()?.done ?? 0} of ${ideas()?.total ?? 0}`}
+                </div>
+                <Show when={ideas()?.state === "indexing" && ideas()!.total}>
+                  <div class="rel-bar"><i style={{ width: `${(100 * ideas()!.done) / ideas()!.total}%` }} /></div>
+                </Show>
+              </Show>
+            }>
+              <For each={related()} fallback={<div class="faint rel-intro">{related.loading ? "Looking…" : "Nothing close yet. Write a little more, or this may be a new thought."}</div>}>
+                {(r) => (
+                  <div role="button" tabindex="0" class="li rel" onClick={() => openJournal(r.date)} title={`Lines up with what you wrote here: “${r.now}”`}>
+                    <div class="d">{dateWithYear(r.date)} · {distance(r.date, date())}<span class="rel-score">{r.score >= 0.55 ? "very close" : r.score >= 0.42 ? "close" : "related"}</span></div>
+                    <Show when={r.title}><div class="t">{r.title}</div></Show>
+                    <div class="x rel-then">“{r.then}”</div>
+                  </div>
+                )}
+              </For>
+            </Show>
+          </div>
+          </Show>
+
+          <Show when={shown("streak")}>
           <div class="card">
             <div class="card-h"><G c="🔥" /> Streak<span class="more">best {stats()?.bestStreak ?? 0}</span></div>
             <div class="big">{stats()?.streak ?? 0} {stats()?.streak === 1 ? "day" : "days"}</div>
             <div class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>{stats()?.writtenToday ? "You wrote today ✓" : "Write today to keep it going"}</div>
             <Show when={heat()}><Heatmap days={heat()!} color="var(--data, var(--accent))" cell={10} onPick={(d) => openJournal(d)} label={(d) => `${shortDate(d.date)}: ${d.ratio ? "written" : "no entry"}`} /></Show>
           </div>
+          </Show>
 
+          <Show when={shown("mentions")}>
           <div class="card">
             <div class="card-h"><G c="↺" /> Linked mentions<span class="more">{backlinks()?.length ?? 0}</span></div>
             <For each={backlinks()} fallback={<div class="faint" style={{ "font-size": "12px" }}>No other page links here yet. Link this day from another with <code>[[{date()}]]</code>.</div>}>
@@ -297,7 +546,9 @@ export default function Journal() {
             </For>
           </div>
 
-          <Show when={otd()?.length}>
+          </Show>
+
+          <Show when={shown("onthisday") && otd()?.length}>
             <div class="card">
               <div class="card-h"><G c="✦" /> On this day</div>
               <For each={otd()}>
@@ -312,19 +563,43 @@ export default function Journal() {
             </div>
           </Show>
 
+          <Show when={shown("prompt")}>
           <div class="card">
             <div class="card-h"><G c="✎" /> Prompt<button class="more icon-btn" title="Another prompt" onClick={() => setPrompt(PROMPTS[(PROMPTS.indexOf(prompt()) + 1) % PROMPTS.length])}><G c="↻" /></button></div>
             <div class="prompt-text">“{prompt()}”</div>
             <button class="btn sm" onClick={() => editorApi?.insert(`\n## ${prompt()}\n`)}>Insert into entry</button>
           </div>
 
+          </Show>
+
+          <Show when={shown("templates")}>
           <div class="card">
-            <div class="card-h">⊞ Templates<a class="more" style={{ cursor: "pointer" }} onClick={() => api.reveal("Templates")}>edit</a></div>
-            <For each={templates()}>{(t) => <button class="tpl" onClick={() => applyTemplate(t.name)}>{t.icon} {t.name}</button>}</For>
-            <div class="faint" style={{ "font-size": "11.5px", "margin-top": "6px" }}>Templates are Markdown files in your vault's Templates folder. Use {"{{date}}"}, {"{{weekday}}"}, {"{{yesterday}}"}.</div>
+            <div class="card-h">
+              <G c="☰" /> Templates
+              <span class="more">
+                <button class="icon-btn" title="Show the Templates folder in Finder" onClick={() => api.reveal("Templates")}><G c="📁" /></button>
+                <button class="icon-btn" title="New template" onClick={() => setEditing({ name: null, isDefault: false })}><G c="＋" /></button>
+              </span>
+            </div>
+            <For each={templates()}>
+              {(t) => (
+                <div class="tpl-row" onContextMenu={(ev) => templateMenu(ev, t)}>
+                  <button class="tpl" onClick={() => applyTemplate(t.name)} title={t.path ? `Add "${t.name}" to this entry` : "Empty the page"}>
+                    <span class="tpl-ic">{t.path ? t.icon || "·" : "▢"}</span>
+                    <span class="tpl-nm">{t.name}</span>
+                    <Show when={t.isDefault}><span class="tpl-def">new days</span></Show>
+                  </button>
+                  <button class="icon-btn tpl-more" title="More" onClick={(ev) => templateMenu(ev, t)}><G c="⋯" /></button>
+                </div>
+              )}
+            </For>
+            <div class="faint" style={{ "font-size": "11.5px", "margin-top": "6px" }}>Click to use one on this day. "New days" marks the one empty days start with.</div>
           </div>
+          </Show>
         </div>
+        </Show>
       </div>
+      <Show when={editing()}>{(ed) => <TemplateEditor name={ed().name} isDefault={ed().isDefault} onClose={() => setEditing(null)} />}</Show>
     </section>
   );
 }

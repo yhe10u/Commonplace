@@ -40,6 +40,22 @@ export const relative = (s: string) => {
   return shortDate(s);
 };
 
+/** "Dec 14, 2025" (the year only when it isn't this year: "Mon, Dec 14") */
+export const dateWithYear = (s: string) =>
+  s.slice(0, 4) === today().slice(0, 4) ? shortDate(s) : parse(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+/** How far `s` is from `from`, in words: "3 months earlier", "2 years later". */
+export const distance = (s: string, from: string) => {
+  const days = Math.round((parse(from).getTime() - parse(s).getTime()) / 864e5);
+  const a = Math.abs(days);
+  const dir = days >= 0 ? "earlier" : "later";
+  if (a < 1) return "same day";
+  if (a < 14) return `${a} day${a === 1 ? "" : "s"} ${dir}`;
+  if (a < 60) return `${Math.round(a / 7)} weeks ${dir}`;
+  if (a < 365) return `${Math.round(a / 30.4)} months ${dir}`;
+  const y = a / 365.25;
+  return `${y < 1.5 ? "a year" : `${Math.round(y)} years`} ${dir}`;
+};
+
 /** 6x7 grid of dates for a month view, Monday first. */
 export const monthGrid = (anyDay: string) => {
   const d = parse(anyDay);

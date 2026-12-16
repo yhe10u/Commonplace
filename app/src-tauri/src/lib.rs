@@ -5,6 +5,7 @@ mod desktop;
 mod google;
 mod habits;
 mod lookup;
+mod ideas;
 mod index;
 mod journal;
 mod markdown;
@@ -65,6 +66,7 @@ fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool, r
         let _ = app.asset_protocol_scope().allow_directory(path, true);
     }
     let info = v.info();
+    ideas::resume(v.clone(), models_dir(app));
     *state.vault.write().unwrap() = Some(v);
     if remember {
         let mut cfg = vault::read_config(app);
@@ -166,6 +168,36 @@ fn journal_on_this_day(state: State<AppState>, date: String) -> Res<Vec<journal:
 #[tauri::command]
 fn journal_templates(state: State<AppState>) -> Res<Vec<journal::Template>> {
     journal::templates(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+fn journal_find(state: State<AppState>, filter: journal::Filter) -> Res<Vec<journal::EntrySummary>> {
+    journal::find(&*state.vault()?, &filter).map_err(err)
+}
+
+#[tauri::command]
+fn journal_tags(state: State<AppState>) -> Res<Vec<(String, i64)>> {
+    journal::tags(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+fn journal_template_get(state: State<AppState>, name: String) -> Res<journal::TemplateDoc> {
+    journal::template_get(&*state.vault()?, &name).map_err(err)
+}
+
+#[tauri::command]
+fn journal_template_save(state: State<AppState>, old: Option<String>, template: journal::TemplateDoc) -> Res<String> {
+    journal::template_save(&*state.vault()?, old.as_deref(), &template).map_err(err)
+}
+
+#[tauri::command]
+fn journal_template_delete(state: State<AppState>, name: String) -> Res<()> {
+    journal::template_delete(&*state.vault()?, &name).map_err(err)
+}
+
+#[tauri::command]
+fn journal_template_default(state: State<AppState>, name: String) -> Res<()> {
+    journal::set_default_template(&*state.vault()?, &name).map_err(err)
 }
 
 #[tauri::command]
@@ -888,6 +920,16 @@ pub fn run() {
             journal_on_this_day,
             journal_templates,
             journal_apply_template,
+            journal_template_get,
+            journal_find,
+            ideas_status,
+            ideas_start,
+            ideas_related,
+            ideas_search,
+            journal_tags,
+            journal_template_save,
+            journal_template_delete,
+            journal_template_default,
             search,
             backlinks,
             resolve_link,
@@ -978,6 +1020,39 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = (app, event);
         });
+}
+
+// ---------- idea engine (related entries by meaning) ----------
+
+fn models_dir(app: &AppHandle) -> PathBuf {
+    use tauri::Manager;
+    app.path().app_data_dir().map(|d| d.join("models")).unwrap_or_else(|_| std::env::temp_dir().join("ltms-models"))
+}
+
+#[tauri::command]
+fn ideas_status(state: State<AppState>) -> Res<Json> {
+    let v = state.vault()?;
+    let s = ideas::status();
+    Ok(serde_json::json!({ "enabled": ideas::enabled(&v), "state": s.state, "done": s.done, "total": s.total, "error": s.error }))
+}
+
+#[tauri::command]
+fn ideas_start(app: AppHandle, state: State<AppState>) -> Res<()> {
+    ideas::start(state.vault()?, models_dir(&app));
+    Ok(())
+}
+
+#[tauri::command]
+async fn ideas_related(state: State<'_, AppState>, date: String, body: String) -> Res<Vec<ideas::Related>> {
+    let v = state.vault()?;
+    ideas::refresh_in_background(v.clone());
+    tauri::async_runtime::spawn_blocking(move || ideas::related(&v, &date, &body, 6)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+async fn ideas_search(state: State<'_, AppState>, query: String) -> Res<Vec<ideas::Related>> {
+    let v = state.vault()?;
+    tauri::async_runtime::spawn_blocking(move || ideas::search(&v, &query, 40)).await.map_err(err)?.map_err(err)
 }
 
 /// `ltms mcp`: the Claude (MCP) server on stdin/stdout. See mcp.rs.

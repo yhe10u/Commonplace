@@ -76,7 +76,8 @@ body, .side, .w, .btn, .card { transition: background-color .2s, border-color .2
 kbd { font: 11px var(--sans); color: var(--faint); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px }
 
 /* ================= shell ================= */
-.app { display: grid; grid-template-columns: 232px 1fr; height: 100vh }
+.app { display: grid; grid-template-columns: 232px 1fr; height: 100vh; transition: grid-template-columns .16s ease }
+.app.side-mini { grid-template-columns: 56px 1fr }
 .side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 46px 10px 12px; min-height: 0 }
 .drag { position: fixed; top: 0; left: 0; right: 0; height: 38px; z-index: 1 }
 .vault-badge { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; margin-bottom: 10px }
@@ -247,9 +248,12 @@ main { overflow: auto; position: relative; min-width: 0 }
 .note-body textarea { width: 100%; height: 100%; background: transparent; border: 0; outline: none; resize: none; font: inherit; color: inherit }
 
 /* ================= journal ================= */
-.jwrap { display: grid; grid-template-columns: 250px minmax(0, 1fr) 280px; gap: 22px; height: calc(100vh - 118px) }
+.jwrap { --jl: 250px; --jr: 280px; display: grid; grid-template-columns: var(--jl) 22px minmax(0, 1fr) 22px var(--jr); height: calc(100vh - 118px) }
+.jwrap.no-left { grid-template-columns: minmax(0, 1fr) 22px var(--jr) }
+.jwrap.no-right { grid-template-columns: var(--jl) 22px minmax(0, 1fr) }
+.jwrap.no-left.no-right { grid-template-columns: minmax(0, 1fr) }
 .jcol { overflow: auto; min-height: 0 }
-.jlist { border-right: 1px solid var(--line); padding-right: 14px }
+.jlist { padding-right: 2px }
 .jlist .input { margin: 12px 0 8px }
 .li.on { background: var(--card2) }
 .editor-col { overflow: auto; padding: 0 10px 60px; min-width: 0 }
@@ -344,8 +348,9 @@ main { overflow: auto; position: relative; min-width: 0 }
 .path { font: 12px var(--mono); background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; word-break: break-all; user-select: text }
 
 @media (max-width: 1250px) {
-  .jwrap { grid-template-columns: 220px minmax(0, 1fr) }
-  .jside { display: none }
+  .jwrap, .jwrap.no-right { grid-template-columns: var(--jl) 22px minmax(0, 1fr) }
+  .jwrap.no-left { grid-template-columns: minmax(0, 1fr) }
+  .jside, .jr-h { display: none }
   .hgrid { grid-template-columns: 1fr }
 }
 
@@ -696,3 +701,78 @@ body.capture-body { background: var(--panel) }
 .nf-empty { font-size: 12px; color: var(--faint); padding: 4px 8px }
 .nf-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); padding: 2px 8px; border-radius: 6px }
 .nf-chip:hover { background: var(--card2); color: var(--text) }
+
+/* journal: column resize handles, layout menu, templates */
+.jresize { position: relative; cursor: col-resize; touch-action: none }
+.jresize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--line); transition: background .12s, width .12s }
+.jr-h::after { background: transparent }
+.jresize:hover::after, .jresize.on::after { background: var(--muted); width: 2px; margin-left: -.5px }
+.jlayout { position: relative }
+.jlayout-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 250px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14) }
+.jlayout-h { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin: 0 4px 6px }
+.jlayout-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 6px; font-size: 13px; cursor: pointer }
+.jlayout-row:hover { background: var(--card2) }
+.jlayout-row .faint { margin-left: auto; font-size: 11px }
+.jlayout-pop hr { border: 0; border-top: 1px solid var(--line); margin: 8px 0 }
+.jlayout-tip { font-size: 11.5px; margin: 6px 4px 0 }
+.tpl-row { display: flex; align-items: center; border-radius: 8px }
+.tpl-row:hover { background: var(--card2) }
+.tpl-row .tpl:hover { background: none }
+.tpl-ic { width: 18px; text-align: center; flex: none }
+.tpl-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tpl-def { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; flex: none }
+.tpl-more { opacity: 0; flex: none }
+.tpl-row:hover .tpl-more { opacity: 1 }
+.card-h .more .icon-btn { margin-left: 2px }
+.tpl-ed { display: flex; flex-direction: column; gap: 10px }
+.tpl-ed label > span { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px }
+.tpl-ed-row { display: flex; gap: 10px }
+.tpl-ed-icon { width: 70px }
+.tpl-ed-icon .input { text-align: center }
+.tpl-ed-name { flex: 1 }
+.tpl-ed-body textarea { width: 100%; min-height: 240px; resize: vertical; font: 12.5px/1.55 var(--mono) }
+.tpl-ed-hint { font-size: 11.5px; line-height: 1.5 }
+.tpl-ed-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer }
+.tpl-ed-check > span { display: inline }
+
+/* sidebar: collapsed rail and hover-open */
+.side { width: 100%; overflow: hidden; position: relative; z-index: 20; transition: width .16s ease, background-color .2s, border-color .2s, color .2s }
+.vault-row { display: flex; align-items: center; gap: 2px; margin-bottom: 10px }
+.vault-row .vault-badge { flex: 1; min-width: 0; margin-bottom: 0 }
+.side-mode { flex: none; color: var(--faint) }
+.side-mode:hover { color: var(--text) }
+.app.side-mini .side.peek { width: 232px; box-shadow: 0 10px 30px rgba(0,0,0,.18) }
+.side.mini { padding-left: 8px; padding-right: 8px }
+.side.mini .vault-row { flex-direction: column; gap: 6px }
+.side.mini .vault-badge { padding: 4px; justify-content: center }
+.side.mini .vault-badge > div, .side.mini .lbl, .side.mini .cnt, .side.mini .nav-h, .side.mini .soon, .side.mini kbd,
+.side.mini .search-btn span, .side.mini .theme-seg, .side.mini .nav a[data-sub] { display: none }
+.side.mini .search-btn, .side.mini .capture-btn { justify-content: center; padding: 7px 0 }
+.side.mini .nav a { justify-content: center; padding: 7px 0 }
+.side.mini .nav .ic { width: auto }
+.side .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+/* journal filters */
+.jfind { display: flex; flex-direction: column; gap: 7px; margin: 12px 0 8px }
+.jlist .jfind .input { margin: 0 }
+.jfind-q { display: flex; flex-direction: column; gap: 6px }
+.jfind-mode { display: flex } .jfind-mode button { flex: 1; padding: 3px 0; font-size: 11.5px }
+.jfind-period { display: flex; gap: 2px; background: var(--card2); border-radius: 8px; padding: 2px }
+.jfind-period button { flex: 1; font-size: 11.5px; padding: 3px 0; border-radius: 6px; color: var(--muted) }
+.jfind-period button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08) }
+.jfind-step { display: flex; align-items: center; gap: 4px; font-size: 12.5px }
+.jfind-step span { flex: 1; text-align: center; font-weight: 500 }
+.jfind-tags { display: flex; flex-wrap: wrap; gap: 4px }
+.jfind-tags .chip { cursor: pointer; font-size: 11.5px; border: 1px solid var(--line) }
+.jfind-tags .chip.on { background: var(--text); color: var(--bg); border-color: var(--text) }
+.jfind-tags .chip.on .faint { color: inherit; opacity: .7 }
+.jfind-tags .chip.ghost { background: none; color: var(--faint) }
+.jfind-count { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--faint); padding: 2px 8px 4px }
+/* thought this before */
+.rel-intro { font-size: 12px; line-height: 1.45; margin-bottom: 8px }
+.rel-err { font-size: 12px; color: var(--rose); margin-bottom: 8px }
+.rel-bar { height: 4px; border-radius: 4px; background: var(--card2); overflow: hidden }
+.rel-bar i { display: block; height: 100%; background: var(--data, var(--muted)) }
+.li.rel .d { flex-wrap: wrap }
+.rel-score { margin-left: auto; color: var(--muted) }
+.li.rel .rel-then { -webkit-line-clamp: 4; font-style: italic }

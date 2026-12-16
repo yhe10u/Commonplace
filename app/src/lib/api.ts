@@ -17,7 +17,11 @@ export interface JournalStats {
   streak: number; bestStreak: number; entries: number; words: number;
   moodAvg30: number | null; energyAvg30: number | null; writtenToday: boolean;
 }
-export interface Template { name: string; path: string; icon: string }
+export interface Template { name: string; path: string; icon: string; isDefault: boolean }
+export interface JournalFilter { query?: string; from?: string; to?: string; tags?: string[]; limit?: number }
+export interface Related { date: string; title: string; score: number; then: string; now: string }
+export interface IdeasStatus { enabled: boolean; state: "off" | "loading" | "indexing" | "ready" | "error"; done: number; total: number; error: string }
+export interface TemplateDoc { name: string; icon: string; body: string }
 export interface SearchHit { path: string; module: string; title: string; date: string | null; snippet: string }
 export interface Backlink { path: string; module: string; title: string; date: string | null; snippet: string }
 export interface LinkTarget { module: string; path: string | null; key: string; label: string }
@@ -116,6 +120,16 @@ export const api = {
   onThisDay: (date: string) => invoke<EntrySummary[]>("journal_on_this_day", { date }),
   templates: () => invoke<Template[]>("journal_templates"),
   applyTemplate: (name: string, date: string) => invoke<string>("journal_apply_template", { name, date }),
+  journalFind: (filter: JournalFilter) => invoke<EntrySummary[]>("journal_find", { filter }),
+  journalTags: () => invoke<[string, number][]>("journal_tags"),
+  ideasStatus: () => invoke<IdeasStatus>("ideas_status"),
+  ideasStart: () => invoke<void>("ideas_start"),
+  ideasRelated: (date: string, body: string) => invoke<Related[]>("ideas_related", { date, body }),
+  ideasSearch: (query: string) => invoke<Related[]>("ideas_search", { query }),
+  templateGet: (name: string) => invoke<TemplateDoc>("journal_template_get", { name }),
+  templateSave: (old: string | null, template: TemplateDoc) => invoke<string>("journal_template_save", { old, template }),
+  templateDelete: (name: string) => invoke<void>("journal_template_delete", { name }),
+  templateDefault: (name: string) => invoke<void>("journal_template_default", { name }),
   search: (query: string, module?: string, limit?: number) => invoke<SearchHit[]>("search", { query, module, limit }),
 
   backlinks: (path: string) => invoke<Backlink[]>("backlinks", { path }),

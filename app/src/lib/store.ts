@@ -141,3 +141,14 @@ export const startWatching = () =>
     setExternalChange({ paths: e.payload.paths, at: Date.now() });
     bump();
   });
+
+// ---------- sidebar: kept open, kept collapsed, or opens when the pointer comes near ----------
+export type SideMode = "open" | "collapsed" | "auto";
+export const SIDE_MODES: { id: SideMode; label: string }[] = [
+  { id: "open", label: "Keep open" },
+  { id: "collapsed", label: "Keep collapsed" },
+  { id: "auto", label: "Open on hover" },
+];
+const sideSaved = localStorage.getItem("ltms-side") as SideMode | null;
+export const [sideMode, setSideModeSignal] = createSignal<SideMode>(sideSaved && ["open", "collapsed", "auto"].includes(sideSaved) ? sideSaved : "open");
+export const setSideMode = (m: SideMode) => { setSideModeSignal(m); localStorage.setItem("ltms-side", m); };

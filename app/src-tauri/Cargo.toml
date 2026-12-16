@@ -40,6 +40,7 @@ sha2 = "0.11.3"
 base64 = "0.23.1"
 getrandom = "0.4.4"
 keyring = { version = "3", features = ["apple-native"] }
+fastembed = { version = "7.8.2", default-features = false, features = ["onnx", "ort-download-binaries-native-tls", "hf-hub-native-tls", "onig"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
