@@ -28,12 +28,16 @@ export default function Sidebar() {
   const onMove = (e: MouseEvent) => {
     if (sideMode() !== "auto") return;
     if (e.clientX <= 10) { clearTimeout(closeTimer); setPeek(true); }
-    else if (peek() && e.clientX > 290) {
+    else if (peek() && e.clientX > 250) {
+      // the further the pointer has gone, the sooner it closes: right past
+      // the edge waits a moment (in case you're coming back), far away is instant
       clearTimeout(closeTimer);
-      closeTimer = window.setTimeout(() => setPeek(false), 180);
+      const wait = Math.max(0, 120 - (e.clientX - 250));
+      if (wait === 0) setPeek(false);
+      else closeTimer = window.setTimeout(() => setPeek(false), wait);
     } else if (peek()) clearTimeout(closeTimer);
   };
-  const onLeaveWindow = (e: MouseEvent) => { if (!e.relatedTarget && e.clientX > 290) setPeek(false); };
+  const onLeaveWindow = (e: MouseEvent) => { if (!e.relatedTarget && e.clientX > 250) setPeek(false); };
   onMount(() => { window.addEventListener("mousemove", onMove); document.addEventListener("mouseout", onLeaveWindow); });
   onCleanup(() => { window.removeEventListener("mousemove", onMove); document.removeEventListener("mouseout", onLeaveWindow); clearTimeout(closeTimer); });
   const modeIcon = () => (sideMode() === "open" ? PanelLeftClose : sideMode() === "auto" ? PanelLeftDashed : PanelLeft);

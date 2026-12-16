@@ -350,7 +350,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .notes-area { width: 100%; min-height: 90px; background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; outline: none; resize: vertical; font: 13px/1.5 var(--sans) }
 
 /* ================= settings ================= */
-.settings { max-width: 720px }
+.settings { max-width: 900px }
 .settings .card { padding: 18px 20px; margin-bottom: 14px }
 .settings h3 { font: 600 16px var(--serif); margin-bottom: 4px }
 .settings p { color: var(--muted); font-size: 12.5px; margin-bottom: 12px }
@@ -750,7 +750,9 @@ body.capture-body { background: var(--panel) }
 .vault-row .vault-badge { flex: 1; min-width: 0; margin-bottom: 0 }
 .side-mode { flex: none; color: var(--faint) }
 .side-mode:hover { color: var(--text) }
-.app.side-mini .side.peek { width: 232px; box-shadow: 0 10px 30px rgba(0,0,0,.18) }
+.app.side-mini .side.peek { width: 232px; box-shadow: 0 10px 30px rgba(0,0,0,.18); transition-duration: .14s }
+/* closing is quicker than opening */
+.app.side-mini .side:not(.peek) { transition-duration: .08s }
 .side.mini { padding-left: 8px; padding-right: 8px }
 .side.mini .vault-row { flex-direction: column; gap: 6px }
 .side.mini .vault-badge { padding: 4px; justify-content: center }
