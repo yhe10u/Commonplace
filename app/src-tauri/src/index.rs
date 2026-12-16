@@ -115,6 +115,16 @@ pub fn rel_path(root: &Path, abs: &Path) -> Option<String> {
 /// Index one file if it changed since it was last indexed.
 /// Returns true when the index changed.
 pub fn index_file(conn: &Connection, root: &Path, rel: &str, reg: &Registry) -> Result<bool> {
+    index_file_if(conn, root, rel, reg, false)
+}
+
+/// Index one file the app itself just wrote. Two writes within the same
+/// millisecond leave the same mtime, so the "unchanged" check can't be trusted.
+pub fn reindex_file(conn: &Connection, root: &Path, rel: &str, reg: &Registry) -> Result<bool> {
+    index_file_if(conn, root, rel, reg, true)
+}
+
+fn index_file_if(conn: &Connection, root: &Path, rel: &str, reg: &Registry, force: bool) -> Result<bool> {
     let Some(module) = module_for(rel, reg) else { return Ok(false) };
     let abs = root.join(rel);
     let Some(mtime) = mtime_of(&abs) else { return remove_file(conn, rel) };
@@ -123,7 +133,7 @@ pub fn index_file(conn: &Connection, root: &Path, rel: &str, reg: &Registry) -> 
     let known: Option<(i64, String)> = conn
         .query_row("SELECT mtime, module FROM files WHERE path=?1", [rel], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
-    if known.as_ref().is_some_and(|(m, md)| *m == mtime && *md == module) {
+    if !force && known.as_ref().is_some_and(|(m, md)| *m == mtime && *md == module) {
         return Ok(false);
     }
     let content = fs::read_to_string(&abs).unwrap_or_default();

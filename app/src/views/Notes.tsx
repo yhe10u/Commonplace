@@ -1,8 +1,8 @@
 // Notes / Zettelkasten: atomic Markdown notes with types, an inbox for fleeting
 // captures, backlinks, unlinked mentions, Luhmann sequences and a local graph.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import { api, type Note, type NoteKind, type NoteSummary } from "../lib/api";
-import { relative, ymd } from "../lib/dates";
+import { api, type Note, type NoteKind, type NoteSummary, type Template } from "../lib/api";
+import { addDays, dateWithYear, distance, isoWeek, MONTHS, parse, relative, shortDate, today, weekStart, ymd } from "../lib/dates";
 import {
   bump, dataVersion, externalChange, fail, followLink, openJournal, openHabit, openNote, route, setCaptureOpen, setRoute, toast,
 } from "../lib/store";
@@ -14,6 +14,9 @@ import { ask, askText } from "../components/Dialog";
 import { G } from "../components/Icon";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "lucide-solid";
 import { startPointerDrag } from "../lib/drag";
+import TemplateEditor from "../components/TemplateEditor";
+import { makeLayout } from "../components/Layout";
+import { closeness, ideas, turnOnIdeas, useIdeas } from "../lib/ideas";
 
 export const KIND_LABEL: Record<NoteKind, string> = { fleeting: "Fleeting", literature: "Literature", permanent: "Permanent", moc: "Map of content" };
 const KIND_HELP: Record<NoteKind, string> = {
@@ -30,9 +33,28 @@ const FILTERS: { key: string; label: string; kind?: NoteKind }[] = [
   { key: "moc", label: "Maps", kind: "moc" },
 ];
 
-export const newNote = async (kind: NoteKind = "permanent", folder?: string) => {
+// ---------- layout: column widths and which panels show ----------
+const WIDGETS = [
+  { id: "types", label: "Note types", side: "left" },
+  { id: "find", label: "Search and filters", side: "left" },
+  { id: "folders", label: "Folders and notes", side: "left" },
+  { id: "echoes", label: "Thought this before", side: "right" },
+  { id: "graph", label: "Local graph", side: "right" },
+  { id: "mentions", label: "Linked mentions", side: "right" },
+  { id: "unlinked", label: "Unlinked mentions", side: "right" },
+  { id: "related", label: "Related, not linked yet", side: "right" },
+  { id: "sequence", label: "Sequence", side: "right" },
+  { id: "templates", label: "Templates", side: "right" },
+] as const;
+const layout = makeLayout("notes", WIDGETS, { left: 260, right: 280 });
+
+/** Create a note and open it. It starts from `template`, or from the one set
+ *  for new notes (Blank unless you picked another). */
+export const newNote = async (kind: NoteKind = "permanent", folder?: string, template?: string) => {
   try {
-    const n = await api.noteCreate("", kind, undefined, folder);
+    const name = template ?? (await api.templates("note")).find((t) => t.isDefault)?.name ?? "Blank";
+    const body = name === "Blank" ? "" : await api.noteTemplate(name, "");
+    const n = await api.noteCreate("", kind, body, folder);
     bump();
     openNote(n.path);
     setTimeout(() => {
@@ -65,8 +87,8 @@ const openFolder = (f: string) => {
 
 export default function Notes() {
   const filter = () => route().filter ?? "all";
-  const [tag, setTag] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal("");
+  const { shown, showSide, wrap, Handle, Menu } = layout;
   const [note, setNote] = createSignal<Note | null>(null);
   const [titleDraft, setTitleDraft] = createSignal("");
   const [editorKey, setEditorKey] = createSignal("");
@@ -151,9 +173,112 @@ export default function Notes() {
 
   // ---------- data ----------
   const kindFilter = () => FILTERS.find((f) => f.key === filter())?.kind;
-  const [list] = createResource(() => [filter(), tag(), dataVersion()] as const, ([, t]) => api.notes(kindFilter(), t ?? undefined));
+  const [list] = createResource(() => [filter(), dataVersion()] as const, () => api.notes(kindFilter()));
   const [counts] = createResource(dataVersion, () => api.noteCounts());
-  const [hits] = createResource(() => (query().trim().length >= 2 ? query().trim() : null), (q) => api.search(q, "note", 40));
+
+  // ---------- filters: words or meaning, a year / month / week, tags ----------
+  const [mode, setMode] = createSignal<"words" | "meaning">("words");
+  const [period, setPeriod] = createSignal<"any" | "year" | "month" | "week">("any");
+  const [anchor, setAnchor] = createSignal(today());
+  const [tagsOn, setTagsOn] = createSignal<string[]>([]);
+  const [allTags, setAllTags] = createSignal(false);
+  const [tagList] = createResource(dataVersion, () => api.notesTags());
+  const span = (): { from?: string; to?: string; label: string } => {
+    const a = anchor();
+    const y = a.slice(0, 4);
+    switch (period()) {
+      case "year": return { from: `${y}-01-01`, to: `${y}-12-31`, label: y };
+      case "month": { const m = a.slice(0, 7); return { from: `${m}-01`, to: addDays(addDays(`${m}-01`, 31).slice(0, 7) + "-01", -1), label: `${MONTHS[parse(a).getMonth()]} ${y}` }; }
+      case "week": { const s = weekStart(a); return { from: s, to: addDays(s, 6), label: `Week ${isoWeek(a)} · ${shortDate(s).replace(/^\w+, /, "")} – ${shortDate(addDays(s, 6)).replace(/^\w+, /, "")}, ${s.slice(0, 4)}` }; }
+      default: return { label: "" };
+    }
+  };
+  const stepPeriod = (n: number) => {
+    const a = parse(anchor());
+    if (period() === "year") a.setFullYear(a.getFullYear() + n);
+    else if (period() === "month") { a.setDate(1); a.setMonth(a.getMonth() + n); }
+    else a.setDate(a.getDate() + 7 * n);
+    setAnchor(ymd(a));
+  };
+  const pickPeriod = (p: "any" | "year" | "month" | "week") => { setPeriod(p); setAnchor(note()?.created || today()); };
+  const toggleTag = (t: string) => setTagsOn(tagsOn().includes(t) ? tagsOn().filter((x) => x !== t) : [...tagsOn(), t]);
+  const filtering = () => shown("find") && (query().trim().length >= 2 || period() !== "any" || tagsOn().length > 0);
+  const clearFilters = () => { setQuery(""); setPeriod("any"); setTagsOn([]); };
+  const visibleTags = () => {
+    const all = tagList() ?? [];
+    const top = allTags() ? all : all.slice(0, 8);
+    // a chosen tag stays visible even when it isn't among the top ones
+    return top.concat(tagsOn().filter((t) => !top.some(([x]) => x === t)).map((t) => [t, 0] as [string, number]));
+  };
+  const [found] = createResource(
+    () => (filtering() ? { q: query().trim(), m: mode(), ...span(), tags: tagsOn(), kind: kindFilter(), v: dataVersion() } : null),
+    (f): Promise<NoteSummary[]> => (async () => {
+      const rest = { from: f.from, to: f.to, tags: f.tags, kind: f.kind };
+      if (f.m === "meaning" && f.q.length >= 2) {
+        const [hits, allowed] = await Promise.all([api.ideasSearch(f.q, "note"), api.notesFind(rest)]);
+        const byPath = new Map(allowed.map((n) => [n.path, n]));
+        return hits.flatMap((h) => { const n = byPath.get(h.path); return n ? [{ ...n, excerpt: `«${h.then}»` }] : []; });
+      }
+      return api.notesFind({ query: f.q.length >= 2 ? f.q : "", ...rest });
+    })().catch((e) => { fail(e); return [] as NoteSummary[]; }),
+  );
+
+  // ---------- idea engine: notes and journal days with the same idea ----------
+  useIdeas();
+  // re-ask a moment after typing stops, so the list follows what you write
+  const [relKey, setRelKey] = createSignal<{ path: string; body: string } | null>(null);
+  let relTimer: number | undefined;
+  createEffect(on(() => [note()?.path, note()?.body, ideas()?.state] as const, ([p, b, st]) => {
+    clearTimeout(relTimer);
+    if (!p || st !== "ready") return;
+    relTimer = window.setTimeout(() => setRelKey({ path: p, body: b ?? "" }), relKey()?.path === p ? 1500 : 0);
+  }));
+  onCleanup(() => clearTimeout(relTimer));
+  // a failed lookup shows as "nothing close" instead of breaking the page
+  const [echoes] = createResource(relKey, (k) => api.ideasRelatedNote(k.path, k.body).catch((e) => { console.error(e); return []; }));
+
+  // ---------- templates ----------
+  const [templates] = createResource(dataVersion, () => api.templates("note"));
+  const [editing, setEditing] = createSignal<{ name: string | null; isDefault: boolean } | null>(null);
+  const applyTemplate = async (name: string) => {
+    const n = note();
+    if (!n) return;
+    try {
+      const body = name === "Blank" ? "" : await api.noteTemplate(name, n.title);
+      const empty = !n.body.trim();
+      if (!body.trim()) {
+        if (empty) return;
+        if (!(await ask({ title: "Clear this note?", message: "The blank template empties the note's text. Title, type and tags stay.", ok: "Clear", danger: true }))) return;
+      }
+      if (empty || !body.trim()) {
+        setNote({ ...n, body });
+        setEditorKey(`${n.path}:${Date.now()}`);
+        change({ body });
+      } else {
+        editorApi?.insert(`\n${body}`);
+      }
+    } catch (e) { fail(e); }
+  };
+  const templateMenu = (ev: MouseEvent, t: Template) => openMenu(ev, [
+    ...(t.path ? [{ label: "Edit…", icon: "✎", action: () => setEditing({ name: t.name, isDefault: t.isDefault }) }] : []),
+    { label: t.isDefault ? "New notes start with this" : "Use for new notes", icon: t.isDefault ? "✓" : "＋", action: async () => {
+      if (t.isDefault) return;
+      try { await api.templateDefault(t.name, "note"); bump(); toast(`New notes start with ${t.name}`); } catch (e) { fail(e); }
+    } },
+    ...(t.path ? [{ sep: true, label: "" }, { label: "Delete…", icon: "🗑", danger: true, action: async () => {
+      if (!(await ask({ title: `Delete "${t.name}"?`, message: "The template file moves to your vault's .ltms/trash folder.", ok: "Delete", danger: true }))) return;
+      try { await api.templateDelete(t.name, "note"); bump(); } catch (e) { fail(e); }
+    } }] : []),
+  ]);
+  const newMenu = (ev: MouseEvent) => openMenu(ev, [
+    ...(templates() ?? []).map((t) => ({
+      label: t.isDefault ? `${t.name} (new notes)` : t.name,
+      icon: t.path ? t.icon || "·" : "▢",
+      action: () => newNote("permanent", undefined, t.name),
+    })),
+    { sep: true, label: "" },
+    { label: "New template…", icon: "＋", action: () => setEditing({ name: null, isDefault: false }) },
+  ]);
   const pathKey = () => (note() ? `${note()!.path}|${dataVersion()}` : null);
   const [backlinks] = createResource(pathKey, (k) => api.backlinks(k.split("|")[0]));
   const [unlinked] = createResource(pathKey, (k) => api.noteUnlinked(k.split("|")[0]));
@@ -167,7 +292,7 @@ export default function Notes() {
   createEffect(on(() => note()?.path, (p) => { if (p) openFolder(folderOf(p)); }));
 
   // ---------- folders ----------
-  const filtered = () => !!(kindFilter() || tag());
+  const filtered = () => !!kindFilter();
   type Tree = { path: string; folders: Tree[]; notes: NoteSummary[]; count: number };
   const tree = createMemo<Tree>(() => {
     const nodes = new Map<string, Tree>();
@@ -187,7 +312,7 @@ export default function Notes() {
     count(node(""));
     const sort = (t: Tree) => { t.folders.sort((a, b) => folderName(a.path).localeCompare(folderName(b.path))); t.folders.forEach(sort); };
     sort(node(""));
-    // while filtering by type or tag, hide folders with nothing that matches
+    // while showing one type, hide folders with nothing of that type
     const prune = (t: Tree) => { t.folders = t.folders.filter((c) => (prune(c), c.count > 0)); };
     if (filtered()) prune(node(""));
     return node("");
@@ -364,15 +489,21 @@ export default function Notes() {
       <div class="top">
         <div><h1>Notes</h1><div class="sub">{counts()?.total ?? 0} notes · {counts()?.byKind.fleeting ?? 0} in the inbox · one Markdown file per idea</div></div>
         <div class="acts">
+          <Show when={filter() !== "graph"}><Menu /></Show>
           <button class={`btn ${filter() === "graph" ? "on" : ""}`} onClick={() => setRoute({ ...route(), filter: filter() === "graph" ? "all" : "graph", note: undefined })} title="Map of every page and link"><G c="◎" /> Graph</button>
           <button class="btn" onClick={() => setCaptureOpen(true)} title="⌘⇧N"><G c="✦" /> Capture</button>
-          <button class="btn pri" onClick={() => newNote()} title="⌘N"><G c="＋" /> New note</button>
+          <span class="split">
+            <button class="btn pri" onClick={() => newNote()} title="⌘N"><G c="＋" /> New note</button>
+            <button class="btn pri" onClick={newMenu} title="New note from a template"><G c="▾" /></button>
+          </span>
         </div>
       </div>
       <Show when={filter() === "graph"}><GraphView /></Show>
-      <div class="jwrap" style={filter() === "graph" ? { display: "none" } : undefined}>
-        {/* ---------- left: filters + list ---------- */}
+      <div class={wrap().class} style={{ ...wrap().style, ...(filter() === "graph" ? { display: "none" } : {}) }}>
+        {/* ---------- left: types, filters, folders ---------- */}
+        <Show when={showSide("left")}>
         <div class="jcol jlist">
+          <Show when={shown("types")}>
           <div class="nfilters">
             <For each={FILTERS}>
               {(f) => (
@@ -384,16 +515,42 @@ export default function Notes() {
               )}
             </For>
           </div>
-          <Show when={counts()?.tags.length}>
-            <div class="tagcloud">
-              <For each={counts()!.tags.slice(0, 14)}>
-                {([t, n]) => <button class={tag() === t ? "on" : ""} onClick={() => setTag(tag() === t ? null : t)}>#{t} <span>{n}</span></button>}
+          </Show>
+          <Show when={shown("find")}>
+          <div class="jfind">
+            <div class="jfind-q">
+              <input class="input" placeholder={mode() === "meaning" ? "⌕ Describe an idea…" : "⌕ Search notes…"} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+              <Show when={ideas()?.state === "ready" || ideas()?.state === "indexing"}>
+                <div class="seg jfind-mode">
+                  <button class={mode() === "words" ? "on" : ""} title="Find these words" onClick={() => setMode("words")}>Words</button>
+                  <button class={mode() === "meaning" ? "on" : ""} title="Find notes about this, in any words" onClick={() => setMode("meaning")}>Meaning</button>
+                </div>
+              </Show>
+            </div>
+            <div class="jfind-period" title="When the note was written">
+              <For each={[["any", "Any time"], ["year", "Year"], ["month", "Month"], ["week", "Week"]] as const}>
+                {([id, label]) => <button class={period() === id ? "on" : ""} onClick={() => pickPeriod(id)}>{label}</button>}
               </For>
             </div>
+            <Show when={period() !== "any"}>
+              <div class="jfind-step">
+                <button class="icon-btn" title="Earlier" onClick={() => stepPeriod(-1)}><G c="‹" /></button>
+                <span>{span().label}</span>
+                <button class="icon-btn" title="Later" onClick={() => stepPeriod(1)}><G c="›" /></button>
+              </div>
+            </Show>
+            <Show when={tagList()?.length}>
+              <div class="jfind-tags">
+                <For each={visibleTags()}>
+                  {([t, n]) => <button class={`chip ${tagsOn().includes(t) ? "on" : ""}`} onClick={() => toggleTag(t)}>#{t}<Show when={n}><span class="faint"> {n}</span></Show></button>}
+                </For>
+                <Show when={tagList()!.length > 8}><button class="chip ghost" onClick={() => setAllTags(!allTags())}>{allTags() ? "fewer" : `+${tagList()!.length - 8} more`}</button></Show>
+              </div>
+            </Show>
+          </div>
           </Show>
-          <input class="input" placeholder="⌕ Search notes…" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
-          <Show when={query().trim().length >= 2} fallback={
-            <>
+          <Show when={filtering()} fallback={
+            <Show when={shown("folders")}>
               <div class={`nf-head ${dropOn() === "folder:" ? "drop" : ""}`} data-drop="folder:">
                 <span>Folders</span>
                 <button class="icon-btn" title="New folder" onClick={() => newFolder()}><FolderPlus size={15} /></button>
@@ -401,18 +558,27 @@ export default function Notes() {
               <For each={tree().folders}>{(t) => <FolderNode t={t} />}</For>
               <For each={tree().notes}>{(n) => <NoteRow n={n} />}</For>
               <Show when={!list()?.length}><div class="empty">{filter() === "inbox" ? "Inbox zero. Capture ideas with ⌘⇧N." : "No notes here yet."}</div></Show>
-            </>
+            </Show>
           }>
-            <For each={hits()} fallback={<div class="empty">No matches</div>}>
+            <div class="jfind-count">
+              <span>{found.loading ? "Searching…" : `${found()?.length ?? 0} ${found()?.length === 1 ? "note" : "notes"}`}</span>
+              <button class="btn ghost sm" onClick={clearFilters}>Clear</button>
+            </div>
+            <For each={found()} fallback={<Show when={!found.loading}><div class="empty">No matches</div></Show>}>
               {(h) => (
-                <div role="button" tabindex="0" class="li" onClick={() => openNote(h.path, filter())}>
+                <div role="button" tabindex="0" class={`li ${h.path === note()?.path ? "on" : ""}`} onClick={() => openNote(h.path, filter())}>
+                  <div class="d"><i class="kdot" style={{ background: kindColor(h.kind) }} />{dateWithYear(h.created)}
+                    <Show when={h.seq}><span class="seq">{h.seq}</span></Show>
+                  </div>
                   <div class="t">{h.title}</div>
-                  <div class="x">{hl(h.snippet)}</div>
+                  <div class="x">{h.excerpt ? hl(h.excerpt) : <span class="faint">Empty</span>}</div>
                 </div>
               )}
             </For>
           </Show>
         </div>
+        <Handle side="left" />
+        </Show>
 
         {/* ---------- center: the note ---------- */}
         <div class="editor-col">
@@ -491,8 +657,50 @@ export default function Notes() {
         </div>
 
         {/* ---------- right: connections ---------- */}
+        <Show when={showSide("right")}>
+        <Handle side="right" />
         <div class="jcol jside">
           <Show when={note()} fallback={<div class="card" style={{ padding: "14px" }}><div class="card-h">Connections</div><div class="faint" style={{ "font-size": "12px" }}>Open a note to see what links to it, what mentions it, and its neighbourhood.</div></div>}>
+            <Show when={shown("echoes")}>
+            <div class="card">
+              <div class="card-h"><G c="✦" /> Thought this before
+                <Show when={ideas()?.state === "ready" && echoes()?.length}><span class="more">{echoes()!.length}</span></Show>
+              </div>
+              <Show when={ideas()?.state === "ready"} fallback={
+                <Show when={ideas()?.enabled && ideas()?.state !== "error"} fallback={
+                  <>
+                    <div class="faint rel-intro">Finds other notes and journal days with the same idea, even in different words.</div>
+                    <Show when={ideas()?.state === "error"}><div class="rel-err">{ideas()!.error}</div></Show>
+                    <button class="btn sm" onClick={turnOnIdeas}>{ideas()?.state === "error" ? "Try again" : "Turn on"}</button>
+                    <div class="faint rel-intro" style={{ "margin-top": "6px" }}>Downloads a 23 MB language model once. It runs on this Mac; your notes never leave it.</div>
+                  </>
+                }>
+                  <div class="faint rel-intro">
+                    {ideas()?.state === "loading" ? "Getting the language model ready…" : `Reading your notes and entries… ${ideas()?.done ?? 0} of ${ideas()?.total ?? 0}`}
+                  </div>
+                  <Show when={ideas()?.state === "indexing" && ideas()!.total}>
+                    <div class="rel-bar"><i style={{ width: `${(100 * ideas()!.done) / ideas()!.total}%` }} /></div>
+                  </Show>
+                </Show>
+              }>
+                <For each={echoes()} fallback={<div class="faint rel-intro">{echoes.loading ? "Looking…" : "Nothing close yet. Write a little more, or this may be a new thought."}</div>}>
+                  {(r) => (
+                    <div role="button" tabindex="0" class="li rel" title={`Lines up with what you wrote here: “${r.now}”`}
+                      onClick={() => (r.module === "journal" ? openJournal(r.date) : openNote(r.path))}>
+                      <div class="d">{r.module === "journal" ? "Journal" : "Note"} · {dateWithYear(r.date)}
+                        <Show when={note()!.created && r.date}> · {distance(r.date, note()!.created)}</Show>
+                        <span class="rel-score">{closeness(r.score)}</span>
+                      </div>
+                      <Show when={r.title}><div class="t">{r.title}</div></Show>
+                      <div class="x rel-then">“{r.then}”</div>
+                    </div>
+                  )}
+                </For>
+              </Show>
+            </div>
+            </Show>
+
+            <Show when={shown("graph")}>
             <div class="card">
               <div class="card-h"><G c="◎" /> Local graph<span class="more">2 links deep</span></div>
               <Show when={graph()?.nodes.length && graph()!.nodes.length > 1} fallback={<div class="faint" style={{ "font-size": "12px" }}>No links yet. Link this note to others with [[…]].</div>}>
@@ -500,7 +708,9 @@ export default function Notes() {
                 <div class="graph-legend"><For each={GRAPH_LEGEND}>{([k, l]) => <span><i style={{ background: kindColor(k) }} />{l}</span>}</For></div>
               </Show>
             </div>
+            </Show>
 
+            <Show when={shown("mentions")}>
             <div class="card">
               <div class="card-h"><G c="↙" /> Linked mentions<span class="more">{backlinks()?.length ?? 0}</span></div>
               <For each={backlinks()} fallback={<div class="faint" style={{ "font-size": "12px" }}>Nothing links here yet.</div>}>
@@ -513,8 +723,9 @@ export default function Notes() {
                 )}
               </For>
             </div>
+            </Show>
 
-            <Show when={unlinked()?.length}>
+            <Show when={shown("unlinked") && unlinked()?.length}>
               <div class="card">
                 <div class="card-h"><G c="⋯" /> Unlinked mentions<span class="more">{unlinked()!.length}</span></div>
                 <For each={unlinked()}>
@@ -529,9 +740,9 @@ export default function Notes() {
               </div>
             </Show>
 
-            <Show when={related()?.length}>
+            <Show when={shown("related") && related()?.length}>
               <div class="card">
-                <div class="card-h"><G c="✦" /> Related<span class="more">not linked yet</span></div>
+                <div class="card-h"><G c="⌁" /> Related<span class="more">shared words, not linked yet</span></div>
                 <For each={related()}>
                   {(r) => (
                     <div class="li" style={{ cursor: "default" }}>
@@ -546,6 +757,7 @@ export default function Notes() {
               </div>
             </Show>
 
+            <Show when={shown("sequence")}>
             <div class="card">
               <div class="card-h"><G c="↳" /> Sequence</div>
               <Show when={sequence()?.parent}>
@@ -559,9 +771,39 @@ export default function Notes() {
               </Show>
               <button class="btn sm" onClick={continueThought}><G c="↳" /> Continue this thought</button>
             </div>
+            </Show>
+
+            <Show when={shown("templates")}>
+            <div class="card">
+              <div class="card-h">
+                <G c="☰" /> Templates
+                <span class="more">
+                  <button class="icon-btn" title="Show the Templates folder in Finder" onClick={() => api.reveal("Templates")}><G c="📁" /></button>
+                  <button class="icon-btn" title="New template" onClick={() => setEditing({ name: null, isDefault: false })}><G c="＋" /></button>
+                </span>
+              </div>
+              <For each={templates()}>
+                {(t) => (
+                  <div class="tpl-row" onContextMenu={(ev) => templateMenu(ev, t)}>
+                    <button class="tpl" onClick={() => applyTemplate(t.name)} title={t.path ? `Add "${t.name}" to this note` : "Empty the note"}>
+                      <span class="tpl-ic">{t.path ? t.icon || "·" : "▢"}</span>
+                      <span class="tpl-nm">{t.name}</span>
+                      <Show when={t.isDefault}><span class="tpl-def">new notes</span></Show>
+                    </button>
+                    <button class="icon-btn tpl-more" title="More" onClick={(ev) => templateMenu(ev, t)}><G c="⋯" /></button>
+                  </div>
+                )}
+              </For>
+              <Show when={(templates()?.length ?? 0) < 2}>
+                <div class="faint" style={{ "font-size": "11.5px", "margin-top": "6px" }}>Make one for notes you write often, like a book or a person. Press ＋.</div>
+              </Show>
+            </div>
+            </Show>
           </Show>
         </div>
+        </Show>
       </div>
+      <Show when={editing()}>{(ed) => <TemplateEditor target="note" name={ed().name} isDefault={ed().isDefault} onClose={() => setEditing(null)} />}</Show>
     </section>
   );
 }

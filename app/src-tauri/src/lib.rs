@@ -166,8 +166,23 @@ fn journal_on_this_day(state: State<AppState>, date: String) -> Res<Vec<journal:
 }
 
 #[tauri::command]
-fn journal_templates(state: State<AppState>) -> Res<Vec<journal::Template>> {
-    journal::templates(&*state.vault()?).map_err(err)
+fn journal_templates(state: State<AppState>, target: Option<String>) -> Res<Vec<journal::Template>> {
+    journal::templates_for(&*state.vault()?, target.as_deref().unwrap_or("journal")).map_err(err)
+}
+
+#[tauri::command]
+fn note_template(state: State<AppState>, name: String, title: String) -> Res<String> {
+    Ok(journal::note_template(&*state.vault()?, &name, &title))
+}
+
+#[tauri::command]
+fn notes_find(state: State<AppState>, filter: notes::Filter) -> Res<Vec<notes::NoteSummary>> {
+    notes::find(&*state.vault()?, &filter).map_err(err)
+}
+
+#[tauri::command]
+fn notes_tags(state: State<AppState>) -> Res<Vec<(String, i64)>> {
+    notes::tags(&*state.vault()?).map_err(err)
 }
 
 #[tauri::command]
@@ -186,18 +201,18 @@ fn journal_template_get(state: State<AppState>, name: String) -> Res<journal::Te
 }
 
 #[tauri::command]
-fn journal_template_save(state: State<AppState>, old: Option<String>, template: journal::TemplateDoc) -> Res<String> {
-    journal::template_save(&*state.vault()?, old.as_deref(), &template).map_err(err)
+fn journal_template_save(state: State<AppState>, old: Option<String>, template: journal::TemplateDoc, target: Option<String>) -> Res<String> {
+    journal::template_save_for(&*state.vault()?, target.as_deref().unwrap_or("journal"), old.as_deref(), &template).map_err(err)
 }
 
 #[tauri::command]
-fn journal_template_delete(state: State<AppState>, name: String) -> Res<()> {
-    journal::template_delete(&*state.vault()?, &name).map_err(err)
+fn journal_template_delete(state: State<AppState>, name: String, target: Option<String>) -> Res<()> {
+    journal::template_delete_for(&*state.vault()?, target.as_deref().unwrap_or("journal"), &name).map_err(err)
 }
 
 #[tauri::command]
-fn journal_template_default(state: State<AppState>, name: String) -> Res<()> {
-    journal::set_default_template(&*state.vault()?, &name).map_err(err)
+fn journal_template_default(state: State<AppState>, name: String, target: Option<String>) -> Res<()> {
+    journal::set_default_for(&*state.vault()?, target.as_deref().unwrap_or("journal"), &name).map_err(err)
 }
 
 #[tauri::command]
@@ -927,6 +942,9 @@ pub fn run() {
             ideas_related,
             ideas_search,
             journal_tags,
+            note_template,
+            notes_find,
+            notes_tags,
             journal_template_save,
             journal_template_delete,
             journal_template_default,
@@ -1043,16 +1061,28 @@ fn ideas_start(app: AppHandle, state: State<AppState>) -> Res<()> {
 }
 
 #[tauri::command]
-async fn ideas_related(state: State<'_, AppState>, date: String, body: String) -> Res<Vec<ideas::Related>> {
+async fn ideas_related(
+    state: State<'_, AppState>,
+    date: Option<String>,
+    path: Option<String>,
+    body: String,
+    only: Option<String>,
+) -> Res<Vec<ideas::Related>> {
     let v = state.vault()?;
     ideas::refresh_in_background(v.clone());
-    tauri::async_runtime::spawn_blocking(move || ideas::related(&v, &date, &body, 6)).await.map_err(err)?.map_err(err)
+    // a journal day is asked for by its date, a note by its path
+    let path = match (path, date) {
+        (Some(p), _) => p,
+        (None, Some(d)) => journal::path_for(journal::parse_date(&d).map_err(err)?),
+        (None, None) => String::new(),
+    };
+    tauri::async_runtime::spawn_blocking(move || ideas::related(&v, &path, &body, only.as_deref(), 6)).await.map_err(err)?.map_err(err)
 }
 
 #[tauri::command]
-async fn ideas_search(state: State<'_, AppState>, query: String) -> Res<Vec<ideas::Related>> {
+async fn ideas_search(state: State<'_, AppState>, query: String, only: Option<String>) -> Res<Vec<ideas::Related>> {
     let v = state.vault()?;
-    tauri::async_runtime::spawn_blocking(move || ideas::search(&v, &query, 40)).await.map_err(err)?.map_err(err)
+    tauri::async_runtime::spawn_blocking(move || ideas::search(&v, &query, only.as_deref(), 40)).await.map_err(err)?.map_err(err)
 }
 
 /// `ltms mcp`: the Claude (MCP) server on stdin/stdout. See mcp.rs.

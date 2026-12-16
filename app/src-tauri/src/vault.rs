@@ -118,7 +118,7 @@ impl Vault {
         self.touch(rel);
         fs::write(&tmp, content)?;
         fs::rename(&tmp, &abs)?;
-        self.index(rel)?;
+        index::reindex_file(&self.db(), &self.root, rel, &self.registry())?;
         Ok(())
     }
 

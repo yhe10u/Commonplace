@@ -19,7 +19,9 @@ export interface JournalStats {
 }
 export interface Template { name: string; path: string; icon: string; isDefault: boolean }
 export interface JournalFilter { query?: string; from?: string; to?: string; tags?: string[]; limit?: number }
-export interface Related { date: string; title: string; score: number; then: string; now: string }
+export interface Related { path: string; module: "journal" | "note"; date: string; title: string; score: number; then: string; now: string }
+export type TemplateTarget = "journal" | "note";
+export interface NoteFilter { query?: string; from?: string; to?: string; tags?: string[]; kind?: NoteKind }
 export interface IdeasStatus { enabled: boolean; state: "off" | "loading" | "indexing" | "ready" | "error"; done: number; total: number; error: string }
 export interface TemplateDoc { name: string; icon: string; body: string }
 export interface SearchHit { path: string; module: string; title: string; date: string | null; snippet: string }
@@ -59,7 +61,7 @@ export interface Note {
   seq: string; created: string; updated: number; body: string;
 }
 export interface NoteSummary {
-  path: string; title: string; kind: NoteKind; tags: string[]; seq: string; updated: number; excerpt: string; linksIn: number;
+  path: string; title: string; kind: NoteKind; tags: string[]; seq: string; updated: number; created: string; excerpt: string; linksIn: number;
 }
 export interface Mention { path: string; module: string; title: string; snippet: string }
 export interface GraphNode { path: string; title: string; module: string; kind: string; depth: number }
@@ -118,18 +120,22 @@ export const api = {
   journalRange: (from: string, to: string) => invoke<DayPoint[]>("journal_range", { from, to }),
   journalStats: (today: string) => invoke<JournalStats>("journal_stats", { today }),
   onThisDay: (date: string) => invoke<EntrySummary[]>("journal_on_this_day", { date }),
-  templates: () => invoke<Template[]>("journal_templates"),
+  templates: (target: TemplateTarget = "journal") => invoke<Template[]>("journal_templates", { target }),
+  noteTemplate: (name: string, title: string) => invoke<string>("note_template", { name, title }),
+  notesFind: (filter: NoteFilter) => invoke<NoteSummary[]>("notes_find", { filter }),
+  notesTags: () => invoke<[string, number][]>("notes_tags"),
   applyTemplate: (name: string, date: string) => invoke<string>("journal_apply_template", { name, date }),
   journalFind: (filter: JournalFilter) => invoke<EntrySummary[]>("journal_find", { filter }),
   journalTags: () => invoke<[string, number][]>("journal_tags"),
   ideasStatus: () => invoke<IdeasStatus>("ideas_status"),
   ideasStart: () => invoke<void>("ideas_start"),
-  ideasRelated: (date: string, body: string) => invoke<Related[]>("ideas_related", { date, body }),
-  ideasSearch: (query: string) => invoke<Related[]>("ideas_search", { query }),
+  ideasRelated: (date: string, body: string) => invoke<Related[]>("ideas_related", { date, body, only: "journal" }),
+  ideasRelatedNote: (path: string, body: string) => invoke<Related[]>("ideas_related", { path, body }),
+  ideasSearch: (query: string, only: "journal" | "note" = "journal") => invoke<Related[]>("ideas_search", { query, only }),
   templateGet: (name: string) => invoke<TemplateDoc>("journal_template_get", { name }),
-  templateSave: (old: string | null, template: TemplateDoc) => invoke<string>("journal_template_save", { old, template }),
-  templateDelete: (name: string) => invoke<void>("journal_template_delete", { name }),
-  templateDefault: (name: string) => invoke<void>("journal_template_default", { name }),
+  templateSave: (old: string | null, template: TemplateDoc, target: TemplateTarget = "journal") => invoke<string>("journal_template_save", { old, template, target }),
+  templateDelete: (name: string, target: TemplateTarget = "journal") => invoke<void>("journal_template_delete", { name, target }),
+  templateDefault: (name: string, target: TemplateTarget = "journal") => invoke<void>("journal_template_default", { name, target }),
   search: (query: string, module?: string, limit?: number) => invoke<SearchHit[]>("search", { query, module, limit }),
 
   backlinks: (path: string) => invoke<Backlink[]>("backlinks", { path }),

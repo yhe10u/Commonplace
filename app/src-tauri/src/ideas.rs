@@ -1,5 +1,5 @@
-//! "Thought this before": finds journal entries that share an idea with the one
-//! you are reading, even when the words differ.
+//! "Thought this before": finds journal entries and notes that share an idea
+//! with the one you are reading, even when the words differ.
 //!
 //! A small sentence model (all-MiniLM-L6-v2, quantized, about 23 MB) runs on
 //! this Mac. It turns each passage of an entry into a list of 384 numbers that
@@ -54,8 +54,21 @@ fn set_state(s: State) {
 }
 
 fn ensure_table(v: &Vault) -> Result<()> {
-    v.db().execute_batch(
-        "CREATE TABLE IF NOT EXISTS ideas(path TEXT NOT NULL, date TEXT NOT NULL, n INTEGER NOT NULL,
+    let db = v.db();
+    // tables from before notes were read have no `module` column: start them over
+    let has_module = db
+        .prepare("SELECT 1 FROM pragma_table_info('ideas') WHERE name='module'")
+        .and_then(|mut st| st.exists([]))
+        .unwrap_or(false);
+    let exists = db
+        .prepare("SELECT 1 FROM sqlite_master WHERE name='ideas'")
+        .and_then(|mut st| st.exists([]))
+        .unwrap_or(false);
+    if exists && !has_module {
+        db.execute_batch("DROP TABLE ideas;")?;
+    }
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS ideas(path TEXT NOT NULL, module TEXT NOT NULL, date TEXT NOT NULL, n INTEGER NOT NULL,
             text TEXT NOT NULL, hash TEXT NOT NULL, vec BLOB NOT NULL);
          CREATE INDEX IF NOT EXISTS ideas_path ON ideas(path);",
     )?;
@@ -235,26 +248,32 @@ pub fn refresh(v: &Vault) -> Result<()> {
     ensure_table(v)?;
     let (entries, known) = {
         let db = v.db();
-        let mut st = db.prepare("SELECT j.date, j.path, COALESCE(f.body,'') FROM journal j LEFT JOIN files f ON f.path=j.path")?;
-        let entries: Vec<(String, String, String)> =
-            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.flatten().collect();
+        let mut st = db.prepare(
+            "SELECT 'journal', j.date, j.path, COALESCE(f.body,'') FROM journal j LEFT JOIN files f ON f.path=j.path
+             UNION ALL
+             SELECT 'note', COALESCE(json_extract(fm,'$.created'), date(mtime,'unixepoch','localtime'), ''), path, body
+               FROM files WHERE module='note'",
+        )?;
+        let entries: Vec<(String, String, String, String)> =
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.flatten().collect();
         let mut st = db.prepare("SELECT path, hash FROM ideas GROUP BY path")?;
         let known: HashMap<String, String> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.flatten().collect();
         (entries, known)
     };
-    let live: std::collections::HashSet<&str> = entries.iter().map(|e| e.1.as_str()).collect();
+    let live: std::collections::HashSet<&str> = entries.iter().map(|e| e.2.as_str()).collect();
     {
         let db = v.db();
         for p in known.keys().filter(|p| !live.contains(p.as_str())) {
             db.execute("DELETE FROM ideas WHERE path=?1", params![p])?;
         }
     }
-    let todo: Vec<(String, String, Vec<String>, String)> = entries
+    let todo: Vec<(String, String, String, Vec<String>, String)> = entries
         .into_iter()
-        .filter_map(|(date, path, body)| {
+        .filter_map(|(module, date, path, body)| {
             let ps = passages(&body);
-            let h = hash(&ps);
-            (known.get(&path) != Some(&h)).then_some((date, path, ps, h))
+            // the date is part of the hash so a note's changed date is picked up
+            let h = hash(&[ps.clone(), vec![date.clone()]].concat());
+            (known.get(&path) != Some(&h)).then_some((module, date, path, ps, h))
         })
         .collect();
     {
@@ -266,18 +285,18 @@ pub fn refresh(v: &Vault) -> Result<()> {
             s.state = State::Indexing;
         }
     }
-    for (i, (date, path, ps, h)) in todo.iter().enumerate() {
+    for (i, (module, date, path, ps, h)) in todo.iter().enumerate() {
         let vecs = if ps.is_empty() { vec![] } else { embed(ps)? };
         let db = v.db();
         db.execute("DELETE FROM ideas WHERE path=?1", params![path])?;
         if ps.is_empty() {
             // remember the (empty) hash so the entry is not read again
-            db.execute("INSERT INTO ideas(path, date, n, text, hash, vec) VALUES (?1, ?2, -1, '', ?3, x'')", params![path, date, h])?;
+            db.execute("INSERT INTO ideas(path, module, date, n, text, hash, vec) VALUES (?1, ?2, ?3, -1, '', ?4, x'')", params![path, module, date, h])?;
         }
         for (n, (t, vec)) in ps.iter().zip(&vecs).enumerate() {
             db.execute(
-                "INSERT INTO ideas(path, date, n, text, hash, vec) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![path, date, n as i64, t, h, to_blob(vec)],
+                "INSERT INTO ideas(path, module, date, n, text, hash, vec) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![path, module, date, n as i64, t, h, to_blob(vec)],
             )?;
         }
         drop(db);
@@ -295,6 +314,10 @@ pub fn refresh(v: &Vault) -> Result<()> {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Related {
+    pub path: String,
+    /// "journal" or "note".
+    pub module: String,
+    /// The day of a journal entry, or the day a note was created.
     pub date: String,
     pub title: String,
     /// 0..1, how close the closest pair of passages is.
@@ -306,6 +329,8 @@ pub struct Related {
 }
 
 struct Stored {
+    path: String,
+    module: String,
     date: String,
     text: String,
     vec: Vec<f32>,
@@ -314,16 +339,18 @@ struct Stored {
 fn stored(v: &Vault) -> Result<Vec<Stored>> {
     ensure_table(v)?;
     let db = v.db();
-    let mut st = db.prepare("SELECT date, text, vec FROM ideas WHERE n >= 0")?;
+    let mut st = db.prepare("SELECT path, module, date, text, vec FROM ideas WHERE n >= 0")?;
     let rows = st.query_map([], |r| {
-        Ok(Stored { date: r.get(0)?, text: r.get(1)?, vec: from_blob(&r.get::<_, Vec<u8>>(2)?) })
+        Ok(Stored { path: r.get(0)?, module: r.get(1)?, date: r.get(2)?, text: r.get(3)?, vec: from_blob(&r.get::<_, Vec<u8>>(4)?) })
     })?;
     Ok(rows.flatten().collect())
 }
 
 fn titles(v: &Vault) -> HashMap<String, String> {
     let db = v.db();
-    let Ok(mut st) = db.prepare("SELECT date, title FROM journal") else { return HashMap::new() };
+    let Ok(mut st) = db.prepare(
+        "SELECT path, title FROM journal UNION ALL SELECT path, title FROM files WHERE module='note'",
+    ) else { return HashMap::new() };
     st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map(|r| r.flatten().collect()).unwrap_or_default()
 }
 
@@ -395,39 +422,50 @@ fn centered(v: &[f32], c: &[f32]) -> Vec<f32> {
     out
 }
 
-fn rank(v: &Vault, mine: &[(String, Vec<f32>)], skip_date: Option<&str>, min: f32, limit: usize) -> Result<Vec<Related>> {
-    let mut best: HashMap<String, (f32, String, String)> = HashMap::new();
+fn rank(v: &Vault, mine: &[(String, Vec<f32>)], skip_path: Option<&str>, only: Option<&str>, min: f32, limit: usize) -> Result<Vec<Related>> {
+    let mut best: HashMap<String, (f32, String, String, String, String)> = HashMap::new();
     let all = stored(v)?;
     let c = center(&all)?;
     let prep = |x: &[f32]| centered(x, &c);
     let mine: Vec<(String, Vec<f32>)> = mine.iter().map(|(t, q)| (t.clone(), prep(q))).collect();
     for s in all {
-        if Some(s.date.as_str()) == skip_date {
+        if Some(s.path.as_str()) == skip_path || only.is_some_and(|m| m != s.module) {
             continue;
         }
         let sv = prep(&s.vec);
         for (t, q) in &mine {
             let score = dot(q, &sv);
-            let e = best.entry(s.date.clone()).or_insert((f32::MIN, String::new(), String::new()));
+            let e = best.entry(s.path.clone()).or_insert((f32::MIN, String::new(), String::new(), s.module.clone(), s.date.clone()));
             if score > e.0 {
-                *e = (score, s.text.clone(), t.clone());
+                e.0 = score;
+                e.1 = s.text.clone();
+                e.2 = t.clone();
             }
         }
     }
     let names = titles(v);
     let mut out: Vec<Related> = best
         .into_iter()
-        .filter(|(_, (s, _, _))| *s >= min)
-        .map(|(date, (score, then, now))| Related { title: names.get(&date).cloned().unwrap_or_default(), date, score, then, now })
+        .filter(|(_, (s, ..))| *s >= min)
+        .map(|(path, (score, then, now, module, date))| Related {
+            title: names.get(&path).cloned().unwrap_or_default(),
+            path,
+            module,
+            date,
+            score,
+            then,
+            now,
+        })
         .collect();
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
     out.truncate(limit);
     Ok(out)
 }
 
-/// Entries that share an idea with the given day's entry. `body` is the text
-/// as it stands in the editor, so unsaved writing counts too.
-pub fn related(v: &Vault, date: &str, body: &str, limit: usize) -> Result<Vec<Related>> {
+/// Entries and notes that share an idea with the page at `path`. `body` is the
+/// text as it stands in the editor, so unsaved writing counts too. `only`
+/// keeps one module ("journal" or "note").
+pub fn related(v: &Vault, path: &str, body: &str, only: Option<&str>, limit: usize) -> Result<Vec<Related>> {
     if MODEL.lock().unwrap().is_none() {
         return Ok(vec![]);
     }
@@ -437,17 +475,17 @@ pub fn related(v: &Vault, date: &str, body: &str, limit: usize) -> Result<Vec<Re
     }
     let vecs = embed(&ps)?;
     let mine: Vec<(String, Vec<f32>)> = ps.into_iter().zip(vecs).collect();
-    rank(v, &mine, Some(date), 0.2, limit)
+    rank(v, &mine, Some(path), only, 0.2, limit)
 }
 
 /// Entries whose meaning is close to a free-text question.
-pub fn search(v: &Vault, query: &str, limit: usize) -> Result<Vec<Related>> {
+pub fn search(v: &Vault, query: &str, only: Option<&str>, limit: usize) -> Result<Vec<Related>> {
     let q = query.trim();
     if q.is_empty() || MODEL.lock().unwrap().is_none() {
         return Ok(vec![]);
     }
     let vecs = embed(&[q.to_string()])?;
-    rank(v, &[(q.to_string(), vecs.into_iter().next().unwrap_or_default())], None, 0.12, limit)
+    rank(v, &[(q.to_string(), vecs.into_iter().next().unwrap_or_default())], None, only, 0.12, limit)
 }
 
 /// Start the engine on launch if this vault turned it on before (the model is
@@ -490,9 +528,9 @@ mod tests {
         let m = TextEmbedding::try_new(TextInitOptions::new(EmbeddingModel::AllMiniLML6V2Q).with_cache_dir(models)).unwrap();
         *MODEL.lock().unwrap() = Some(m);
         refresh(&v).unwrap();
-        let r = related(&v, "2026-12-16", "I keep overcommitting to other people's requests and never protect time for my own goals.", 5).unwrap();
+        let r = related(&v, &jp("2026-12-16"), "I keep overcommitting to other people's requests and never protect time for my own goals.", None, 5).unwrap();
         assert_eq!(r.first().map(|x| x.date.as_str()), Some("2024-02-01"), "{r:?}");
-        let s = search(&v, "cooking dinner", 5).unwrap();
+        let s = search(&v, "cooking dinner", None, 5).unwrap();
         assert_eq!(s.first().map(|x| x.date.as_str()), Some("2024-05-01"), "{s:?}");
     }
 
@@ -555,7 +593,11 @@ mod tests {
         let ps = passages(body);
         let vecs = embed(&ps).unwrap();
         let mine: Vec<(String, Vec<f32>)> = ps.into_iter().zip(vecs).collect();
-        rank(v, &mine, Some(date), -1.0, 100).unwrap()
+        rank(v, &mine, Some(&jp(date)), None, -1.0, 100).unwrap()
+    }
+
+    fn jp(date: &str) -> String {
+        crate::journal::path_for(crate::journal::parse_date(date).unwrap())
     }
 
     fn dirs_models() -> PathBuf {

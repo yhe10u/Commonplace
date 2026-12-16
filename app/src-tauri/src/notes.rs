@@ -49,6 +49,8 @@ pub struct NoteSummary {
     pub tags: Vec<String>,
     pub seq: String,
     pub updated: i64,
+    /// The day the note was written (YYYY-MM-DD).
+    pub created: String,
     pub excerpt: String,
     pub links_in: i64,
 }
@@ -94,8 +96,59 @@ pub fn list(v: &Vault, kind: Option<&str>, tag: Option<&str>) -> Result<Vec<Note
         if kind.is_some_and(|want| want != k) || tag.is_some_and(|t| !tags.iter().any(|x| x.eq_ignore_ascii_case(t))) {
             continue;
         }
-        out.push(NoteSummary { path, title, kind: k, seq: str_of(&fm, "seq"), tags, updated: mtime, excerpt: markdown::excerpt(&body, 140), links_in: inbound });
+        let created = Some(str_of(&fm, "created")).filter(|c| !c.is_empty()).unwrap_or_else(|| {
+            chrono::DateTime::from_timestamp(mtime, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default()
+        });
+        out.push(NoteSummary { path, title, kind: k, seq: str_of(&fm, "seq"), tags, updated: mtime, created, excerpt: markdown::excerpt(&body, 140), links_in: inbound });
     }
+    Ok(out)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Filter {
+    #[serde(default)]
+    pub query: String,
+    /// Written on or after this day (YYYY-MM-DD).
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// Notes must carry every one of these tags.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub kind: Option<String>,
+}
+
+/// Notes matching words, the days they were written, tags and type. Newest
+/// first, or best match first when searching words; then `excerpt` is a
+/// «marked» snippet.
+pub fn find(v: &Vault, f: &Filter) -> Result<Vec<NoteSummary>> {
+    let mut all = list(v, f.kind.as_deref(), None)?;
+    all.retain(|n| {
+        f.from.as_deref().is_none_or(|d| n.created.as_str() >= d)
+            && f.to.as_deref().is_none_or(|d| n.created.as_str() <= d)
+            && f.tags.iter().all(|t| n.tags.iter().any(|x| x.eq_ignore_ascii_case(t)))
+    });
+    if f.query.trim().is_empty() {
+        return Ok(all);
+    }
+    let hits = journal::search(v, &f.query, Some("note"), 1000)?;
+    let mut by_path: HashMap<String, NoteSummary> = all.into_iter().map(|n| (n.path.clone(), n)).collect();
+    Ok(hits
+        .into_iter()
+        .filter_map(|h| by_path.remove(&h.path).map(|n| NoteSummary { excerpt: h.snippet, ..n }))
+        .collect())
+}
+
+/// Every tag used in notes with how many notes carry it, most used first.
+pub fn tags(v: &Vault) -> Result<Vec<(String, i64)>> {
+    let mut count: HashMap<String, (String, i64)> = HashMap::new();
+    for n in list(v, None, None)? {
+        for t in n.tags {
+            count.entry(t.to_lowercase()).or_insert((t, 0)).1 += 1;
+        }
+    }
+    let mut out: Vec<(String, i64)> = count.into_values().collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
     Ok(out)
 }
 
@@ -717,6 +770,7 @@ pub fn related(v: &Vault, path: &str) -> Result<Vec<NoteSummary>> {
                 tags: tags_of(&fm),
                 seq: String::new(),
                 updated: mtime,
+                created: str_of(&fm, "created"),
                 excerpt: markdown::excerpt(&body, 100),
                 links_in: 0,
                 path: p,
@@ -836,6 +890,34 @@ pub fn reindex(v: &Vault) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn find_filters_notes_by_words_days_tags_and_type() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let mk = |title: &str, kind: &str, created: &str, tags: &[&str], body: &str| {
+            write_note(&v, &format!("Notes/{title}.md"), &Note {
+                title: title.into(), kind: kind.into(), created: created.into(), body: body.into(),
+                tags: tags.iter().map(|s| s.to_string()).collect(), ..Default::default()
+            }).unwrap();
+        };
+        mk("Habits compound", "permanent", "2025-02-01", &["habits"], "Small daily actions add up.");
+        mk("Atomic Habits", "literature", "2026-03-04", &["habits", "Books"], "Notes on the book about small actions.");
+        mk("Rain", "fleeting", "2026-03-20", &[], "It rained.");
+        let f = |q: &str, from: Option<&str>, tags: &[&str], kind: Option<&str>| {
+            let mut r: Vec<String> = find(&v, &Filter {
+                query: q.into(), from: from.map(String::from), to: None,
+                tags: tags.iter().map(|s| s.to_string()).collect(), kind: kind.map(String::from),
+            }).unwrap().into_iter().map(|n| n.title).collect();
+            r.sort();
+            r
+        };
+        assert_eq!(f("", None, &["habits"], None), ["Atomic Habits", "Habits compound"]);
+        assert_eq!(f("", Some("2026-01-01"), &[], None), ["Atomic Habits", "Rain"]);
+        assert_eq!(f("", None, &["books", "HABITS"], None), ["Atomic Habits"]);
+        assert_eq!(f("small", None, &[], Some("permanent")), ["Habits compound"]);
+        assert_eq!(tags(&v).unwrap()[0], ("habits".to_string(), 2));
+    }
+
     use super::*;
 
     #[test]

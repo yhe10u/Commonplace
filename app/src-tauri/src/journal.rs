@@ -347,22 +347,49 @@ pub struct TemplateDoc {
     pub body: String,
 }
 
+/// Templates are for the journal (new days) or for notes (new notes); the
+/// `for:` field of a template file says which. Files without it are journal
+/// templates, as before notes had templates.
+fn target_of(target: &str) -> &'static str {
+    if target == "note" { "note" } else { "journal" }
+}
+
+fn settings_file(target: &str) -> &'static str {
+    if target_of(target) == "note" { "notes.json" } else { "journal.json" }
+}
+
 /// The template new days start from (vault setting, "Daily" if unset).
 pub fn default_template(v: &Vault) -> String {
-    v.read_json("journal.json")
+    default_for(v, "journal")
+}
+
+/// The template new pages start from: "Daily" for the journal, Blank for notes.
+pub fn default_for(v: &Vault, target: &str) -> String {
+    v.read_json(settings_file(target))
         .and_then(|j| j.get("template").and_then(|x| x.as_str()).map(String::from))
-        .unwrap_or_else(|| "Daily".into())
+        .unwrap_or_else(|| if target_of(target) == "note" { BLANK.into() } else { "Daily".into() })
 }
 
 pub fn set_default_template(v: &Vault, name: &str) -> Result<()> {
-    let mut j = v.read_json("journal.json").unwrap_or_else(|| serde_json::json!({}));
+    set_default_for(v, "journal", name)
+}
+
+pub fn set_default_for(v: &Vault, target: &str, name: &str) -> Result<()> {
+    let file = settings_file(target);
+    let mut j = v.read_json(file).unwrap_or_else(|| serde_json::json!({}));
     j["template"] = serde_json::Value::String(name.to_string());
-    v.write_json("journal.json", &j)
+    v.write_json(file, &j)
 }
 
 /// Blank first, then the template files meant for the journal.
 pub fn templates(v: &Vault) -> Result<Vec<Template>> {
-    let def = default_template(v);
+    templates_for(v, "journal")
+}
+
+/// Blank first, then the template files meant for `target`.
+pub fn templates_for(v: &Vault, target: &str) -> Result<Vec<Template>> {
+    let want = target_of(target);
+    let def = default_for(v, want);
     let db = v.db();
     let mut st = db.prepare("SELECT path, fm FROM files WHERE module='template' ORDER BY path COLLATE NOCASE")?;
     let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
@@ -371,7 +398,7 @@ pub fn templates(v: &Vault) -> Result<Vec<Template>> {
         let fm: serde_json::Value = serde_json::from_str(&fm).unwrap_or_default();
         let target = fm.get("for").and_then(|x| x.as_str()).unwrap_or("journal");
         let name = stem(&path);
-        (target == "journal" && name != BLANK).then(|| Template {
+        (target == want && name != BLANK).then(|| Template {
             is_default: name == def,
             name,
             icon: fm.get("icon").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -388,6 +415,12 @@ fn template_body(v: &Vault, name: &str) -> String {
     v.read(&format!("Templates/{name}.md"))
         .map(|s| markdown::parse(&s).body)
         .unwrap_or_else(|| if name == "Daily" { BUILTIN_DAILY.to_string() } else { String::new() })
+}
+
+/// A note template's text for a new note called `title`, variables filled in
+/// with today's date.
+pub fn note_template(v: &Vault, name: &str, title: &str) -> String {
+    render_template(&template_body(v, name), chrono::Local::now().date_naive()).replace("{{title}}", title)
 }
 
 pub fn apply_template(v: &Vault, name: &str, date: &str) -> Result<String> {
@@ -408,6 +441,11 @@ pub fn template_get(v: &Vault, name: &str) -> Result<TemplateDoc> {
 /// Create a template, or update one (`old` is its current name; renaming
 /// moves the file and keeps it the default if it was).
 pub fn template_save(v: &Vault, old: Option<&str>, t: &TemplateDoc) -> Result<String> {
+    template_save_for(v, "journal", old, t)
+}
+
+pub fn template_save_for(v: &Vault, target: &str, old: Option<&str>, t: &TemplateDoc) -> Result<String> {
+    let target = target_of(target);
     let name = markdown::safe_filename(t.name.trim());
     if name.is_empty() || name.starts_with('.') {
         bail!("Give the template a name");
@@ -423,7 +461,7 @@ pub fn template_save(v: &Vault, old: Option<&str>, t: &TemplateDoc) -> Result<St
     }
     let mut doc = old_rel.as_deref().and_then(|o| v.read(o)).map(|s| markdown::parse(&s)).unwrap_or_default();
     if markdown::get(&doc.fm, "for").is_none() {
-        markdown::set(&mut doc.fm, "for", Value::String("journal".into()));
+        markdown::set(&mut doc.fm, "for", Value::String(target.into()));
     }
     markdown::set(&mut doc.fm, "icon", markdown::str_val(t.icon.trim()));
     doc.body = format!("\n{}", t.body.trim_start_matches('\n'));
@@ -439,8 +477,8 @@ pub fn template_save(v: &Vault, old: Option<&str>, t: &TemplateDoc) -> Result<St
                 v.rename(orel, &rel)?;
             }
         }
-        if default_template(v) == o {
-            set_default_template(v, &name)?;
+        if default_for(v, target) == o {
+            set_default_for(v, target, &name)?;
         }
     }
     v.write(&rel, &markdown::render(&doc))?;
@@ -449,9 +487,13 @@ pub fn template_save(v: &Vault, old: Option<&str>, t: &TemplateDoc) -> Result<St
 
 /// Move a template file to the trash. If it was the default, new days start blank.
 pub fn template_delete(v: &Vault, name: &str) -> Result<()> {
+    template_delete_for(v, "journal", name)
+}
+
+pub fn template_delete_for(v: &Vault, target: &str, name: &str) -> Result<()> {
     v.remove_to_trash(&format!("Templates/{name}.md"))?;
-    if default_template(v) == name {
-        set_default_template(v, BLANK)?;
+    if default_for(v, target) == name {
+        set_default_for(v, target, BLANK)?;
     }
     Ok(())
 }
@@ -505,6 +547,24 @@ mod tests {
         template_delete(&v, "Leg day").unwrap();
         assert_eq!(default_template(&v), BLANK);
         assert_eq!(get(&v, "2026-12-16").unwrap().body, "");
+    }
+
+    #[test]
+    fn note_templates_are_kept_apart_from_journal_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let t = |name: &str, body: &str| TemplateDoc { name: name.into(), icon: "".into(), body: body.into() };
+        template_save_for(&v, "note", None, &t("Book", "# {{title}}\n**Author:** \n")).unwrap();
+        template_save(&v, None, &t("Gym day", "## Lifts\n")).unwrap();
+        let names = |target| templates_for(&v, target).unwrap().into_iter().map(|t| t.name).collect::<Vec<_>>();
+        assert_eq!(names("note"), ["Blank", "Book"]);
+        assert!(!names("journal").contains(&"Book".to_string()));
+        assert_eq!(default_for(&v, "note"), BLANK);
+        set_default_for(&v, "note", "Book").unwrap();
+        assert_eq!(default_template(&v), "Daily"); // the journal's default is untouched
+        assert_eq!(note_template(&v, "Book", "Dune"), "# Dune\n**Author:** \n");
+        template_delete_for(&v, "note", "Book").unwrap();
+        assert_eq!(default_for(&v, "note"), BLANK);
     }
 
     #[test]

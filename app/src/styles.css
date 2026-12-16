@@ -787,3 +787,8 @@ body.capture-body { background: var(--panel) }
 .li.rel .d { flex-wrap: wrap }
 .rel-score { margin-left: auto; color: var(--muted) }
 .li.rel .rel-then { -webkit-line-clamp: 4; font-style: italic }
+
+/* a button with a small menu button attached (New note ▾) */
+.split { display: inline-flex }
+.split > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0 }
+.split > .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; padding: 6px 7px; border-left-color: color-mix(in srgb, var(--accent-ink) 30%, transparent) }

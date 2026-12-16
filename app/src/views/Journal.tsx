@@ -1,13 +1,14 @@
 // Journal: one Markdown file per day. Fields (mood, energy, tags) live in the
 // file's frontmatter; the body is free Markdown with [[links]].
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import { api, type Entry, type EntrySummary, type IdeasStatus, type Related, type Template } from "../lib/api";
+import { api, type Entry, type EntrySummary, type Related, type Template } from "../lib/api";
 import { addDays, dateWithYear, distance, isoWeek, longDate, MONTHS, MOODS, parse, relative, shortDate, today, weekStart } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, openJournal, route, toast } from "../lib/store";
 import Editor from "../components/Editor";
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
 import TemplateEditor from "../components/TemplateEditor";
+import { closeness, ideas, turnOnIdeas, useIdeas } from "../lib/ideas";
 import { G } from "../components/Icon";
 
 const PROMPTS = [
@@ -178,20 +179,7 @@ export default function Journal() {
   );
 
   // ---------- idea engine ----------
-  const [ideas, setIdeas] = createSignal<IdeasStatus | null>(null);
-  const pollIdeas = async () => {
-    try { setIdeas(await api.ideasStatus()); } catch { /* no vault */ }
-  };
-  let ideasTimer: number | undefined;
-  createEffect(on(() => ideas()?.state, (st) => {
-    clearInterval(ideasTimer);
-    if (st === "loading" || st === "indexing") ideasTimer = window.setInterval(pollIdeas, 1200);
-  }));
-  onMount(pollIdeas);
-  onCleanup(() => clearInterval(ideasTimer));
-  const turnOnIdeas = async () => {
-    try { await api.ideasStart(); setIdeas({ ...(ideas() ?? { done: 0, total: 0, error: "" }), enabled: true, state: "loading" }); } catch (err) { fail(err); }
-  };
+  useIdeas();
   // re-ask a moment after typing stops, so the list follows what you write
   const [relKey, setRelKey] = createSignal("");
   let relTimer: number | undefined;
@@ -513,7 +501,7 @@ export default function Journal() {
               <For each={related()} fallback={<div class="faint rel-intro">{related.loading ? "Looking…" : "Nothing close yet. Write a little more, or this may be a new thought."}</div>}>
                 {(r) => (
                   <div role="button" tabindex="0" class="li rel" onClick={() => openJournal(r.date)} title={`Lines up with what you wrote here: “${r.now}”`}>
-                    <div class="d">{dateWithYear(r.date)} · {distance(r.date, date())}<span class="rel-score">{r.score >= 0.55 ? "very close" : r.score >= 0.42 ? "close" : "related"}</span></div>
+                    <div class="d">{dateWithYear(r.date)} · {distance(r.date, date())}<span class="rel-score">{closeness(r.score)}</span></div>
                     <Show when={r.title}><div class="t">{r.title}</div></Show>
                     <div class="x rel-then">“{r.then}”</div>
                   </div>
