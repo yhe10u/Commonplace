@@ -72,13 +72,20 @@ export interface NoteCounts { total: number; byKind: Record<string, number>; tag
 export type FieldType = "text" | "number" | "checkbox" | "select" | "multi_select" | "status" | "date" | "rating" | "url" | "relation";
 export interface SelectOption { value: string; color: string }
 export interface Field { key: string; name: string; type: FieldType; options?: SelectOption[]; to?: string; max?: number }
-export interface Filter { field: string; op: "is" | "is_not" | "contains" | "empty" | "not_empty" | "gt" | "lt"; value: any }
+export interface Filter {
+  field: string;
+  op: "is" | "is_not" | "contains" | "empty" | "not_empty" | "gt" | "lt" | "this_week" | "this_month" | "this_year" | "before_today" | "from_today";
+  value: any;
+}
+export type TotalKind = "sum" | "avg" | "min" | "max" | "count";
 export type ViewType = "table" | "board" | "gallery";
 export interface View {
   id: string; name: string; type: ViewType; groupBy?: string; sortBy?: string; sortDesc?: boolean;
   fields: string[]; cover?: string; filters: Filter[];
   /** gallery: record path → [columns, rows] */
   sizes?: Record<string, [number, number]>;
+  /** column totals: field key → how */
+  totals?: Record<string, TotalKind>;
 }
 export type LookupProvider = "books" | "anime" | "movies" | "shows" | "manga" | "games" | "music";
 export interface Lookup { provider: LookupProvider; map: Record<string, string> }
@@ -87,6 +94,8 @@ export interface LookupItem { title: string; medium: string; subtitle: string; y
 export interface Module {
   id: string; name: string; icon: string; color: string; folder: string; description: string; kind?: string;
   fields: Field[]; views: View[]; template: string; count?: number; lookup?: Lookup | null;
+  /** templates only: picker category and example records */
+  category?: string; examples?: { title: string; values: Record<string, any> }[];
 }
 export interface RecordData {
   path: string; title: string; module: string; values: Record<string, any>; body?: string | null; updated: number; excerpt: string;

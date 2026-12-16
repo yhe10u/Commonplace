@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 import { api } from "../lib/api";
 import { bump, fail, openNote, setCaptureOpen, toast } from "../lib/store";
 import { Modal } from "./ui";
+import { tabIndent } from "../lib/tabIndent";
 
 export default function Capture() {
   const [text, setText] = createSignal("");
@@ -30,7 +31,7 @@ export default function Capture() {
         placeholder={"What's on your mind?\nFirst line becomes the title."}
         value={text()}
         onInput={(e) => setText(e.currentTarget.value)}
-        onKeyDown={(e) => e.key === "Enter" && e.metaKey && (e.preventDefault(), save(e.shiftKey))}
+        onKeyDown={(e) => { tabIndent(e); if (e.key === "Enter" && e.metaKey) { e.preventDefault(); save(e.shiftKey); } }}
       />
       <div class="foot">
         <span class="faint" style={{ "font-size": "12px" }}><kbd>⌘↩</kbd> save · <kbd>⇧⌘↩</kbd> save and open</span>

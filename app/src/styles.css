@@ -814,3 +814,40 @@ body.capture-body { background: var(--panel) }
 .recent.gone { cursor: default }
 .recent.gone .recent-name { color: var(--faint); text-decoration: line-through }
 .welcome { overflow: auto }
+
+/* table groups and totals */
+.tbl tr.tgroup td { background: var(--card); padding: 10px 10px 6px; border-bottom: 1px solid var(--line) }
+.tbl tr.tsub td { font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line2) }
+.tbl tfoot td { position: sticky; bottom: 0; background: var(--card); border-top: 1px solid var(--line2); border-bottom: 0; font-size: 12px; z-index: 1 }
+.tbl tfoot td.tcol { z-index: 2; font-weight: 600 }
+.tbl td.tot { cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums }
+.tbl td.tot:hover { color: var(--text) }
+.tot-k { color: var(--faint); font-size: 11px; margin-right: 2px }
+.tot-add { color: transparent }
+.tbl td.tot:hover .tot-add { color: var(--faint) }
+.bcol-tot { margin-left: auto; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums }
+
+/* collection template picker: a list on the left, one preview on the right */
+.tpick { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; height: min(560px, 64vh); outline: none }
+.tpick-list { overflow: auto; display: flex; flex-direction: column; gap: 1px; padding-right: 6px; border-right: 1px solid var(--line) }
+.tpick-cat { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; padding: 12px 8px 4px }
+.tpick-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; text-align: left; font-size: 13px; color: var(--text) }
+.tpick-row small { color: var(--faint); font-size: 11.5px; margin-left: auto }
+.tpick-row:hover { background: var(--card) }
+.tpick-row.on { background: var(--accent-soft); color: var(--accent) }
+.tpick-ic { width: 20px; text-align: center; flex: none }
+.tpick-prev { overflow: auto; min-width: 0 }
+.tpv-h { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 6px }
+.tpv-ic { font-size: 26px; line-height: 1 }
+.tpv-h b { display: block; font-size: 16px }
+.tpv-h small { color: var(--muted); font-size: 12.5px; line-height: 1.45 }
+.tpv-k { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 6px }
+.tpv-views { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12.5px; color: var(--muted) }
+.tpv-table { border: 1px solid var(--line); border-radius: 10px; overflow: auto }
+.tpv-table .tbl td { padding: 6px 10px; min-width: 70px }
+.tpv-table .tbl th { position: static; cursor: default }
+.tpv-table .tbl tfoot td { position: static }
+.tpv-fields { display: flex; flex-wrap: wrap; gap: 6px }
+.tpv-fields span { font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: var(--muted) }
+.tpv-fields i { font-style: normal; color: var(--faint); margin-right: 2px }
+.tpv-note { font-size: 12px; margin-top: 12px }

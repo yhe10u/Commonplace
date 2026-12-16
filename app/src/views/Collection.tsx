@@ -2,8 +2,8 @@
 // and a side panel to edit one record. Everything here is driven by the
 // collection's manifest, so new fields and views appear without code.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
-import { api, type Module, type RecordData, type View } from "../lib/api";
-import { applyView, fieldOf, groups, imageSrc, isChoice, isImageUrl, valueOf, viewFields } from "../lib/collections";
+import { api, type Field, type Module, type RecordData, type TotalKind, type View } from "../lib/api";
+import { applyView, fieldOf, fmtTotal, groups, imageSrc, isChoice, isImageUrl, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
 import { relative, ymd } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
 import { FieldEditor, FieldValue, Pill } from "../components/Fields";
@@ -158,6 +158,47 @@ function Table(p: {
     p.saveView({ ...p.view, sortBy: key, sortDesc: desc });
   };
   const arrow = (key: string) => (p.view?.sortBy === key ? (p.view.sortDesc ? " ↓" : " ↑") : "");
+  const totals = () => p.view?.totals ?? {};
+  const hasTotals = () => Object.keys(totals()).length > 0;
+  // empty groups are left out of tables (boards keep their empty columns to drop into)
+  const grouped = () => (p.view?.groupBy && fieldOf(p.module, p.view.groupBy) ? rowGroups(p.module, p.view, p.records).filter((g) => g.items.length) : null);
+  // click a footer cell to choose how that column adds up
+  const totalMenu = (e: MouseEvent, f: Field) => {
+    if (!p.view) return;
+    const set = (how: TotalKind | null) => {
+      const t = { ...totals() };
+      if (how) t[f.key] = how; else delete t[f.key];
+      p.saveView({ ...p.view!, totals: t });
+    };
+    openMenu(e, [
+      ...TOTALS.filter((t) => t.numeric ? numericField(f) : true).map((t) => ({ label: t.label, icon: totals()[f.key] === t.id ? "✓" : " ", action: () => set(t.id) })),
+      { sep: true, label: "" },
+      { label: "No total", icon: totals()[f.key] ? " " : "✓", action: () => set(null) },
+    ]);
+  };
+  const Row = (r: RecordData) => (
+    <tr>
+      <td class="tcol"><a role="button" tabindex="0" onClick={() => p.open(r.path)}>{r.title}</a></td>
+      <For each={cols()}>{(f) => <td class={`t-${f.type}`}><FieldEditor compact field={f} value={valueOf(r, f.key)} onChange={(v) => p.setValue(r, f.key, v)} /></td>}</For>
+    </tr>
+  );
+  const TotalsRow = (tp: { records: RecordData[]; label: string; cls: string }) => (
+    <tr class={tp.cls}>
+      <td class="tcol">{tp.label} <span class="faint">{tp.records.length}</span></td>
+      <For each={cols()}>
+        {(f) => {
+          const how = () => totals()[f.key];
+          return (
+            <td class={`t-${f.type} tot`} title={p.view ? "Click to choose a total for this column" : ""} onClick={(e) => totalMenu(e, f)}>
+              <Show when={how()} fallback={<span class="tot-add">+</span>}>
+                <span class="tot-k">{totalLabel(how()!)}</span> {fmtTotal(total(tp.records, f.key, how()!), how()!)}
+              </Show>
+            </td>
+          );
+        }}
+      </For>
+    </tr>
+  );
   return (
     <div class="tbl-wrap card">
       <table class="tbl">
@@ -168,14 +209,20 @@ function Table(p: {
           </tr>
         </thead>
         <tbody>
-          <For each={p.records}>
-            {(r) => (
-              <tr>
-                <td class="tcol"><a role="button" tabindex="0" onClick={() => p.open(r.path)}>{r.title}</a></td>
-                <For each={cols()}>{(f) => <td class={`t-${f.type}`}><FieldEditor compact field={f} value={valueOf(r, f.key)} onChange={(v) => p.setValue(r, f.key, v)} /></td>}</For>
-              </tr>
-            )}
-          </For>
+          <Show when={grouped()} fallback={<For each={p.records}>{Row}</For>}>
+            <For each={grouped()!}>
+              {(g) => (
+                <>
+                  <tr class="tgroup"><td class="tcol" colspan={cols().length + 1}>
+                    <Show when={g.color} fallback={<b>{g.label}</b>}><Pill color={g.color!}>{g.label}</Pill></Show>
+                    <span class="faint"> {g.items.length}</span>
+                  </td></tr>
+                  <For each={g.items}>{Row}</For>
+                  <Show when={hasTotals()}><TotalsRow records={g.items} label="Subtotal" cls="tsub" /></Show>
+                </>
+              )}
+            </For>
+          </Show>
           <tr class="add-row">
             <td colspan={cols().length + 1}>
               <input class="tag-input" style={{ width: "100%" }} placeholder="＋ New — type a name and press Enter" value={draft()}
@@ -184,6 +231,10 @@ function Table(p: {
             </td>
           </tr>
         </tbody>
+        {/* grouped tables total each group instead (a sum across income and expenses means nothing) */}
+        <Show when={p.view && !grouped()}>
+          <tfoot><TotalsRow records={p.records} label="Total" cls="ttot" /></tfoot>
+        </Show>
       </table>
     </div>
   );
@@ -208,6 +259,9 @@ function Board(p: {
                 <div class="bcol-h">
                   <Show when={col.value} fallback={<span class="faint">No {field()!.name.toLowerCase()}</span>}><Pill color={col.color}>{col.value}</Pill></Show>
                   <span class="faint">{col.items.length}</span>
+                  <For each={Object.entries(p.view.totals ?? {})}>
+                    {([k, how]) => <Show when={total(col.items, k, how) != null && col.items.length}><span class="bcol-tot" title={`${totalLabel(how)} of ${fieldOf(p.module, k)?.name}`}>{totalLabel(how)} {fmtTotal(total(col.items, k, how), how)}</span></Show>}
+                  </For>
                 </div>
                 <For each={col.items}>
                   {(r) => (

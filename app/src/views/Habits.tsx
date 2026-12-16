@@ -8,6 +8,7 @@ import { Heatmap, HeatLegend, Modal, Ring } from "../components/ui";
 import { logHabit, unitLabel } from "../components/HabitInput";
 import { ask } from "../components/Dialog";
 import { G } from "../components/Icon";
+import { tabIndent } from "../lib/tabIndent";
 
 export const scheduleText = (s: Schedule) =>
   s.type === "weekdays" ? (s.days.length ? s.days.slice().sort().map((d) => DAYS[d - 1]).join(", ") : "No days picked")
@@ -184,6 +185,7 @@ export default function Habits() {
                   class="notes-area"
                   placeholder="Why this habit matters, what helps, what gets in the way…"
                   value={detail()?.notes ?? ""}
+                  onKeyDown={tabIndent}
                   onBlur={(e) => saveNotes(h(), e.currentTarget.value)}
                 />
               </div>

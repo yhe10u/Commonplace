@@ -15,6 +15,7 @@ mod modules;
 mod notes;
 mod seed;
 mod system;
+mod templates;
 mod vault;
 
 use serde::Serialize;

@@ -1,6 +1,7 @@
 // View logic shared by the collection screen and the dashboard widgets:
 // filtering, sorting, grouping and formatting record values.
-import type { Field, Filter, Module, RecordData, View } from "./api";
+import type { Field, Filter, Module, RecordData, TotalKind, View } from "./api";
+import { addDays, MONTHS, today, weekStart } from "./dates";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { vault } from "./store";
 
@@ -44,8 +45,65 @@ export function matches(r: RecordData, f: Filter): boolean {
     case "contains": return asText(v).toLowerCase().includes(String(f.value ?? "").toLowerCase());
     case "gt": return Number(v) > Number(f.value);
     case "lt": return Number(v) < Number(f.value);
+    case "this_week": case "this_month": case "this_year": case "before_today": case "from_today": {
+      const d = typeof v === "string" ? v.slice(0, 10) : "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+      const t = today();
+      if (f.op === "before_today") return d < t;
+      if (f.op === "from_today") return d >= t;
+      if (f.op === "this_month") return d.slice(0, 7) === t.slice(0, 7);
+      if (f.op === "this_year") return d.slice(0, 4) === t.slice(0, 4);
+      const start = weekStart(t);
+      return d >= start && d <= addDays(start, 6);
+    }
     default: return true;
   }
+}
+
+/** Filter ops that need no value. */
+export const NO_VALUE_OPS = ["empty", "not_empty", "this_week", "this_month", "this_year", "before_today", "from_today"];
+
+// ---------- totals ----------
+export const TOTALS: { id: TotalKind; label: string; numeric: boolean }[] = [
+  { id: "sum", label: "Sum", numeric: true },
+  { id: "avg", label: "Average", numeric: true },
+  { id: "min", label: "Smallest", numeric: true },
+  { id: "max", label: "Largest", numeric: true },
+  { id: "count", label: "Count filled", numeric: false },
+];
+export const numericField = (f?: Field) => !!f && (f.type === "number" || f.type === "rating");
+
+/** One column's total over some records (null when there is nothing to add up). */
+export function total(records: RecordData[], key: string, how: TotalKind): number | null {
+  const vals = records.map((r) => valueOf(r, key));
+  if (how === "count") return vals.filter((v) => v != null && v !== "" && v !== false && !(Array.isArray(v) && !v.length)).length;
+  const nums = vals.map((v) => (v == null || v === "" ? NaN : Number(v))).filter((n) => !Number.isNaN(n));
+  if (!nums.length) return null;
+  if (how === "sum") return nums.reduce((a, b) => a + b, 0);
+  if (how === "avg") return nums.reduce((a, b) => a + b, 0) / nums.length;
+  return how === "min" ? Math.min(...nums) : Math.max(...nums);
+}
+export const fmtTotal = (n: number | null, how: TotalKind) =>
+  n == null ? "–" : n.toLocaleString(undefined, { maximumFractionDigits: how === "count" ? 0 : 2 });
+const SHORT: Record<TotalKind, string> = { sum: "Sum", avg: "Avg", min: "Min", max: "Max", count: "Count" };
+export const totalLabel = (how: TotalKind) => SHORT[how];
+
+/** Table row groups: by month for a date field, else by option like a board. */
+export function rowGroups(m: Module, view: View, records: RecordData[]): { label: string; color?: string; items: RecordData[] }[] {
+  const f = fieldOf(m, view.groupBy);
+  if (!f) return [{ label: "", items: records }];
+  if (f.type === "date") {
+    const by = new Map<string, RecordData[]>();
+    for (const r of records) {
+      const v = valueOf(r, f.key);
+      const k = typeof v === "string" && /^\d{4}-\d{2}/.test(v) ? v.slice(0, 7) : "";
+      by.set(k, [...(by.get(k) ?? []), r]);
+    }
+    return [...by.entries()]
+      .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : b.localeCompare(a)))
+      .map(([k, items]) => ({ label: k ? `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}` : `No ${f.name.toLowerCase()}`, items }));
+  }
+  return groups(m, view, records).map((g) => ({ label: g.value ?? `No ${f.name.toLowerCase()}`, color: g.value ? g.color : undefined, items: g.items }));
 }
 
 /** Records for a view: filters, free-text search, then sort. */

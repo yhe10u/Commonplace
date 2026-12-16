@@ -48,7 +48,7 @@ pub struct Field {
 #[serde(rename_all = "camelCase")]
 pub struct Filter {
     pub field: String,
-    /// is | is_not | contains | empty | not_empty | gt | lt
+    /// is | is_not | contains | empty | not_empty | gt | lt | this_week | this_month | this_year | before_today | from_today
     pub op: String,
     #[serde(default)]
     pub value: Json,
@@ -80,6 +80,9 @@ pub struct View {
     /// Gallery: card sizes set by the user, record path → [columns, rows].
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sizes: std::collections::BTreeMap<String, [u8; 2]>,
+    /// Column totals: field key → sum | avg | min | max | count.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub totals: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -122,6 +125,12 @@ pub struct Module {
     /// Number of records (filled when listing; not stored).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<i64>,
+    /// Templates only: where the template sits in the picker (Money, Work…).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// Templates only: example records ({"title", "values"}) for the preview.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<Json>,
 }
 
 fn default_icon() -> String {
@@ -238,7 +247,7 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
     }
     // views: ids, at least one, references only to existing fields
     if m.views.is_empty() {
-        m.views.push(View { id: String::new(), name: "Table".into(), kind: "table".into(), group_by: None, sort_by: None, sort_desc: false, fields: vec![], cover: None, filters: vec![], sizes: Default::default() });
+        m.views.push(View { id: String::new(), name: "Table".into(), kind: "table".into(), group_by: None, sort_by: None, sort_desc: false, fields: vec![], cover: None, filters: vec![], sizes: Default::default(), totals: Default::default() });
     }
     let keys: Vec<String> = m.fields.iter().map(|f| f.key.clone()).collect();
     let mut used_ids: Vec<String> = vec![];
@@ -259,7 +268,11 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
         view.group_by = valid(&view.group_by);
         view.sort_by = valid(&view.sort_by);
         view.cover = valid(&view.cover);
+        view.totals.retain(|k, how| keys.contains(k) && ["sum", "avg", "min", "max", "count"].contains(&how.as_str()));
     }
+    // template-only parts are not stored with a collection
+    m.category = None;
+    m.examples.clear();
     if let Some(l) = m.lookup.as_mut() {
         l.map.retain(|_, k| keys.contains(k));
     }

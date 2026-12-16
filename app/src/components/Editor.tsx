@@ -5,8 +5,8 @@ import { EditorState, RangeSetBuilder, StateField, type Range } from "@codemirro
 import {
   Decoration, type DecorationSet, EditorView, keymap, MatchDecorator, placeholder, ViewPlugin, type ViewUpdate, WidgetType,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
+import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { autocompletion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { tags as t } from "@lezer/highlight";
@@ -177,13 +177,33 @@ export interface EditorProps {
   ref?: (api: { insert: (text: string) => void; focus: () => void; reveal: (anchor: string) => boolean }) => void;
 }
 
+/** Tab: on a list line, at the start of a line or over a selection it indents
+ *  the line(s); in the middle of text it inserts a tab. Shift-Tab outdents. */
+const tabKeys = keymap.of([
+  {
+    key: "Tab",
+    run: (v) => {
+      const sel = v.state.selection.main;
+      const line = v.state.doc.lineAt(sel.head);
+      const before = line.text.slice(0, sel.head - line.from);
+      if (!sel.empty || /^\s*([-*+]|\d+[.)])\s/.test(line.text) || !before.trim()) return indentMore(v);
+      v.dispatch(v.state.replaceSelection("\t"), { scrollIntoView: true, userEvent: "input" });
+      return true;
+    },
+    shift: indentLess,
+  },
+]);
+
 export default function Editor(p: EditorProps) {
   let host!: HTMLDivElement;
   let view: EditorView | undefined;
 
   const extensions = () => [
     history(),
+    tabKeys,
     keymap.of([...defaultKeymap, ...historyKeymap]),
+    indentUnit.of("\t"),
+    EditorState.tabSize.of(4),
     markdown({ base: markdownLanguage }),
     syntaxHighlighting(highlight),
     EditorView.lineWrapping,

@@ -255,10 +255,44 @@ fn mk(name: &str, icon: &str, color: &str, kind: &str, target: f64, unit: &str, 
 #[cfg(test)]
 mod tests {
     #[test]
+    fn creating_from_every_template_keeps_views_and_totals() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        for t in collection_templates() {
+            let m = crate::modules::save(&v, &t).unwrap();
+            assert!(m.category.is_none() && m.examples.is_empty());
+            assert_eq!(m.views.len(), t.views.len(), "{}", t.name);
+            for (a, b) in m.views.iter().zip(&t.views) {
+                assert_eq!(a.totals, b.totals, "{} view {}", t.name, b.name);
+                assert_eq!(a.group_by, b.group_by, "{} view {}", t.name, b.name);
+            }
+            for e in &t.examples {
+                crate::modules::record_create(&v, &m.id, e["title"].as_str().unwrap(), e["values"].as_object().unwrap()).unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn every_collection_template_parses_and_looks_up() {
         let t = collection_templates();
         let names: Vec<_> = t.iter().map(|m| m.name.as_str()).collect();
-        assert_eq!(names, ["Books", "Movies & Shows", "Anime", "Projects", "Manga", "Games", "Music"]);
+        assert_eq!(&names[..7], ["Books", "Movies & Shows", "Anime", "Projects", "Manga", "Games", "Music"]);
+        assert_eq!(t.len(), 7 + 21, "a template failed to parse: {names:?}");
+        for m in &t {
+            assert!(m.category.as_deref().is_some_and(|c| c != "Other"), "{} has no category", m.name);
+            assert!(!m.examples.is_empty(), "{} has no examples", m.name);
+            let keys: Vec<_> = m.fields.iter().map(|f| f.key.as_str()).collect();
+            for v in &m.views {
+                for k in v.fields.iter().chain(v.group_by.iter()).chain(v.sort_by.iter()).chain(v.totals.keys()).chain(v.filters.iter().map(|f| &f.field)) {
+                    assert!(keys.contains(&k.as_str()), "{} view {} uses missing field {k}", m.name, v.name);
+                }
+            }
+            for e in &m.examples {
+                for k in e["values"].as_object().unwrap().keys() {
+                    assert!(keys.contains(&k.as_str()), "{} example uses missing field {k}", m.name);
+                }
+            }
+        }
         for m in t.iter().filter(|m| m.lookup.is_some()) {
             let keys: Vec<_> = m.fields.iter().map(|f| f.key.as_str()).collect();
             for k in m.lookup.as_ref().unwrap().map.values() {
@@ -480,7 +514,19 @@ pub fn collection_templates() -> Vec<crate::modules::Module> {
             "lookup": {"provider": "music", "map": {"author": "artist", "kind": "kind", "year": "year", "genres": "genre", "cover": "cover", "link": "link"}}
         }),
     ];
-    raw.into_iter().filter_map(|j| serde_json::from_value(j).ok()).collect()
+    let mut raw = raw;
+    for j in raw.iter_mut() {
+        let name = j["name"].as_str().unwrap_or("").to_string();
+        j["category"] = json!(crate::templates::category_of(&name));
+        j["examples"] = crate::templates::examples_of(&name);
+    }
+    raw.extend(crate::templates::extra(chrono::Local::now().date_naive()));
+    raw.into_iter()
+        .filter_map(|j| {
+            let name = j["name"].as_str().unwrap_or("?").to_string();
+            serde_json::from_value(j).map_err(|e| eprintln!("template {name} is broken: {e}")).ok()
+        })
+        .collect()
 }
 
 /// Sample Books and Projects collections with a few records.

@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { today } from "../lib/dates";
 import { applyTheme } from "../lib/store";
 import { G } from "../components/Icon";
+import { tabIndent } from "../lib/tabIndent";
 
 type Dest = "inbox" | "journal";
 
@@ -68,7 +69,7 @@ export default function CaptureWindow() {
           <button class={dest() === "journal" ? "on" : ""} onClick={() => pick("journal")} title="⌘2"><G c="✎" /> Today's journal</button>
         </div>
       </div>
-      <textarea ref={area} value={text()} onInput={(e) => setText(e.currentTarget.value)}
+      <textarea ref={area} value={text()} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={tabIndent}
         placeholder={dest() === "inbox" ? "An idea, a thought, a link…\nFirst line becomes the title." : "What's happening? It's added to today's entry with the time."} />
       <div class="capwin-foot">
         <Show when={msg()} fallback={<span class="faint"><kbd>⌘↩</kbd> save · <kbd>esc</kbd> close</span>}>

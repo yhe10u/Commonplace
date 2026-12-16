@@ -5,6 +5,7 @@ import { api, type TemplateTarget } from "../lib/api";
 import { bump, fail, toast } from "../lib/store";
 import { Modal } from "./ui";
 import { ask } from "./Dialog";
+import { tabIndent } from "../lib/tabIndent";
 
 export default function TemplateEditor(p: { name: string | null; isDefault: boolean; onClose: () => void; target?: TemplateTarget }) {
   const target = () => p.target ?? "journal";
@@ -71,7 +72,7 @@ export default function TemplateEditor(p: { name: string | null; isDefault: bool
               placeholder={forNotes() ? "**Author:** \n**Why it matters:** \n\n## Key ideas\n- " : "## What happened\n\n\n## Tomorrow\n- [ ] "}
               value={body()}
               onInput={(e) => setBody(e.currentTarget.value)}
-              onKeyDown={(e) => { if (e.metaKey && e.key === "s") { e.preventDefault(); save(); } }}
+              onKeyDown={(e) => { tabIndent(e); if (e.metaKey && e.key === "s") { e.preventDefault(); save(); } }}
             />
           </label>
           <div class="faint tpl-ed-hint">

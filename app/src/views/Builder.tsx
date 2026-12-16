@@ -1,14 +1,16 @@
 // The no-code collection builder: pick a starter template or start blank,
 // then edit basics, fields, views and the record template. Saving writes the
 // manifest to .ltms/modules/<id>.module.json (the same file Claude can write).
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { api, type Field, type Filter, type LookupProvider, type Module, type View } from "../lib/api";
 import { autoMap, PROVIDERS, providerName } from "../components/Lookup";
-import { FIELD_TYPES, isChoice, OPTION_COLORS } from "../lib/collections";
+import { FIELD_TYPES, fmtTotal, isChoice, rowGroups, NO_VALUE_OPS, numericField, OPTION_COLORS, total, totalLabel, TOTALS } from "../lib/collections";
+import { FieldValue } from "../components/Fields";
 import { bump, fail, openCollection, setBuilderFor, toast } from "../lib/store";
 import { Modal } from "../components/ui";
 import { ask } from "../components/Dialog";
 import { G } from "../components/Icon";
+import { tabIndent } from "../lib/tabIndent";
 
 const ICONS = ["📚", "🎬", "🌸", "◆", "🎮", "🎧", "🍳", "✈️", "💡", "👥", "🏋️", "🪴", "💰", "🎓", "🧪", "📝", "🗂", "⭐"];
 const COLORS = ["#7aa7e8", "#e87a8f", "#a98ae8", "#e8a25c", "#7cc79a", "#5cc8c0", "#e2b93b", "#9b9aa2"];
@@ -47,8 +49,32 @@ export default function Builder(p: { id: string }) {
   };
   const savedKey = (f: Field) => !!f.key && !!original()?.fields.some((o) => o.key === f.key);
 
+  // the picker: one template highlighted at a time, shown in the preview
+  const CATEGORIES = ["Money", "Work and career", "Study and knowledge", "Projects and tasks", "Health and life", "Media and hobbies"];
+  const byCategory = createMemo(() => {
+    const list = templates() ?? [];
+    const cats = [...CATEGORIES, ...new Set(list.map((t) => t.category ?? "Other").filter((c) => !CATEGORIES.includes(c)))];
+    return cats.map((c) => ({ name: c, items: list.filter((t) => (t.category ?? "Other") === c) })).filter((g) => g.items.length);
+  });
+  const flat = () => byCategory().flatMap((g) => g.items);
+  const [hl, setHl] = createSignal<string | null>(null);
+  const current = () => flat().find((t) => t.name === hl()) ?? flat()[0] ?? null;
+  const [withExamples, setWithExamples] = createSignal(false);
+  let examples: Module["examples"] = [];
+  const pickKeys = (e: KeyboardEvent) => {
+    if (step() !== "pick" || !["ArrowDown", "ArrowUp", "Enter"].includes(e.key)) return;
+    e.preventDefault();
+    if (e.key === "Enter") return current() && pick(current());
+    const i = flat().findIndex((t) => t === current());
+    const next = flat()[Math.max(0, Math.min(flat().length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+    if (next) { setHl(next.name); document.querySelector(`[data-tpl="${CSS.escape(next.name)}"]`)?.scrollIntoView({ block: "nearest" }); }
+  };
+
   const pick = (t: Module | null) => {
     const m = t ? structuredClone(t) : blank();
+    examples = withExamples() ? m.examples ?? [] : [];
+    delete m.examples;
+    delete m.category;
     setDraft(m);
     setStep("edit");
     setTab(t ? "basics" : "basics");
@@ -60,6 +86,10 @@ export default function Builder(p: { id: string }) {
     setBusy(true);
     try {
       const saved = await api.moduleSave(d);
+      // "start with the example rows" from the template picker
+      if (isNew) for (const e of examples ?? []) {
+        try { await api.recordCreate(saved.id, e.title, e.values); } catch { /* a field was removed in the builder */ }
+      }
       bump();
       close();
       openCollection(saved.id);
@@ -88,19 +118,35 @@ export default function Builder(p: { id: string }) {
   };
 
   return (
-    <Modal title={isNew ? (step() === "pick" ? "New collection" : `New collection: ${draft()?.name || "untitled"}`) : `Edit ${draft()?.name ?? ""}`} onClose={close} width={step() === "pick" ? 720 : 680} class="builder">
+    <Modal title={isNew ? (step() === "pick" ? "New collection" : `New collection: ${draft()?.name || "untitled"}`) : `Edit ${draft()?.name ?? ""}`} onClose={close} width={step() === "pick" ? 880 : 680} class="builder">
       <Show when={step() === "pick"}>
-        <p class="muted" style={{ "margin-bottom": "14px" }}>Start from a template and change anything later, or start blank. Each record is a Markdown file; fields live at the top of the file.</p>
-        <div class="tpl-grid">
-          <For each={templates()}>
-            {(t) => (
-              <button class="tpl-card" onClick={() => pick(t)} style={{ "--tc": t.color }}>
-                <span class="ti">{t.icon}</span><b>{t.name}</b><small>{t.description}</small>
-                <span class="tf">{t.fields.map((f) => f.name).slice(0, 5).join(" · ")}</span>
-              </button>
-            )}
-          </For>
-          <button class="tpl-card" onClick={() => pick(null)}><span class="ti"><G c="＋" /></span><b>Blank</b><small>Your own fields from scratch.</small><span class="tf">Status</span></button>
+        <div class="tpick" tabindex="-1" onKeyDown={pickKeys} ref={(el) => queueMicrotask(() => el.focus())}>
+          <div class="tpick-list">
+            <button class="tpick-row" onClick={() => pick(null)}><span class="tpick-ic"><G c="＋" /></span>Blank<small>your own fields</small></button>
+            <For each={byCategory()}>
+              {(g) => (
+                <>
+                  <div class="tpick-cat">{g.name}</div>
+                  <For each={g.items}>
+                    {(t) => (
+                      <button class={`tpick-row ${current() === t ? "on" : ""}`} data-tpl={t.name}
+                        onMouseEnter={() => setHl(t.name)} onFocus={() => setHl(t.name)} onClick={() => setHl(t.name)} onDblClick={() => pick(t)}>
+                        <span class="tpick-ic">{t.icon}</span>{t.name}
+                      </button>
+                    )}
+                  </For>
+                </>
+              )}
+            </For>
+          </div>
+          <Show when={current()}>{(t) => <TemplatePreview t={t()} />}</Show>
+        </div>
+        <div class="foot">
+          <span class="faint" style={{ "font-size": "12px" }}>↑↓ to browse · ↵ to use · every record is a Markdown file</span>
+          <label class="check spacer" style={{ margin: 0 }}>
+            <input type="checkbox" checked={withExamples()} onChange={(e) => setWithExamples(e.currentTarget.checked)} /> Start with the example rows
+          </label>
+          <button class="btn pri" disabled={!current()} onClick={() => pick(current())}>Use {current()?.name ?? "template"}</button>
         </div>
       </Show>
 
@@ -236,7 +282,7 @@ export default function Builder(p: { id: string }) {
 
         <Show when={tab() === "template"}>
           <p class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>The starting notes for each new record. Markdown; {"{{date}}"} and {"{{weekday}}"} are filled in.</p>
-          <textarea class="notes-area" style={{ "min-height": "200px", "font-family": "var(--mono)", "font-size": "12.5px" }} value={draft()!.template} onInput={(e) => set({ template: e.currentTarget.value })} />
+          <textarea class="notes-area" style={{ "min-height": "200px", "font-family": "var(--mono)", "font-size": "12.5px" }} value={draft()!.template} onKeyDown={tabIndent} onInput={(e) => set({ template: e.currentTarget.value })} />
         </Show>
 
         <div class="foot">
@@ -262,6 +308,7 @@ export default function Builder(p: { id: string }) {
 }
 
 const OPS: [Filter["op"], string][] = [["is", "is"], ["is_not", "is not"], ["contains", "contains"], ["empty", "is empty"], ["not_empty", "is not empty"], ["gt", ">"], ["lt", "<"]];
+const DATE_OPS: [Filter["op"], string][] = [["this_week", "is this week"], ["this_month", "is this month"], ["this_year", "is this year"], ["before_today", "is before today"], ["from_today", "is today or later"], ["empty", "is empty"], ["not_empty", "is not empty"]];
 
 /** Name, type, grouping, sorting, visible fields and filters of one view. */
 export function ViewEditor(p: { module: Module; view: View; onClose: () => void; onSave: (v: View) => void }) {
@@ -295,6 +342,33 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
             <For each={fields().filter(isChoice)}>{(f) => <option value={f.key}>{f.name}</option>}</For>
           </select>
         </label>
+      </Show>
+      <Show when={v().type === "table"}>
+        <label class="field"><span>Group rows by</span>
+          <select value={v().groupBy ?? ""} onChange={(e) => set({ groupBy: e.currentTarget.value || undefined })}>
+            <option value="">No groups</option>
+            <For each={fields().filter((f) => isChoice(f) || f.type === "date")}>{(f) => <option value={f.key}>{f.name}{f.type === "date" ? " (by month)" : ""}</option>}</For>
+          </select>
+        </label>
+      </Show>
+      <Show when={v().type !== "gallery" && fields().some((f) => numericField(f))}>
+        <div class="field"><span>Totals{v().type === "board" ? " (in each column's header)" : " (at the bottom, and for each group)"}</span>
+          <div class="vf-list">
+            <For each={fields().filter((f) => numericField(f))}>
+              {(f) => (
+                <div class="vf">
+                  <span class="grow">{f.name}</span>
+                  <div class="seg sm">
+                    <button class={!v().totals?.[f.key] ? "on" : ""} onClick={() => { const t = { ...(v().totals ?? {}) }; delete t[f.key]; set({ totals: t }); }}>None</button>
+                    <For each={TOTALS.filter((t) => t.numeric)}>
+                      {(t) => <button class={v().totals?.[f.key] === t.id ? "on" : ""} onClick={() => set({ totals: { ...(v().totals ?? {}), [f.key]: t.id } })}>{t.label}</button>}
+                    </For>
+                  </div>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
       </Show>
       <Show when={v().type === "gallery"}>
         <label class="field"><span>Cover image from</span>
@@ -338,13 +412,16 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
             const f = () => fields().find((x) => x.key === flt.field);
             return (
               <div class="row" style={{ "margin-bottom": "6px" }}>
-                <select class="input" style={{ width: "150px" }} value={flt.field} onChange={(e) => setFilter(i(), { field: e.currentTarget.value, value: "" })}>
+                <select class="input" style={{ width: "150px" }} value={flt.field} onChange={(e) => {
+                  const nf = fields().find((x) => x.key === e.currentTarget.value);
+                  setFilter(i(), { field: e.currentTarget.value, value: "", op: nf?.type === "date" ? "this_month" : "is" });
+                }}>
                   <For each={fields()}>{(x) => <option value={x.key}>{x.name}</option>}</For>
                 </select>
-                <select class="input" style={{ width: "120px" }} value={flt.op} onChange={(e) => setFilter(i(), { op: e.currentTarget.value as Filter["op"] })}>
-                  <For each={OPS}>{([o, l]) => <option value={o}>{l}</option>}</For>
+                <select class="input" style={{ width: "150px" }} value={flt.op} onChange={(e) => setFilter(i(), { op: e.currentTarget.value as Filter["op"] })}>
+                  <For each={f()?.type === "date" ? DATE_OPS : OPS}>{([o, l]) => <option value={o}>{l}</option>}</For>
                 </select>
-                <Show when={!flt.op.includes("empty")}>
+                <Show when={!NO_VALUE_OPS.includes(flt.op)}>
                   <Show when={isChoice(f())} fallback={<input class="input grow" value={flt.value ?? ""} onInput={(e) => setFilter(i(), { value: e.currentTarget.value })} />}>
                     <select class="input grow" value={flt.value ?? ""} onChange={(e) => setFilter(i(), { value: e.currentTarget.value })}>
                       <option value="">—</option>
@@ -364,5 +441,61 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
         <button class="btn pri" onClick={() => p.onSave({ ...v(), fields: v().fields.length === fields().length && v().fields.every((k, i) => k === fields()[i].key) ? [] : v().fields })}>Apply</button>
       </div>
     </Modal>
+  );
+}
+
+const VIEW_ICON: Record<string, string> = { table: "☰", board: "▥", gallery: "▦" };
+
+/** The picker's right side: what a template holds, with its example rows
+ *  laid out the way its first view shows them. */
+function TemplatePreview(p: { t: Module }) {
+  const view = () => p.t.views[0];
+  const rows = () => (p.t.examples ?? []).map((e, i) => ({ path: String(i), title: e.title, values: e.values, body: null, updated: 0 } as any));
+  const cols = () => {
+    const keys = view()?.fields?.length ? view()!.fields : p.t.fields.map((f) => f.key);
+    return keys.map((k) => p.t.fields.find((f) => f.key === k)).filter((f): f is Field => !!f && f.key !== view()?.groupBy).slice(0, 4);
+  };
+  const totals = () => Object.entries(view()?.totals ?? {}).filter(([k]) => cols().some((c) => c.key === k));
+  const groupField = () => p.t.fields.find((f) => f.key === view()?.groupBy);
+  return (
+    <div class="tpick-prev">
+      <div class="tpv-h"><span class="tpv-ic">{p.t.icon}</span><div><b>{p.t.name}</b><small>{p.t.description}</small></div></div>
+      <div class="tpv-k">Views</div>
+      <div class="tpv-views">
+        <For each={p.t.views}>{(v) => <span><G c={VIEW_ICON[v.type] ?? "☰"} /> {v.name}<Show when={v.totals && Object.keys(v.totals).length}><span class="faint"> · Σ</span></Show></span>}</For>
+      </div>
+      <div class="tpv-k">{view()?.name ?? "Table"}{groupField() ? ` · grouped by ${groupField()!.name.toLowerCase()}` : ""}</div>
+      <div class="tpv-table">
+        <table class="tbl">
+          <thead><tr><th class="tcol">Name</th><For each={cols()}>{(f) => <th>{f.name}</th>}</For></tr></thead>
+          <tbody>
+            <For each={groupField() ? rowGroups(p.t, view()!, rows()).filter((g) => g.items.length) : [{ label: "", items: rows() }]}>
+              {(g) => (
+                <>
+                  <Show when={g.label}><tr class="tgroup"><td class="tcol" colspan={cols().length + 1}><b>{g.label}</b></td></tr></Show>
+                  <For each={g.items}>
+                    {(r) => <tr><td class="tcol"><b>{r.title}</b></td><For each={cols()}>{(f) => <td><FieldValue field={f} value={r.values[f.key]} /></td>}</For></tr>}
+                  </For>
+                  <Show when={totals().length}>
+                    <tr class={g.label ? "tsub" : "ttot"}>
+                      <td class="tcol">{g.label ? "Subtotal" : "Total"}</td>
+                      <For each={cols()}>{(f) => {
+                        const how = view()?.totals?.[f.key];
+                        return <td class="tot">{how ? <><span class="tot-k">{totalLabel(how)}</span> {fmtTotal(total(g.items, f.key, how), how)}</> : ""}</td>;
+                      }}</For>
+                    </tr>
+                  </Show>
+                </>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </div>
+      <div class="tpv-k">Fields</div>
+      <div class="tpv-fields">
+        <For each={p.t.fields}>{(f) => <span title={FIELD_TYPES.find((x) => x.type === f.type)?.label}><i>{FIELD_TYPES.find((x) => x.type === f.type)?.icon}</i> {f.name}</span>}</For>
+      </div>
+      <Show when={p.t.lookup}><div class="faint tpv-note">Fills in details from {providerName(p.t.lookup!.provider)?.source}, and works with Log media (⌘L).</div></Show>
+    </div>
   );
 }

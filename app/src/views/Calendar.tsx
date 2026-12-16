@@ -9,6 +9,7 @@ import { Modal, openMenu } from "../components/ui";
 import { ask } from "../components/Dialog";
 import { startPointerDrag } from "../lib/drag";
 import { G } from "../components/Icon";
+import { tabIndent } from "../lib/tabIndent";
 
 type Pane = "year" | "month" | "week" | "day";
 interface Prefs { on: Record<Pane, boolean>; hidden: string[]; yearColor: "habits" | "mood" | "events"; saved: { name: string; panes: Pane[] }[] }
@@ -600,7 +601,7 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
           </label>
           <label class="field grow" style={{ margin: 0 }}><span>Location</span><input value={e().location ?? ""} placeholder="Optional" onInput={(x) => set({ location: x.currentTarget.value })} /></label>
         </div>
-        <label class="field"><span>Notes</span><textarea class="notes-area" style={{ "min-height": "70px" }} value={e().notes ?? ""} onInput={(x) => set({ notes: x.currentTarget.value })} placeholder="Markdown. Type [[ in the file to link notes." /></label>
+        <label class="field"><span>Notes</span><textarea class="notes-area" style={{ "min-height": "70px" }} value={e().notes ?? ""} onKeyDown={tabIndent} onInput={(x) => set({ notes: x.currentTarget.value })} placeholder="Markdown. Type [[ in the file to link notes." /></label>
         <div class="foot">
           <Show when={e().path}><button class="btn danger" onClick={remove}>Delete</button><button class="btn ghost" onClick={() => api.reveal(e().path!)}>Show file</button></Show>
           <button class="btn spacer" onClick={p.onClose}>Cancel</button>
