@@ -46,6 +46,10 @@
       "icons/icon.ico"
     ],
     "category": "Productivity",
-    "shortDescription": "Local-first journal, habit tracker and second brain"
+    "shortDescription": "Local-first journal, habit tracker and second brain",
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    }
   }
 }

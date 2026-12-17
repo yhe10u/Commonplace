@@ -19,3 +19,4 @@ app/.ltms/
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+dist/
