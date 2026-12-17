@@ -34,6 +34,8 @@ const loadPrefs = (): Prefs => {
 const H0 = 0, H1 = 24, RH = 40; // timeline hours and row height
 const toH = (t?: string) => { if (!t) return 0; const [h, m] = t.split(":").map(Number); return h + m / 60; };
 const fmtH = (h: number) => { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return `${(hh % 12) || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""}${hh < 12 ? "a" : "p"}`; };
+/** Hour label for the timeline's side, e.g. "9 AM", "12 PM". */
+const hourLabel = (h: number) => `${(h % 12) || 12} ${h < 12 || h === 24 ? "AM" : "PM"}`;
 const pad = (n: number) => String(n).padStart(2, "0");
 const hhmm = (h: number) => `${pad(Math.floor(h) % 24)}:${pad(Math.round((h % 1) * 60))}`;
 const nowH = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
@@ -339,6 +341,49 @@ export default function Calendar() {
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
     };
+    /** Drag on an empty part of a day to sketch a time block (15-minute steps), like Google Calendar. */
+    const [ghost, setGhost] = createSignal<{ d: string; a: number; b: number; live: boolean } | null>(null);
+    createEffect(() => { const g = ghost(); if (g && !g.live && !editing()) setGhost(null); });
+    const dragNew = (pe: PointerEvent, d: string) => {
+      if (pe.button !== 0 || (pe.target as HTMLElement).closest(".ev")) return;
+      const col = pe.currentTarget as HTMLElement;
+      const scroller = body.parentElement!;
+      const at = (y: number) => ((y - col.getBoundingClientRect().top) / RH);
+      const anchor = Math.max(0, Math.min(23.75, Math.floor(at(pe.clientY) * 4) / 4));
+      const y0 = pe.clientY;
+      let moved = false, lastY = y0;
+      const span = (y: number) => {
+        const h = Math.max(0, Math.min(24, Math.round(at(y) * 4) / 4));
+        return h > anchor ? [anchor, h] : [Math.min(h, anchor), anchor + 0.25];
+      };
+      const show = (y: number) => { const [a, b] = span(y); setGhost({ d, a, b, live: true }); };
+      const move = (m: PointerEvent) => {
+        lastY = m.clientY;
+        if (!moved && Math.abs(m.clientY - y0) < 6) return;
+        if (!moved) document.body.classList.add("tl-sketching");
+        moved = true;
+        // scroll the timeline when the pointer nears its top or bottom
+        const r = scroller.getBoundingClientRect();
+        if (m.clientY > r.bottom - 28) scroller.scrollTop += 12;
+        else if (m.clientY < r.top + 28) scroller.scrollTop -= 12;
+        show(m.clientY);
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        document.body.classList.remove("tl-sketching");
+        if (!moved) return;
+        const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+        window.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+        const [a, b] = span(lastY);
+        setGhost({ d, a, b, live: false });
+        setEditing({ draft: { date: d, allDay: false, start: hhmm(a), end: hhmm(Math.min(b, 23.99)) } });
+      };
+      pe.preventDefault();
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    };
     const clickSlot = (e: MouseEvent, d: string) => {
       if ((e.target as HTMLElement).closest(".ev")) return;
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -365,10 +410,10 @@ export default function Calendar() {
           </For>
         </div>
         <div class="tlb" ref={body} style={{ "grid-template-columns": cols(), height: `${(H1 - H0) * RH}px`, "--rh": `${RH}px` }}>
-          <div class="hrs"><For each={Array.from({ length: H1 - H0 - 1 }, (_, i) => i + 1)}>{(h) => <span style={{ top: `${h * RH}px` }}>{fmtH(h)}</span>}</For></div>
+          <div class="hrs"><For each={Array.from({ length: H1 - H0 - 1 }, (_, i) => i + 1)}>{(h) => <span style={{ top: `${h * RH}px` }}>{hourLabel(h)}</span>}</For></div>
           <For each={p.days}>
             {(d) => (
-              <div class={`tcol ${d === today() ? "today" : ""}`} data-date={d} onClick={(e) => clickSlot(e, d)}>
+              <div class={`tcol ${d === today() ? "today" : ""}`} data-date={d} onPointerDown={(pe) => dragNew(pe, d)} onClick={(e) => clickSlot(e, d)}>
                 <For each={lanes(byDate().get(d) ?? [])}>
                   {(x) => (
                     <div class="ev" classList={{ movable: movable(x.e) }} onPointerDown={(pe) => dragTimed(pe, x.e, x.s)} style={{ top: `${x.s * RH + 1}px`, height: `${Math.max((x.en - x.s) * RH - 3, 16)}px`, left: `calc(${(x.lane / x.lanes) * 100}% + 2px)`, width: `calc(${100 / x.lanes}% - 4px)`, "--c": x.e.color }}
@@ -378,6 +423,9 @@ export default function Calendar() {
                     </div>
                   )}
                 </For>
+                <Show when={ghost()?.d === d ? ghost() : null}>
+                  {(g) => <div class="tl-new" style={{ top: `${g().a * RH + 1}px`, height: `${Math.max((g().b - g().a) * RH - 3, 8)}px` }}><b>(No title)</b><small>{fmtH(g().a)} – {fmtH(g().b)}</small></div>}
+                </Show>
                 <Show when={d === today()}><div class="now" style={{ top: `${nowH() * RH}px` }} /></Show>
               </div>
             )}

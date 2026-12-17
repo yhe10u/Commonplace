@@ -591,8 +591,11 @@ body.dragging-any, body.dragging-any * { cursor: grabbing !important; user-selec
 .pill { font-size: 10px; border-radius: 4px; padding: 1px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--text); cursor: pointer }
 .pill.hb { cursor: default; opacity: .8 }
 .tlb { display: grid; position: relative; background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--rh)) }
-.hrs { position: relative }
-.hrs span { position: absolute; right: 6px; font-size: 9.5px; color: var(--faint); transform: translateY(-50%) }
+.hrs { position: relative; background: var(--card) }
+.hrs span { position: absolute; right: 6px; font-size: 9.5px; color: var(--faint); transform: translateY(-50%); white-space: nowrap }
+.tl-new { position: absolute; left: 2px; right: 2px; border-radius: 6px; padding: 2px 6px; font-size: 11px; line-height: 1.25; background: color-mix(in srgb, var(--accent) 22%, var(--card)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); z-index: 3; pointer-events: none; overflow: hidden }
+.tl-new small { display: block; color: var(--muted); font-size: 10px }
+body.tl-sketching, body.tl-sketching * { cursor: ns-resize !important; user-select: none }
 .tcol { position: relative; border-left: 1px solid var(--line); cursor: copy }
 .tcol.today { background: color-mix(in srgb, var(--data, var(--accent)) 4%, transparent) }
 .ev { position: absolute; border-radius: 6px; padding: 2px 6px; font-size: 11px; line-height: 1.25; background: color-mix(in srgb, var(--c) 22%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); overflow: hidden; cursor: pointer; z-index: 1 }
