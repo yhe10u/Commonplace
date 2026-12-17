@@ -102,8 +102,10 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit LTMS", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&capture, &journal, &open, &PredefinedMenuItem::separator(app)?, &quit])?;
     let mut b = TrayIconBuilder::with_id("ltms").tooltip("LTMS").menu(&menu).show_menu_on_left_click(true);
-    if let Some(icon) = app.default_window_icon() {
-        b = b.icon(icon.clone());
+    // the LTMS mark as a template image, so macOS tints it to match the menu bar
+    match tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png")) {
+        Ok(icon) => b = b.icon(icon).icon_as_template(true),
+        Err(_) => if let Some(icon) = app.default_window_icon() { b = b.icon(icon.clone()); },
     }
     b.on_menu_event(|app, e| match e.id.as_ref() {
         "capture" => open_capture(app),
