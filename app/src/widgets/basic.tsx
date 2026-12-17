@@ -1,5 +1,6 @@
 // Home widgets. Each receives its widget record and an `update` for its config.
 import { createMemo, createResource, createSignal, For, Show } from "solid-js";
+import { Ico } from "../components/Icon";
 import { api, type Widget } from "../lib/api";
 import { habitList, habitSummary, journalStats, todayEntry, yearHeat } from "../lib/data";
 import { addDays, greeting, longDate, MOODS, parse, relative, today } from "../lib/dates";
@@ -117,7 +118,7 @@ export function HabitsToday(_: WidgetProps) {
           {({ h, s }) => (
             <div role="button" tabindex="0" class={`hrow ${s.doneToday ? "done" : ""}`} style={{ "--hc": h.color, opacity: s.dueToday || s.doneToday ? 1 : 0.5 }} onClick={(e) => logHabit(e, h, today(), s.valueToday)}>
               <span class="chk"><G c="✓" /></span>
-              <span>{h.icon}</span>
+              <span><Ico v={h.icon} /></span>
               <span class="hn" onDblClick={(e) => { e.stopPropagation(); openHabit(h.id); }}>{h.name}</span>
               <Show when={h.kind !== "check"}><span class="cnt">{s.valueToday}/{h.target} {unitLabel(h)}</span></Show>
               <Show when={h.schedule.type === "per_week"}><span class="cnt">{s.weekDone}/{h.schedule.times} wk</span></Show>

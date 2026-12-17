@@ -1,6 +1,7 @@
 // Dashboard widgets that read any collection: a scorecard (count/sum/average),
 // a bar chart (by a field's options, or per month of a date field) and a list.
 import { createMemo, createResource, For, Show } from "solid-js";
+import { Ico, iconText } from "../components/Icon";
 import { api, type Module, type RecordData } from "../lib/api";
 import { applyView, fieldOf, imageSrc, isChoice, isImageUrl, matches, optionColor, valueOf } from "../lib/collections";
 import { MONTHS, today } from "../lib/dates";
@@ -37,7 +38,7 @@ export function CollectionStat(p: WidgetProps) {
   return (
     <Show when={p.widget.config.module} fallback={<Unset />}>
       <div style={{ display: "flex", "flex-direction": "column", height: "100%", cursor: "pointer" }} onClick={() => !p.editing && openCollection(p.widget.config.module)}>
-        <span class="k">{data()?.m.icon} {p.widget.config.title || data()?.m.name}</span>
+        <span class="k"><Ico v={data()?.m.icon} /> {p.widget.config.title || data()?.m.name}</span>
         <span class="v">{value()?.v ?? "…"} <small>{value()?.unit}</small></span>
         <span class="d">{p.widget.config.filterField ? `${fieldOf(data()?.m!, p.widget.config.filterField)?.name ?? ""}: ${p.widget.config.filterValue === "__empty" ? "empty" : p.widget.config.filterValue}` : `in ${data()?.m.name ?? ""}`}</span>
       </div>
@@ -75,7 +76,7 @@ export function CollectionChart(p: WidgetProps) {
   const horizontal = () => fieldOf(data()?.m!, p.widget.config.field)?.type !== "date";
   return (
     <Show when={p.widget.config.module && p.widget.config.field} fallback={<Unset />}>
-      <div class="w-h"><span class="t">{data()?.m.icon} {p.widget.config.title || `${data()?.m.name ?? ""} by ${fieldOf(data()?.m!, p.widget.config.field)?.name.toLowerCase() ?? ""}`}</span><span class="more">{filtered(p, data()?.rs ?? []).length} total</span></div>
+      <div class="w-h"><span class="t"><Ico v={data()?.m.icon} /> {p.widget.config.title || `${data()?.m.name ?? ""} by ${fieldOf(data()?.m!, p.widget.config.field)?.name.toLowerCase() ?? ""}`}</span><span class="more">{filtered(p, data()?.rs ?? []).length} total</span></div>
       <div class="w-body">
         <Show when={horizontal()} fallback={
           <div class="vbars">
@@ -104,7 +105,7 @@ export function CollectionList(p: WidgetProps) {
   return (
     <Show when={p.widget.config.module} fallback={<Unset />}>
       <div class="w-h">
-        <span class="t">{data()?.m.icon} {p.widget.config.title || data()?.m.name}</span>
+        <span class="t"><Ico v={data()?.m.icon} /> {p.widget.config.title || data()?.m.name}</span>
         <a class="more" style={{ cursor: "pointer" }} onClick={() => openCollection(p.widget.config.module)}>Open →</a>
       </div>
       <div class="w-body">
@@ -146,7 +147,7 @@ export function CollectionSettings(p: { type: string; config: Record<string, any
       <label class="field"><span>Collection</span>
         <select value={p.config.module ?? ""} onChange={(e) => { p.set("module", e.currentTarget.value); p.set("field", undefined); p.set("filterField", undefined); }}>
           <option value="">Pick one…</option>
-          <For each={mods()}>{(x) => <option value={x.id}>{x.icon} {x.name}</option>}</For>
+          <For each={mods()}>{(x) => <option value={x.id}>{iconText(x.icon)} {x.name}</option>}</For>
         </select>
         <Show when={mods() && !mods()!.length}><small class="faint">No collections yet. Create one from the sidebar first.</small></Show>
       </label>

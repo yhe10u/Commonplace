@@ -2,6 +2,7 @@
 // and a side panel to edit one record. Everything here is driven by the
 // collection's manifest, so new fields and views appear without code.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { Ico } from "../components/Icon";
 import { api, type Field, type Module, type RecordData, type TotalKind, type View } from "../lib/api";
 import { applyView, fieldOf, fmtTotal, groups, imageSrc, isChoice, isImageUrl, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
 import { relative, ymd } from "../lib/dates";
@@ -75,7 +76,7 @@ export default function Collection() {
           <>
             <div class="top">
               <div>
-                <h1><span class="coll-icon" style={{ background: `color-mix(in srgb, ${m().color || "var(--data, var(--accent))"} 18%, transparent)` }}>{m().icon}</span>{m().name}</h1>
+                <h1><span class="coll-icon" style={{ background: `color-mix(in srgb, ${m().color || "var(--data, var(--accent))"} 18%, transparent)` }}><Ico v={m().icon} /></span>{m().name}</h1>
                 <div class="sub">{m().description || `${m().count ?? 0} records`} · <span class="faint">{m().folder}/</span></div>
               </div>
               <div class="acts">
@@ -118,7 +119,7 @@ export default function Collection() {
 
             <Show when={(records()?.length ?? 0) > 0} fallback={
               <div class="coll-empty">
-                <div style={{ "font-size": "40px" }}>{m().icon}</div>
+                <div style={{ "font-size": "40px" }}><Ico v={m().icon} /></div>
                 <h3>No {m().name.toLowerCase()} yet</h3>
                 <p>Each one becomes a Markdown file in <code>{m().folder}/</code>, with its fields at the top.</p>
                 <button class="btn pri" onClick={addNew}><G c="＋" /> Add the first one</button>
@@ -463,7 +464,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
         {(r) => (
           <>
             <div class="rp-top">
-              <span class="faint">{p.module.icon} {p.module.name}</span>
+              <span class="faint"><Ico v={p.module.icon} /> {p.module.name}</span>
               <span class="faint" style={{ "margin-left": "auto", "font-size": "11.5px" }}>{status()}</span>
               <Show when={p.module.lookup}><button class="btn sm" onClick={() => { flushBody(); p.onLookup(r()); }} title={`Fill fields from ${providerName(p.module.lookup!.provider)?.source}`}><G c="⟳" /> Look up</button></Show>
               <button class="icon-btn" onClick={(e) => openMenu(e, [

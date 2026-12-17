@@ -1,6 +1,7 @@
 // Journal: one Markdown file per day. Fields (mood, energy, tags) live in the
 // file's frontmatter; the body is free Markdown with [[links]].
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { Ico } from "../components/Icon";
 import { api, type Entry, type EntrySummary, type Related, type Template } from "../lib/api";
 import { addDays, dateWithYear, distance, isoWeek, longDate, MONTHS, MOODS, parse, relative, shortDate, today, weekStart } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, openJournal, route, toast } from "../lib/store";
@@ -448,7 +449,7 @@ export default function Journal() {
                   <span class="pk"><G c="◉" /> Habits</span>
                   <span class="pv">
                     <For each={habitsDone()} fallback={<span class="faint">None logged</span>}>
-                      {(h) => <span class="chip link" onClick={() => openHabit(h.id)}>{h.icon} {h.name}</span>}
+                      {(h) => <span class="chip link" onClick={() => openHabit(h.id)}><Ico v={h.icon} /> {h.name}</span>}
                     </For>
                     <button class="btn ghost sm" onClick={() => go("habits", { date: e().date })}>log habits →</button>
                   </span>
@@ -574,7 +575,7 @@ export default function Journal() {
               {(t) => (
                 <div class="tpl-row" onContextMenu={(ev) => templateMenu(ev, t)}>
                   <button class="tpl" onClick={() => applyTemplate(t.name)} title={t.path ? `Add "${t.name}" to this entry` : "Empty the page"}>
-                    <span class="tpl-ic">{t.path ? t.icon || "·" : "▢"}</span>
+                    <span class="tpl-ic">{t.path ? (t.icon ? <Ico v={t.icon} /> : "·") : "▢"}</span>
                     <span class="tpl-nm">{t.name}</span>
                     <Show when={t.isDefault}><span class="tpl-def">new days</span></Show>
                   </button>

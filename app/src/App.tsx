@@ -13,6 +13,8 @@ import Home from "./views/Home";
 import Capture from "./components/Capture";
 import LogMedia from "./components/LogMedia";
 import { DialogHost } from "./components/Dialog";
+import { refreshIconPacks } from "./components/Icon";
+import { createEffect } from "solid-js";
 
 // Less-used screens load on demand to keep startup light.
 const Journal = lazy(() => import("./views/Journal"));
@@ -27,6 +29,7 @@ export default function App() {
   const [ready, setReady] = createSignal(false);
   const [defaultPath, setDefaultPath] = createSignal("");
 
+  createEffect(() => { if (vault()) refreshIconPacks(); });
   onMount(async () => {
     applyTheme();
     try {

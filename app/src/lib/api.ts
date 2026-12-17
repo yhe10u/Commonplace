@@ -17,6 +17,7 @@ export interface JournalStats {
   streak: number; bestStreak: number; entries: number; words: number;
   moodAvg30: number | null; energyAvg30: number | null; writtenToday: boolean;
 }
+export interface IconPack { name: string; icons: { name: string; src: string }[] }
 export interface Template { name: string; path: string; icon: string; isDefault: boolean }
 export interface JournalFilter { query?: string; from?: string; to?: string; tags?: string[]; limit?: number }
 export interface Related { path: string; module: "journal" | "note"; date: string; title: string; score: number; then: string; now: string }
@@ -170,6 +171,9 @@ export const api = {
   layoutGet: (name = "home") => invoke<Layout>("layout_get", { name }),
   layoutSave: (layout: Layout, name = "home") => invoke<void>("layout_save", { name, layout }),
   layoutReset: (name = "home") => invoke<Layout>("layout_reset", { name }),
+  iconPacks: () => invoke<IconPack[]>("icon_packs"),
+  iconPackImport: (folder: string, name: string) => invoke<IconPack>("icon_pack_import", { folder, name }),
+  iconPackRemove: (name: string) => invoke<void>("icon_pack_remove", { name }),
   open: (target: string) => invoke<void>("open_target", { target }),
   reveal: (path: string) => invoke<void>("reveal", { path }),
   listApps: () => invoke<AppEntry[]>("list_apps"),

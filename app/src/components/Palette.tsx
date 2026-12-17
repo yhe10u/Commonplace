@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createResource, createSignal, For, on, onMount, Show } from "solid-js";
+import { Ico } from "./Icon";
 import { Portal } from "solid-js/web";
 import { api, type Habit } from "../lib/api";
 import { addDays, shortDate, today } from "../lib/dates";
@@ -108,7 +109,7 @@ export default function Palette() {
                 <>
                   <Show when={i() === 0 || items()[i() - 1].group !== it.group}><div class="grp">{it.group}</div></Show>
                   <div class={`it ${sel() === i() ? "sel" : ""}`} onMouseEnter={() => setSel(i())} onClick={() => run(it)}>
-                    <span class="ic">{it.icon}</span>
+                    <span class="ic"><Ico v={it.icon} /></span>
                     <div style={{ "min-width": 0 }}>
                       {it.label}
                       <Show when={it.detail}><small>{it.group === "Search results" ? snippet(it.detail!) : it.detail}</small></Show>

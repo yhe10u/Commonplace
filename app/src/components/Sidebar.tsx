@@ -1,4 +1,5 @@
 import { createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { Ico } from "./Icon";
 import { PanelLeft, PanelLeftClose, PanelLeftDashed } from "lucide-solid";
 import { openMenu } from "./ui";
 import { api } from "../lib/api";
@@ -73,7 +74,7 @@ export default function Sidebar() {
             <a class={route().view === "collection" && route().module === m.id ? "on" : ""} onClick={() => openCollection(m.id)}
               title={mini() ? m.name : undefined}
               onContextMenu={(e) => openMenu(e, [{ label: "Edit collection…", icon: "⚙", action: () => setBuilderFor(m.id) }])}>
-              <span class="ic">{m.icon}</span><span class="lbl">{m.name}</span><span class="cnt">{m.count ?? 0}</span>
+              <span class="ic"><Ico v={m.icon} /></span><span class="lbl">{m.name}</span><span class="cnt">{m.count ?? 0}</span>
             </a>
           )}
         </For>

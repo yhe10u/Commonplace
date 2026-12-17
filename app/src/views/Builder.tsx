@@ -2,6 +2,8 @@
 // then edit basics, fields, views and the record template. Saving writes the
 // manifest to .ltms/modules/<id>.module.json (the same file Claude can write).
 import { createMemo, createResource, createSignal, For, Show } from "solid-js";
+import { IconPicker } from "../components/IconPicker";
+import { Ico, iconText } from "../components/Icon";
 import { api, type Field, type Filter, type LookupProvider, type Module, type View } from "../lib/api";
 import { autoMap, PROVIDERS, providerName } from "../components/Lookup";
 import { FIELD_TYPES, fmtTotal, isChoice, rowGroups, NO_VALUE_OPS, numericField, OPTION_COLORS, total, totalLabel, TOTALS } from "../lib/collections";
@@ -12,7 +14,6 @@ import { ask } from "../components/Dialog";
 import { G } from "../components/Icon";
 import { tabIndent } from "../lib/tabIndent";
 
-const ICONS = ["📚", "🎬", "🌸", "◆", "🎮", "🎧", "🍳", "✈️", "💡", "👥", "🏋️", "🪴", "💰", "🎓", "🧪", "📝", "🗂", "⭐"];
 const COLORS = ["#7aa7e8", "#e87a8f", "#a98ae8", "#e8a25c", "#7cc79a", "#5cc8c0", "#e2b93b", "#9b9aa2"];
 const blank = (): Module => ({
   id: "", name: "", icon: "🗂", color: COLORS[0], folder: "", description: "", fields: [
@@ -131,7 +132,7 @@ export default function Builder(p: { id: string }) {
                     {(t) => (
                       <button class={`tpick-row ${current() === t ? "on" : ""}`} data-tpl={t.name}
                         onMouseEnter={() => setHl(t.name)} onFocus={() => setHl(t.name)} onClick={() => setHl(t.name)} onDblClick={() => pick(t)}>
-                        <span class="tpick-ic">{t.icon}</span>{t.name}
+                        <span class="tpick-ic"><Ico v={t.icon} /></span>{t.name}
                       </button>
                     )}
                   </For>
@@ -160,10 +161,7 @@ export default function Builder(p: { id: string }) {
         <Show when={tab() === "basics"}>
           <label class="field"><span>Name</span><input value={draft()!.name} placeholder="e.g. Books, Recipes, People" onInput={(e) => set({ name: e.currentTarget.value })} ref={(el) => isNew && queueMicrotask(() => el.focus())} /></label>
           <div class="field"><span>Icon</span>
-            <div class="emoji-row">
-              <For each={ICONS}>{(i) => <button class={draft()!.icon === i ? "sel" : ""} onClick={() => set({ icon: i })}>{i}</button>}</For>
-              <input class="input" style={{ width: "70px" }} maxLength={4} placeholder="other" value={ICONS.includes(draft()!.icon) ? "" : draft()!.icon} onInput={(e) => e.currentTarget.value && set({ icon: e.currentTarget.value })} />
-            </div>
+            <IconPicker value={draft()!.icon} onChange={(v) => set({ icon: v })} />
           </div>
           <div class="field"><span>Color</span><div class="color-row"><For each={COLORS}>{(c) => <button class={draft()!.color === c ? "sel" : ""} style={{ background: c }} onClick={() => set({ color: c })} />}</For></div></div>
           <div class="field"><span>Fill details from (optional)</span>
@@ -244,7 +242,7 @@ export default function Builder(p: { id: string }) {
                     <span class="faint" style={{ "font-size": "12px" }}>Links to</span>
                     <select class="input" style={{ width: "220px" }} value={f.to ?? "any"} onChange={(e) => setField(i(), { to: e.currentTarget.value })}>
                       <option value="any">Any page</option><option value="notes">Notes</option><option value="journal">Journal days</option><option value="habits">Habits</option>
-                      <For each={(modules() ?? []).filter((m) => m.id !== draft()!.id)}>{(m) => <option value={m.id}>{m.icon} {m.name}</option>}</For>
+                      <For each={(modules() ?? []).filter((m) => m.id !== draft()!.id)}>{(m) => <option value={m.id}>{iconText(m.icon)} {m.name}</option>}</For>
                     </select>
                   </div>
                 </Show>
@@ -459,7 +457,7 @@ function TemplatePreview(p: { t: Module }) {
   const groupField = () => p.t.fields.find((f) => f.key === view()?.groupBy);
   return (
     <div class="tpick-prev">
-      <div class="tpv-h"><span class="tpv-ic">{p.t.icon}</span><div><b>{p.t.name}</b><small>{p.t.description}</small></div></div>
+      <div class="tpv-h"><span class="tpv-ic"><Ico v={p.t.icon} /></span><div><b>{p.t.name}</b><small>{p.t.description}</small></div></div>
       <div class="tpv-k">Views</div>
       <div class="tpv-views">
         <For each={p.t.views}>{(v) => <span><G c={VIEW_ICON[v.type] ?? "☰"} /> {v.name}<Show when={v.totals && Object.keys(v.totals).length}><span class="faint"> · Σ</span></Show></span>}</For>

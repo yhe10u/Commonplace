@@ -5,6 +5,7 @@ mod demo;
 mod desktop;
 mod google;
 mod habits;
+mod icons;
 mod lookup;
 mod ideas;
 mod index;
@@ -948,6 +949,21 @@ fn layout_reset(state: State<AppState>, name: String) -> Res<Json> {
 }
 
 #[tauri::command]
+fn icon_packs(state: State<AppState>) -> Res<Vec<icons::Pack>> {
+    Ok(icons::list(&state.vault()?.root))
+}
+
+#[tauri::command]
+fn icon_pack_import(state: State<AppState>, folder: String, name: String) -> Res<icons::Pack> {
+    icons::import(&state.vault()?.root, std::path::Path::new(&folder), &name).map_err(err)
+}
+
+#[tauri::command]
+fn icon_pack_remove(state: State<AppState>, name: String) -> Res<()> {
+    icons::remove(&state.vault()?.root, &name).map_err(err)
+}
+
+#[tauri::command]
 fn open_target(target: String) -> Res<()> {
     system::open_target(&target).map_err(err)
 }
@@ -1059,6 +1075,9 @@ pub fn run() {
             layout_get,
             layout_save,
             layout_reset,
+            icon_packs,
+            icon_pack_import,
+            icon_pack_remove,
             open_target,
             reveal,
             list_apps,

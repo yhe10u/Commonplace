@@ -2,6 +2,7 @@
 // manga, games, music). Pick a result, pick the tracker and status, and it's
 // logged with its details and cover. Opened with ⌘L or from the command palette.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { Ico } from "./Icon";
 import { api, type LookupItem, type LookupProvider, type Module } from "../lib/api";
 import { bump, fail, openCollection, toast } from "../lib/store";
 import { autoMap, providerName, valuesFrom } from "./Lookup";
@@ -154,9 +155,9 @@ export default function LogMedia(p: { onClose: () => void }) {
               <span class="lm-k">Add to</span>
               <div class="seg sm">
                 <For each={trackers()}>
-                  {(m) => <button class={trackerId() === m.id ? "on" : ""} onClick={() => setTrackerId(m.id)}>{m.icon} {m.name}</button>}
+                  {(m) => <button class={trackerId() === m.id ? "on" : ""} onClick={() => setTrackerId(m.id)}><Ico v={m.icon} /> {m.name}</button>}
                 </For>
-                <Show when={starter()}>{(t) => <button onClick={createStarter} title={t().description}>＋ {t().icon} New {t().name} tracker</button>}</Show>
+                <Show when={starter()}>{(t) => <button onClick={createStarter} title={t().description}>＋ <Ico v={t().icon} /> New {t().name} tracker</button>}</Show>
               </div>
             </div>
             <Show when={statusField()}>

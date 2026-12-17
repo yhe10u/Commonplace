@@ -2,6 +2,7 @@
 // All panes share one selected date. Layers (your calendars, iCal
 // subscriptions, journal days, collection dates) can be toggled.
 import { createEffect, createMemo, createResource, createSignal, For, on, onMount, Show } from "solid-js";
+import { Ico } from "../components/Icon";
 import { api, type CalConfig, type CalEvent, type GoogleCal, type GoogleSettings, type HeatDay, type LinkedCal } from "../lib/api";
 import { addDays, DAYS, MONTHS, MOODS, monthGrid, parse, shortDate, today, wd, weekStart, ymd } from "../lib/dates";
 import { bump, dataVersion, fail, followLink, openCollection, openJournal, route, setRoute, toast } from "../lib/store";
@@ -460,7 +461,7 @@ export default function Calendar() {
           <div>
             <small><G c="◉" /> Habits</small>
             <b>{heat().get(sel()) == null ? (sel() > today() ? "Upcoming" : "—") : `${done()?.length ?? 0} done`}</b>
-            <div class="hd"><For each={done()}>{(h) => <span title={h.name}>{h.icon}</span>}</For></div>
+            <div class="hd"><For each={done()}>{(h) => <span title={h.name}><Ico v={h.icon} /></span>}</For></div>
           </div>
         </div>
         <div class="pbody flush tl-scroll"><Timeline days={[sel()]} /></div>

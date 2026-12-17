@@ -12,7 +12,7 @@ import { Launchpad } from "../widgets/Launchpad";
 import { CollectionChart, CollectionList, CollectionSettings, CollectionStat } from "../widgets/collections";
 import { CustomSettings, CustomWidget } from "../widgets/Custom";
 import { ask } from "../components/Dialog";
-import { G } from "../components/Icon";
+import { G, Ico } from "../components/Icon";
 import { HOME_TEMPLATES, instantiate, type HomeTemplate } from "../lib/homeTemplates";
 
 interface Kind {
@@ -343,14 +343,14 @@ function HomeTemplates(p: { onClose: () => void; onPick: (t: HomeTemplate) => vo
       <div class="tpick" tabindex="-1" onKeyDown={keys} ref={(el) => queueMicrotask(() => el.focus())}>
         <div class="tpick-list">
           <For each={HOME_TEMPLATES}>
-            {(t) => <button class={`tpick-row ${cur() === t ? "on" : ""}`} onClick={() => setCur(t)} onDblClick={() => p.onPick(t)}><span class="tpick-ic">{t.icon}</span>{t.name}</button>}
+            {(t) => <button class={`tpick-row ${cur() === t ? "on" : ""}`} onClick={() => setCur(t)} onDblClick={() => p.onPick(t)}><span class="tpick-ic"><Ico v={t.icon} /></span>{t.name}</button>}
           </For>
         </div>
         <div class="tpick-prev">
-          <div class="tpv-h"><span class="tpv-ic">{cur().icon}</span><div><b>{cur().name}</b><small>{cur().desc}</small></div></div>
+          <div class="tpv-h"><span class="tpv-ic"><Ico v={cur().icon} /></span><div><b>{cur().name}</b><small>{cur().desc}</small></div></div>
           <div class="hpv" style={{ "grid-template-rows": `repeat(${rows()}, 34px)` }}>
             <For each={preview()}>
-              {(w) => <div class="hpv-w" style={{ "grid-column": `${w.x + 1} / span ${w.w}`, "grid-row": `${w.y + 1} / span ${w.h}` }}><span>{label(w).icon}</span> {label(w).name}</div>}
+              {(w) => <div class="hpv-w" style={{ "grid-column": `${w.x + 1} / span ${w.w}`, "grid-row": `${w.y + 1} / span ${w.h}` }}><span><Ico v={label(w).icon} /></span> {label(w).name}</div>}
             </For>
           </div>
           <Show when={cur().widgets.some((w) => String(w.config.module ?? "").startsWith("$")) && preview().length < cur().widgets.length}>

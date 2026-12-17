@@ -1,6 +1,8 @@
 // Habits: weekly grid for logging, today's progress, and per-habit history.
 // Each habit is a Markdown file in Habits/; check-ins are monthly CSV files.
 import { createEffect, createMemo, createResource, createSignal, For, on, Show } from "solid-js";
+import { IconPicker } from "../components/IconPicker";
+import { Ico } from "../components/Icon";
 import { api, type Habit, type Schedule } from "../lib/api";
 import { addDays, DAYS, isoWeek, MONTHS, parse, shortDate, today, weekStart } from "../lib/dates";
 import { bump, dataVersion, fail, openJournal, route, toast } from "../lib/store";
@@ -92,7 +94,7 @@ export default function Habits() {
                     <tr class={current()?.id === h.id ? "sel" : ""}>
                       <td>
                         <div class="hname" onClick={() => setSelected(h.id)} onDblClick={() => setForm(h)} title="Click for details, double-click to edit">
-                          <span class="hi" style={{ background: `color-mix(in srgb, ${h.color} 18%, transparent)` }}>{h.icon}</span>
+                          <span class="hi" style={{ background: `color-mix(in srgb, ${h.color} 18%, transparent)` }}><Ico v={h.icon} /></span>
                           <div style={{ "min-width": 0 }}>
                             <b>{h.name}</b>
                             <small>{scheduleText(h.schedule)}{h.kind !== "check" ? ` · ${h.target} ${unitLabel(h)}` : ""}{h.schedule.type === "per_week" ? ` · ${stat(h.id)?.weekDone ?? 0}/${h.schedule.times} this week` : ""}</small>
@@ -133,7 +135,7 @@ export default function Habits() {
               <For each={archived()}>
                 {(h) => (
                   <div class="hrow" style={{ cursor: "default" }}>
-                    <span>{h.icon}</span><span class="hn">{h.name}</span>
+                    <span><Ico v={h.icon} /></span><span class="hn">{h.name}</span>
                     <button class="btn sm" onClick={() => setArchived(h, false)}>Restore</button>
                     <button class="btn sm ghost" onClick={() => setForm(h)}>Edit</button>
                   </div>
@@ -152,7 +154,7 @@ export default function Habits() {
                 <Show when={(summary()?.todayDue ?? 0) > (summary()?.todayDone ?? 0)} fallback={<span class="muted">{summary()?.todayDue ? "Everything done today 🎉" : "Nothing due today"}</span>}>
                   <span class="muted">Still to do:</span><br />
                   <For each={active().filter((h) => stat(h.id)?.dueToday && !stat(h.id)?.doneToday)}>
-                    {(h) => <div class="hrow" style={{ padding: "1px 4px", "--hc": h.color }} onClick={(e) => logHabit(e, h, today(), stat(h.id)?.valueToday ?? 0)}><span class="chk"><G c="✓" /></span><b style={{ "font-weight": 500 }}>{h.icon} {h.name}</b></div>}
+                    {(h) => <div class="hrow" style={{ padding: "1px 4px", "--hc": h.color }} onClick={(e) => logHabit(e, h, today(), stat(h.id)?.valueToday ?? 0)}><span class="chk"><G c="✓" /></span><b style={{ "font-weight": 500 }}><Ico v={h.icon} /> {h.name}</b></div>}
                   </For>
                 </Show>
               </div>
@@ -168,7 +170,7 @@ export default function Habits() {
             {(h) => (
               <div class="card" style={{ padding: "16px" }}>
                 <div class="card-h">
-                  <span style={{ "font-size": "15px" }}>{h().icon}</span>{h().name}
+                  <span style={{ "font-size": "15px" }}><Ico v={h().icon} /></span>{h().name}
                   <button class="btn sm spacer" onClick={() => setForm(h())}>Edit</button>
                 </div>
                 <div class="stats" style={{ "margin-top": 0, "margin-bottom": "12px" }}>
@@ -209,7 +211,6 @@ export default function Habits() {
   );
 }
 
-const EMOJIS = ["✓", "📖", "💧", "🧘", "🏋️", "🏃", "🌙", "✍️", "🥗", "🚶", "🎸", "💊", "🧠", "🌱", "📵", "🧹", "💰", "🙏", "☀️", "🎯"];
 const COLORS = ["#7cc79a", "#5cc8c0", "#7aa7e8", "#a98ae8", "#e87a8f", "#e8a25c", "#e2b93b", "#9b9aa2"];
 
 function HabitForm(p: { habit: Habit | null; areas: string[]; nextOrder: number; onClose: () => void; onSaved: (h: Habit | null) => void }) {
@@ -255,10 +256,7 @@ function HabitForm(p: { habit: Habit | null; areas: string[]; nextOrder: number;
     <Modal title={h ? "Edit habit" : "New habit"} onClose={p.onClose} width={500}>
       <label class="field"><span>Name</span><input value={name()} placeholder="e.g. Read 20 minutes" onInput={(e) => setName(e.currentTarget.value)} ref={(el) => !h && queueMicrotask(() => el.focus())} /></label>
       <div class="field"><span>Icon</span>
-        <div class="emoji-row">
-          <For each={EMOJIS}>{(e) => <button class={icon() === e ? "sel" : ""} onClick={() => setIcon(e)}>{e}</button>}</For>
-          <input class="input" style={{ width: "70px" }} maxLength={4} placeholder="other" value={EMOJIS.includes(icon()) ? "" : icon()} onInput={(e) => e.currentTarget.value && setIcon(e.currentTarget.value)} />
-        </div>
+        <IconPicker value={icon()} onChange={setIcon} />
       </div>
       <div class="field"><span>Color</span>
         <div class="color-row"><For each={COLORS}>{(c) => <button class={color() === c ? "sel" : ""} style={{ background: c }} onClick={() => setColor(c)} />}</For></div>

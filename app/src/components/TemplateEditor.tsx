@@ -1,6 +1,7 @@
 // Write or change a journal or note template. Templates are Markdown files in the
 // vault's Templates folder; this edits the file's text, its name and its icon.
 import { createResource, createSignal, Show } from "solid-js";
+import { IconPicker } from "./IconPicker";
 import { api, type TemplateTarget } from "../lib/api";
 import { bump, fail, toast } from "../lib/store";
 import { Modal } from "./ui";
@@ -55,15 +56,12 @@ export default function TemplateEditor(p: { name: string | null; isDefault: bool
       <Show when={!p.name || doc()} fallback={<div class="faint">Loading…</div>}>
         <div class="tpl-ed">
           <div class="tpl-ed-row">
-            <label class="tpl-ed-icon">
-              <span>Icon</span>
-              <input class="input" maxLength={4} placeholder="☀️" value={icon()} onInput={(e) => setIcon(e.currentTarget.value)} />
-            </label>
             <label class="tpl-ed-name">
               <span>Name</span>
               <input class="input" placeholder={forNotes() ? "e.g. Book" : "e.g. Gym day"} value={name()} onInput={(e) => setName(e.currentTarget.value)} />
             </label>
           </div>
+          <div class="tpl-ed-icon"><span>Icon</span><IconPicker value={icon()} onChange={setIcon} /></div>
           <label class="tpl-ed-body">
             <span>Text</span>
             <textarea

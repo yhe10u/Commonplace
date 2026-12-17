@@ -3,6 +3,7 @@
 // for the areas it was granted. A content security policy blocks all network
 // access, so a widget can't send anything anywhere.
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { iconText } from "../components/Icon";
 import { api } from "../lib/api";
 import { addDays, today } from "../lib/dates";
 import { dataVersion, followLink, skin, themePref } from "../lib/store";
@@ -73,11 +74,11 @@ async function handle(name: string, args: any, grants: Grant[]): Promise<any> {
     case "open": followLink(String(args.target ?? "")); return true;
     case "journal.recent": need("journal"); return (await api.journalList(Math.min(Number(args.n) || 14, 365))).map(({ date, title, mood, energy, words, excerpt }) => ({ date, title, mood, energy, words, excerpt }));
     case "journal.range": need("journal"); return api.journalRange(args.from ?? addDays(today(), -29), args.to ?? today());
-    case "habits.list": need("habits"); return (await api.habits()).filter((h) => !h.archived).map(({ id, name, icon, color, kind, target, unit, schedule, area }) => ({ id, name, icon, color, kind, target, unit, schedule, area }));
+    case "habits.list": need("habits"); return (await api.habits()).filter((h) => !h.archived).map(({ id, name, icon, color, kind, target, unit, schedule, area }) => ({ id, name, icon: iconText(icon), color, kind, target, unit, schedule, area }));
     case "habits.summary": need("habits"); return api.habitSummary(today());
     case "habits.heatmap": need("habits"); return api.habitHeatmap(args.from ?? addDays(today(), -29), args.to ?? today(), args.habit || undefined);
     case "notes.list": need("notes"); return (await api.notes(args.type || undefined)).map(({ title, kind, tags, updated, excerpt, linksIn }) => ({ title, type: kind, tags, updated, excerpt, linksIn }));
-    case "collections.list": need("collections"); return (await api.modules()).map(({ id, name, icon, fields, count }) => ({ id, name, icon, count, fields: fields.map((f) => ({ key: f.key, name: f.name, type: f.type, options: f.options?.map((o) => o.value) })) }));
+    case "collections.list": need("collections"); return (await api.modules()).map(({ id, name, icon, fields, count }) => ({ id, name, icon: iconText(icon), count, fields: fields.map((f) => ({ key: f.key, name: f.name, type: f.type, options: f.options?.map((o) => o.value) })) }));
     case "collection.records": need("collections"); return (await api.records(String(args.id))).map(({ title, values, updated }) => ({ title, values, updated }));
     case "calendar.events": need("calendar"); return api.calEvents(args.from ?? today(), args.to ?? addDays(today(), 6));
     default: throw new Error(`Unknown call ltms.${name}`);

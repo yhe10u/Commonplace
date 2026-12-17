@@ -3,7 +3,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
 import { bump, config, fail, FONTS, font, setConfig, setFont, setSideMode, setSkin, setThemePref, setVault, SIDE_MODES, sideMode, skin, type SideMode, skinScheme, SKINS, themePref, toast, vault, type Skin, setShowToolbar, showToolbar } from "../lib/store";
-import { G } from "../components/Icon";
+import { G, Ico, iconPacks, iconStyle, refreshIconPacks, setIconStyle } from "../components/Icon";
+import { ask, askText } from "../components/Dialog";
 import { ChevronDown } from "lucide-solid";
 import { setSoundOn, soundOn } from "../lib/sound";
 
@@ -17,7 +18,28 @@ const SWATCH: Record<Skin, string[]> = {
   terminal: ["#0b0f0c", "#0e1410", "#7ce38b", "#1f3324"],
 };
 
+const ICON_SAMPLE = ["📓", "📚", "💧", "🏋️", "🧘", "🎬", "🎧", "🎮", "💰", "🌱", "✈️", "🎓"];
+
 export default function Settings() {
+  const importIcons = async () => {
+    const dir = await open({ directory: true, title: "Choose a folder of icons (.svg, .png, .jpg, .webp)" });
+    if (typeof dir !== "string") return;
+    const name = await askText({ title: "Name this icon pack", placeholder: "e.g. My icons", value: dir.split("/").pop() ?? "", ok: "Import" });
+    if (!name) return;
+    try {
+      const p = await api.iconPackImport(dir, name);
+      await refreshIconPacks();
+      toast(`Imported ${p.icons.length} icons as “${p.name}”. Pick them in any icon picker, or use the pack as your icon style.`);
+    } catch (e) { fail(e); }
+  };
+  const removePack = async (name: string) => {
+    if (!(await ask({ title: `Remove “${name}”?`, message: "Its icons are deleted from this vault. Habits and collections that use them fall back to an LTMS icon.", ok: "Remove", danger: true }))) return;
+    try {
+      await api.iconPackRemove(name);
+      if (iconStyle() === `pack:${name}`) setIconStyle("ltms");
+      await refreshIconPacks();
+    } catch (e) { fail(e); }
+  };
   const [name, setName] = createSignal<string>(config().name ?? "");
   const [tmdb, setTmdb] = createSignal<string>(config().tmdbKey ?? "");
   const [claude, { refetch: refetchClaude }] = createResource(() => api.claudeStatus());
@@ -149,6 +171,26 @@ export default function Settings() {
               <span class="look-k">Sidebar</span>
               <div class="seg sm" onMouseLeave={() => setHoverSide(null)}>
                 <For each={SIDE_MODES}>{(m) => <button class={sideMode() === m.id ? "on" : ""} onMouseEnter={() => setHoverSide(m.id)} onClick={() => setSideMode(m.id)}>{m.label}</button>}</For>
+              </div>
+            </div>
+            <div class="look-row">
+              <span class="look-k">Icons</span>
+              <div class="icon-style">
+                <div class="seg sm">
+                  <For each={[["ltms", "LTMS"], ["emoji", "Emoji"], ["lucide", "Lucide"], ...iconPacks().map((p) => [`pack:${p.name}`, p.name])]}>
+                    {([id, label]) => <button class={iconStyle() === id ? "on" : ""} onClick={() => setIconStyle(id)}>{label}</button>}
+                  </For>
+                </div>
+                <div class="icon-sample" title="How habit and collection icons look">
+                  <For each={ICON_SAMPLE}>{(v) => <Ico v={v} size={18} />}</For>
+                </div>
+                <p class="faint">How habits, collections and templates show their icons. Emojis in your files stay as they are; this only changes how they're drawn. An imported pack replaces icons it has a file for (e.g. <code>book.svg</code>), and LTMS icons fill in the rest.</p>
+                <div class="row" style={{ gap: "8px", "flex-wrap": "wrap" }}>
+                  <button class="btn" onClick={importIcons}><G c="＋" /> Import a folder of icons…</button>
+                  <For each={iconPacks()}>
+                    {(p) => <span class="chip">{p.name} · {p.icons.length}<button class="icon-btn" title={`Remove ${p.name}`} onClick={() => removePack(p.name)}><G c="✕" size={12} /></button></span>}
+                  </For>
+                </div>
               </div>
             </div>
             <div class="look-row">
