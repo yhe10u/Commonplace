@@ -851,3 +851,16 @@ body.capture-body { background: var(--panel) }
 .tpv-fields span { font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: var(--muted) }
 .tpv-fields i { font-style: normal; color: var(--faint); margin-right: 2px }
 .tpv-note { font-size: 12px; margin-top: 12px }
+
+/* formatting bar above the editor */
+.tb { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding: 4px; margin: 2px 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px }
+.tb-b { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--muted) }
+.tb-b:hover { background: var(--card2); color: var(--text) }
+.tb-b.on { background: var(--accent-soft); color: var(--accent) }
+.tb-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px }
+.tb-style { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); min-width: 104px; justify-content: space-between }
+.tb-style:hover { background: var(--card2) }
+.cm-hl { background: color-mix(in srgb, var(--amber, #e8a25c) 28%, transparent); border-radius: 3px }
+.tb-b { width: 27px }
+.tb-style.tb-ins { min-width: 0 }
+.tb-sep { margin: 0 3px }

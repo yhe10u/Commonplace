@@ -487,7 +487,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
               </For>
               <Show when={!p.module.fields.length}><span class="faint" style={{ "grid-column": "1 / -1" }}>No fields yet. Add them with ⚙ Edit collection.</span></Show>
             </div>
-            <Editor value={r().body ?? ""} docKey={key()} onFollow={followLink} pageTitle={r().title}
+            <Editor toolbar value={r().body ?? ""} docKey={key()} onFollow={followLink} pageTitle={r().title}
               onChange={(body) => { setRec({ ...rec()!, body }); bodyDirty = true; clearTimeout(bodyTimer); bodyTimer = window.setTimeout(flushBody, 700); }}
               placeholder="Notes, quotes, thoughts… Type [[ to link." />
             <Show when={backlinks()?.length}>

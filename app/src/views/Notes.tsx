@@ -637,6 +637,7 @@ export default function Notes() {
                   </Show>
                 </div>
                 <Editor
+                  toolbar
                   value={n().body}
                   docKey={editorKey()}
                   onChange={(body) => change({ body })}

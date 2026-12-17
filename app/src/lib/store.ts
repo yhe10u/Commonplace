@@ -154,3 +154,6 @@ export const SIDE_MODES: { id: SideMode; label: string }[] = [
 const sideSaved = localStorage.getItem("ltms-side") as SideMode | null;
 export const [sideMode, setSideModeSignal] = createSignal<SideMode>(sideSaved && ["open", "collapsed", "auto"].includes(sideSaved) ? sideSaved : "open");
 export const setSideMode = (m: SideMode) => { setSideModeSignal(m); localStorage.setItem("ltms-side", m); };
+/** The formatting bar above the editor in Journal, Notes and collection pages. */
+export const [showToolbar, setShowToolbarSignal] = createSignal(localStorage.getItem("ltms-toolbar") !== "off");
+export const setShowToolbar = (on: boolean) => { setShowToolbarSignal(on); localStorage.setItem("ltms-toolbar", on ? "on" : "off"); };

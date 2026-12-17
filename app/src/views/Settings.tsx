@@ -2,7 +2,7 @@ import { createResource, createSignal, For, onCleanup, onMount, Show } from "sol
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
 import { openVaultSafely } from "./Welcome";
-import { bump, config, fail, FONTS, font, setConfig, setFont, setSideMode, setSkin, setThemePref, setVault, SIDE_MODES, sideMode, skin, type SideMode, skinScheme, SKINS, themePref, toast, vault, type Skin } from "../lib/store";
+import { bump, config, fail, FONTS, font, setConfig, setFont, setSideMode, setSkin, setThemePref, setVault, SIDE_MODES, sideMode, skin, type SideMode, skinScheme, SKINS, themePref, toast, vault, type Skin, setShowToolbar, showToolbar } from "../lib/store";
 import { G } from "../components/Icon";
 import { ChevronDown } from "lucide-solid";
 import { setSoundOn, soundOn } from "../lib/sound";
@@ -150,6 +150,10 @@ export default function Settings() {
               <div class="seg sm" onMouseLeave={() => setHoverSide(null)}>
                 <For each={SIDE_MODES}>{(m) => <button class={sideMode() === m.id ? "on" : ""} onMouseEnter={() => setHoverSide(m.id)} onClick={() => setSideMode(m.id)}>{m.label}</button>}</For>
               </div>
+            </div>
+            <div class="look-row">
+              <span class="look-k">Formatting bar</span>
+              <label class="check"><input type="checkbox" checked={showToolbar()} onChange={(e) => setShowToolbar(e.currentTarget.checked)} /> Show text formatting buttons above the journal, notes and collection pages</label>
             </div>
             <div class="look-row">
               <span class="look-k">Sounds</span>

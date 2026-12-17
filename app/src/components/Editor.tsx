@@ -1,6 +1,6 @@
 // Markdown editor: CodeMirror 6 with styled headings, [[wikilinks]] (⌘-click to
 // follow, autocomplete after `[[`) and clickable task checkboxes.
-import { createEffect, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { EditorState, RangeSetBuilder, StateField, type Range } from "@codemirror/state";
 import {
   Decoration, type DecorationSet, EditorView, keymap, MatchDecorator, placeholder, ViewPlugin, type ViewUpdate, WidgetType,
@@ -14,6 +14,15 @@ import { api } from "../lib/api";
 import { toast } from "../lib/store";
 import { openMenu } from "./ui";
 import { sfx } from "../lib/sound";
+import { showToolbar } from "../lib/store";
+import {
+  activeMarks, blockAt, type Block, clearFormatting, doRedo, doUndo, indent, insertCodeBlock, insertFootnote, insertLink, insertRule,
+  insertTable, insertWikilink, type Mark, outdent, setBlock, toggleMark,
+} from "../lib/format";
+import {
+  Bold, Brackets, ChevronDown, Code, Highlighter, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, ListTodo,
+  Redo2, RemoveFormatting, Strikethrough, Superscript, TextQuote, Undo2,
+} from "lucide-solid";
 
 const highlight = HighlightStyle.define([
   { tag: t.heading1, class: "cm-h1" },
@@ -42,6 +51,93 @@ const wikilinks = ViewPlugin.fromClass(
   },
   { decorations: (v) => v.decorations },
 );
+
+// ---------- ==highlight== ----------
+const hlMatcher = new MatchDecorator({ regexp: /==([^=\n]+)==/g, decoration: () => Decoration.mark({ class: "cm-hl" }) });
+const highlights = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) { this.decorations = hlMatcher.createDeco(view); }
+    update(u: ViewUpdate) { this.decorations = hlMatcher.updateDeco(u, this.decorations); }
+  },
+  { decorations: (v) => v.decorations },
+);
+
+/** Google Docs-style shortcuts for the formatting bar's commands. */
+const formatKeys = keymap.of([
+  { key: "Mod-b", run: (v) => toggleMark(v, "**") },
+  { key: "Mod-i", run: (v) => toggleMark(v, "*") },
+  { key: "Mod-Shift-x", run: (v) => toggleMark(v, "~~") },
+  { key: "Mod-Shift-h", run: (v) => toggleMark(v, "==") },
+  { key: "Mod-e", run: (v) => toggleMark(v, "`") },
+  { key: "Mod-Alt-0", run: (v) => setBlock(v, "p") },
+  { key: "Mod-Alt-1", run: (v) => setBlock(v, "h1") },
+  { key: "Mod-Alt-2", run: (v) => setBlock(v, "h2") },
+  { key: "Mod-Alt-3", run: (v) => setBlock(v, "h3") },
+  { key: "Mod-Shift-7", run: (v) => setBlock(v, "number") },
+  { key: "Mod-Shift-8", run: (v) => setBlock(v, "bullet") },
+  { key: "Mod-Shift-9", run: (v) => setBlock(v, "task") },
+  { key: "Mod-Alt-f", run: insertFootnote },
+]);
+
+const BLOCKS: { id: Block; label: string; keys: string }[] = [
+  { id: "p", label: "Normal text", keys: "⌘⌥0" },
+  { id: "h1", label: "Heading 1", keys: "⌘⌥1" },
+  { id: "h2", label: "Heading 2", keys: "⌘⌥2" },
+  { id: "h3", label: "Heading 3", keys: "⌘⌥3" },
+  { id: "quote", label: "Quote", keys: "" },
+];
+
+/** The formatting bar above the text: undo, text style, inline marks, lists,
+ *  indent, links and inserts. Buttons don't take focus from the text. */
+function Toolbar(p: { view: () => EditorView | undefined; block: Block; marks: Set<Mark> }) {
+  const run = (f: (v: EditorView) => unknown) => (e: MouseEvent) => { e.preventDefault(); const v = p.view(); if (v) f(v); };
+  const keep = (e: MouseEvent) => e.preventDefault(); // keep the text's selection
+  const B = (bp: { title: string; on?: boolean; act: (v: EditorView) => unknown; children: any }) => (
+    <button class={`tb-b ${bp.on ? "on" : ""}`} title={bp.title} onMouseDown={keep} onClick={run(bp.act)}>{bp.children}</button>
+  );
+  const styleMenu = (e: MouseEvent) => openMenu(e, BLOCKS.map((b) => ({
+    label: `${b.label}${b.keys ? `   ${b.keys}` : ""}`, icon: p.block === b.id ? "✓" : " ", action: () => { const v = p.view(); if (v) setBlock(v, b.id); },
+  })));
+  const insertMenu = (e: MouseEvent) => openMenu(e, [
+    { label: "Link to a page   [[", icon: "⟦", action: () => { const v = p.view(); if (v) insertWikilink(v); } },
+    { label: "Web link", icon: "↗", action: () => { const v = p.view(); if (v) insertLink(v); } },
+    { label: "Footnote   ⌥⌘F", icon: "¹", action: () => { const v = p.view(); if (v) insertFootnote(v); } },
+    { label: "Table", icon: "▦", action: () => { const v = p.view(); if (v) insertTable(v); } },
+    { label: "Code block", icon: "{}", action: () => { const v = p.view(); if (v) insertCodeBlock(v); } },
+    { label: "Divider", icon: "—", action: () => { const v = p.view(); if (v) insertRule(v); } },
+  ]);
+  const S = 15;
+  return (
+    <div class="tb" onMouseDown={keep}>
+      <B title="Undo (⌘Z)" act={doUndo}><Undo2 size={S} /></B>
+      <B title="Redo (⇧⌘Z)" act={doRedo}><Redo2 size={S} /></B>
+      <i class="tb-sep" />
+      <button class="tb-style" title="Text style" onMouseDown={keep} onClick={styleMenu}>
+        {BLOCKS.find((b) => b.id === p.block)?.label ?? "Normal text"}<ChevronDown size={13} />
+      </button>
+      <i class="tb-sep" />
+      <B title="Bold (⌘B)" on={p.marks.has("**")} act={(v) => toggleMark(v, "**")}><Bold size={S} /></B>
+      <B title="Italic (⌘I)" on={p.marks.has("*")} act={(v) => toggleMark(v, "*")}><Italic size={S} /></B>
+      <B title="Strikethrough (⇧⌘X)" on={p.marks.has("~~")} act={(v) => toggleMark(v, "~~")}><Strikethrough size={S} /></B>
+      <B title="Highlight (⇧⌘H)" on={p.marks.has("==")} act={(v) => toggleMark(v, "==")}><Highlighter size={S} /></B>
+      <B title="Inline code (⌘E)" on={p.marks.has("`")} act={(v) => toggleMark(v, "`")}><Code size={S} /></B>
+      <i class="tb-sep" />
+      <B title="Bulleted list (⇧⌘8)" on={p.block === "bullet"} act={(v) => setBlock(v, "bullet")}><List size={S} /></B>
+      <B title="Numbered list (⇧⌘7)" on={p.block === "number"} act={(v) => setBlock(v, "number")}><ListOrdered size={S} /></B>
+      <B title="Checklist (⇧⌘9)" on={p.block === "task"} act={(v) => setBlock(v, "task")}><ListTodo size={S} /></B>
+      <B title="Quote" on={p.block === "quote"} act={(v) => setBlock(v, "quote")}><TextQuote size={S} /></B>
+      <B title="Decrease indent (⇧Tab)" act={outdent}><IndentDecrease size={S} /></B>
+      <B title="Increase indent (Tab)" act={indent}><IndentIncrease size={S} /></B>
+      <i class="tb-sep" />
+      <B title="Link to a page ([[)" act={insertWikilink}><Brackets size={S} /></B>
+      <B title="Footnote (⌥⌘F)" act={insertFootnote}><Superscript size={S} /></B>
+      <button class="tb-style tb-ins" title="Insert" onMouseDown={keep} onClick={insertMenu}>Insert<ChevronDown size={13} /></button>
+      <i class="tb-sep" />
+      <B title="Clear formatting" act={clearFormatting}><RemoveFormatting size={S} /></B>
+    </div>
+  );
+}
 
 // ---------- task checkboxes ----------
 class TaskWidget extends WidgetType {
@@ -172,6 +268,8 @@ export interface EditorProps {
   onChange: (value: string) => void;
   onFollow: (target: string) => void;
   placeholder?: string;
+  /** Show the formatting bar (if it's turned on in Settings). */
+  toolbar?: boolean;
   /** This page's link name, for "Copy link to this paragraph". */
   pageTitle?: string;
   ref?: (api: { insert: (text: string) => void; focus: () => void; reveal: (anchor: string) => boolean }) => void;
@@ -197,10 +295,19 @@ const tabKeys = keymap.of([
 export default function Editor(p: EditorProps) {
   let host!: HTMLDivElement;
   let view: EditorView | undefined;
+  const [block, setBlockState] = createSignal<Block>("p");
+  const [marks, setMarks] = createSignal<Set<Mark>>(new Set());
+  const track = (st: EditorState) => {
+    setBlockState(blockAt(st));
+    const m = activeMarks(st);
+    const cur = marks();
+    if (m.size !== cur.size || [...m].some((x) => !cur.has(x))) setMarks(m);
+  };
 
   const extensions = () => [
     history(),
     tabKeys,
+    formatKeys,
     keymap.of([...defaultKeymap, ...historyKeymap]),
     indentUnit.of("\t"),
     EditorState.tabSize.of(4),
@@ -209,11 +316,15 @@ export default function Editor(p: EditorProps) {
     EditorView.lineWrapping,
     placeholder(p.placeholder ?? "Start writing…"),
     wikilinks,
+    highlights,
     tasks,
     embeds,
     blockIds,
     autocompletion({ override: [linkCompletions], icons: false }),
-    EditorView.updateListener.of((u) => u.docChanged && p.onChange(u.state.doc.toString())),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) p.onChange(u.state.doc.toString());
+      if (u.docChanged || u.selectionSet) track(u.state);
+    }),
     EditorView.domEventHandlers({
       contextmenu(e, v) {
         if (!p.pageTitle) return false;
@@ -296,5 +407,10 @@ export default function Editor(p: EditorProps) {
   createEffect(on(() => p.docKey, () => view?.setState(makeState(p.value)), { defer: true }));
   onCleanup(() => view?.destroy());
 
-  return <div ref={host} />;
+  return (
+    <>
+      <Show when={p.toolbar && showToolbar()}><Toolbar view={() => view} block={block()} marks={marks()} /></Show>
+      <div ref={host} />
+    </>
+  );
 }

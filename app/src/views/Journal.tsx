@@ -454,6 +454,7 @@ export default function Journal() {
                   </span>
                 </div>
                 <Editor
+                  toolbar
                   value={e().body}
                   docKey={editorKey()}
                   onChange={(body) => change({ body })}
