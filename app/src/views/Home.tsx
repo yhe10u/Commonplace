@@ -38,6 +38,17 @@ const KINDS: Record<string, Kind> = {
   note: { name: "Sticky note", icon: "¶", desc: "A sticky note on your canvas", component: NoteWidget, w: 4, h: 2, minW: 2, minH: 1, config: { title: "Note", text: "" }, settings: ["title"] },
 };
 
+/** How the widget list is grouped in edit mode. */
+const WIDGET_GROUPS: { name: string; types: string[] }[] = [
+  { name: "Today", types: ["greeting", "habits_today", "upcoming", "calendar"] },
+  { name: "Stats & charts", types: ["scorecard", "chart", "heatmap"] },
+  { name: "Journal & notes", types: ["journal_recent", "notes_inbox", "random_note"] },
+  { name: "Collections", types: ["collection_list", "collection_stat", "collection_chart"] },
+  { name: "Your own", types: ["launchpad", "note", "custom"] },
+];
+/** Widgets that make sense more than once (each copy can show something different). */
+const MULTI = new Set(["scorecard", "chart", "random_note", "collection_list", "collection_stat", "collection_chart", "launchpad", "note", "custom", "upcoming"]);
+
 const COLS = 12, ROW = 84, GAP = 14;
 
 // ---------- layout engine ----------
@@ -153,6 +164,22 @@ export default function Home() {
     toast(`Added ${k.name}`);
     setTimeout(() => document.getElementById(w.id)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   };
+  /** Tick to add a widget; untick removes every copy of it (asking first when there are several). */
+  const toggleKind = async (type: string) => {
+    const here = layout()!.widgets.filter((w) => w.type === type);
+    if (!here.length) return add(type);
+    if (here.length > 1 && !(await ask({ title: `Remove ${here.length} ${KINDS[type].name} widgets?`, message: "Every copy on Home goes, with its settings. To remove just one, use its ✕ on Home.", ok: "Remove all", danger: true }))) return;
+    commit(resolve(layout()!.widgets.filter((w) => w.type !== type)), true);
+  };
+  /** Scroll to a widget of this type and flash it, cycling through copies. */
+  let locIdx = 0;
+  const locate = (type: string) => {
+    const here = layout()!.widgets.filter((w) => w.type === type).sort((a, b) => a.y - b.y || a.x - b.x);
+    const el = here.length ? document.getElementById(here[locIdx++ % here.length].id) : null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  };
   const remove = (id: string) => commit(resolve(layout()!.widgets.filter((w) => w.id !== id)), true);
   const [picking, setPicking] = createSignal(false);
   /** Replace Home with a template; Launchpad tiles you already set up carry over. */
@@ -172,7 +199,7 @@ export default function Home() {
   };
 
   return (
-    <section class="view">
+    <section class="view" style={{ "padding-right": editing() ? "300px" : undefined }}>
       <div class="top">
         <div><h1>Home</h1><div class="sub">{editing() ? "Drag widgets to move them, drag a corner to resize." : <>Your canvas. Press Edit layout to arrange it, or <a class="link" onClick={() => setPicking(true)}>start from a template</a>.</>}</div></div>
         <div class="acts">
@@ -182,7 +209,7 @@ export default function Home() {
       </div>
 
       <Show when={layout()}>
-        <div ref={grid} class="grid" classList={{ editing: editing() }} style={{ "padding-right": editing() ? "290px" : "0" }}>
+        <div ref={grid} class="grid" classList={{ editing: editing() }}>
           <For each={layout()!.widgets.map((x) => x.id)}>
             {(id) => {
               // keyed by id so widgets keep their state while the layout changes
@@ -213,13 +240,35 @@ export default function Home() {
 
       <Show when={editing()}>
         <div class="add-panel">
-          <h4>Add widget</h4>
-          <p>Click to add it to the bottom of Home, then drag it into place.</p>
-          <For each={Object.entries(KINDS)}>
-            {([type, k]) => (
-              <button class="pw" onClick={() => add(type)}>
-                <span class="i"><G c={k.icon} /></span><div>{k.name}<small>{k.desc}</small></div>
-              </button>
+          <h4>Widgets</h4>
+          <p>Ticked widgets are on Home. Tick one to add it at the bottom, untick to remove it. Use ＋ to add another copy.</p>
+          <For each={WIDGET_GROUPS}>
+            {(g) => (
+              <>
+                <div class="wl-cat">{g.name}</div>
+                <For each={g.types}>
+                  {(type) => {
+                    const k = KINDS[type];
+                    const count = () => layout()?.widgets.filter((w) => w.type === type).length ?? 0;
+                    return (
+                      <div class="wl-row" classList={{ on: count() > 0 }} title={k.desc}>
+                        <label>
+                          <input type="checkbox" checked={count() > 0} onChange={(e) => { e.currentTarget.checked = count() > 0; toggleKind(type); }} />
+                          <span class="wl-ic"><G c={k.icon} /></span>
+                          <span class="wl-txt">{k.name}<small>{k.desc}</small></span>
+                        </label>
+                        <Show when={count() > 1}><span class="wl-n" title={`${count()} on Home`}>×{count()}</span></Show>
+                        <Show when={count() > 0}>
+                          <button class="icon-btn wl-act" title="Show it on Home" onClick={() => locate(type)}><G c="◎" /></button>
+                        </Show>
+                        <Show when={count() > 0 && MULTI.has(type)}>
+                          <button class="icon-btn wl-act" title="Add another" onClick={() => add(type)}><G c="＋" /></button>
+                        </Show>
+                      </div>
+                    );
+                  }}
+                </For>
+              </>
             )}
           </For>
           <p style={{ "margin-top": "10px" }}>Custom widgets run your own HTML/JS in a sandbox; ask Claude to write one.</p>
