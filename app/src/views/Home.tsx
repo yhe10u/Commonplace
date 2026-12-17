@@ -13,6 +13,7 @@ import { CollectionChart, CollectionList, CollectionSettings, CollectionStat } f
 import { CustomSettings, CustomWidget } from "../widgets/Custom";
 import { ask } from "../components/Dialog";
 import { G } from "../components/Icon";
+import { HOME_TEMPLATES, instantiate, type HomeTemplate } from "../lib/homeTemplates";
 
 interface Kind {
   name: string; icon: string; desc: string; component: Component<WidgetProps>;
@@ -153,17 +154,29 @@ export default function Home() {
     setTimeout(() => document.getElementById(w.id)?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
   };
   const remove = (id: string) => commit(resolve(layout()!.widgets.filter((w) => w.id !== id)), true);
-  const reset = async () => {
-    if (!(await ask({ title: "Reset Home?", message: "Your current widgets and Launchpad tiles will be replaced by the default layout.", ok: "Reset", danger: true }))) return;
-    try { load(await api.layoutReset()); } catch (e) { fail(e); }
+  const [picking, setPicking] = createSignal(false);
+  /** Replace Home with a template; Launchpad tiles you already set up carry over. */
+  const applyTemplate = async (t: HomeTemplate) => {
+    if (!(await ask({ title: `Use “${t.name}”?`, message: "Your current widgets will be replaced by this layout. Launchpad links carry over, and you can rearrange everything afterwards.", ok: "Use template" }))) return;
+    try {
+      const tiles = layout()!.widgets.find((w) => w.type === "launchpad")?.config.tiles;
+      const widgets = resolve(instantiate(t, await api.modules(), tiles));
+      widgets.forEach((w) => seen.add(w.id));
+      // drop every widget we knew of, so the merge in commit() doesn't bring them back
+      const next = { ...layout()!, widgets };
+      setLayout(next);
+      await api.layoutSave(next);
+      setPicking(false);
+      toast(`Home now uses ${t.name}`);
+    } catch (e) { fail(e); }
   };
 
   return (
     <section class="view">
       <div class="top">
-        <div><h1>Home</h1><div class="sub">{editing() ? "Drag widgets to move them, drag a corner to resize." : "Your canvas. Press Edit layout to arrange it."}</div></div>
+        <div><h1>Home</h1><div class="sub">{editing() ? "Drag widgets to move them, drag a corner to resize." : <>Your canvas. Press Edit layout to arrange it, or <a class="link" onClick={() => setPicking(true)}>start from a template</a>.</>}</div></div>
         <div class="acts">
-          <Show when={editing()}><button class="btn ghost" onClick={reset}>Reset to default</button></Show>
+          <button class="btn" onClick={() => setPicking(true)}><G c="▦" /> Templates</button>
           <button class={`btn ${editing() ? "on" : ""}`} onClick={() => setEditing(!editing())}>{editing() ? "✓ Done" : "✎ Edit layout"}</button>
         </div>
       </div>
@@ -213,6 +226,10 @@ export default function Home() {
         </div>
       </Show>
 
+      <Show when={picking()}>
+        <HomeTemplates onClose={() => setPicking(false)} onPick={applyTemplate} />
+      </Show>
+
       <Show when={configuring()}>
         {(w) => <WidgetSettings widget={w()} kind={KINDS[w().type]} onClose={() => setConfiguring(null)} onSave={(c) => { updateConfig(w().id, c); setConfiguring(null); }} />}
       </Show>
@@ -252,6 +269,47 @@ function WidgetSettings(p: { widget: Widget; kind: Kind; onClose: () => void; on
         </label>
       </Show>
       <div class="foot"><button class="btn" onClick={p.onClose}>Cancel</button><button class="btn pri spacer" onClick={() => p.onSave(cfg())}>Save</button></div>
+    </Modal>
+  );
+}
+
+/** List of starting layouts with a scale preview of the one selected. */
+function HomeTemplates(p: { onClose: () => void; onPick: (t: HomeTemplate) => void }) {
+  const [cur, setCur] = createSignal(HOME_TEMPLATES[0]);
+  const [mods] = createResource(() => api.modules().catch(() => []));
+  const preview = () => resolve(instantiate(cur(), mods() ?? []));
+  const rows = () => Math.max(1, ...preview().map((w) => w.y + w.h));
+  const label = (w: Widget) => {
+    const m = w.config.module ? mods()?.find((x) => x.id === w.config.module) : undefined;
+    const k = KINDS[w.type];
+    return { icon: m?.icon ?? k?.icon ?? "", name: w.config.title || (m ? `${m.name}${w.type === "collection_stat" ? " count" : w.type === "collection_chart" ? " by status" : ""}` : w.type === "scorecard" ? METRICS[w.config.metric] : k?.name ?? w.type) };
+  };
+  const keys = (e: KeyboardEvent) => {
+    const i = HOME_TEMPLATES.indexOf(cur());
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setCur(HOME_TEMPLATES[(i + (e.key === "ArrowDown" ? 1 : -1) + HOME_TEMPLATES.length) % HOME_TEMPLATES.length]); }
+    else if (e.key === "Enter") { e.preventDefault(); p.onPick(cur()); }
+  };
+  return (
+    <Modal title="Start Home from a template" onClose={p.onClose} width={880}>
+      <div class="tpick" tabindex="-1" onKeyDown={keys} ref={(el) => queueMicrotask(() => el.focus())}>
+        <div class="tpick-list">
+          <For each={HOME_TEMPLATES}>
+            {(t) => <button class={`tpick-row ${cur() === t ? "on" : ""}`} onClick={() => setCur(t)} onDblClick={() => p.onPick(t)}><span class="tpick-ic">{t.icon}</span>{t.name}</button>}
+          </For>
+        </div>
+        <div class="tpick-prev">
+          <div class="tpv-h"><span class="tpv-ic">{cur().icon}</span><div><b>{cur().name}</b><small>{cur().desc}</small></div></div>
+          <div class="hpv" style={{ "grid-template-rows": `repeat(${rows()}, 34px)` }}>
+            <For each={preview()}>
+              {(w) => <div class="hpv-w" style={{ "grid-column": `${w.x + 1} / span ${w.w}`, "grid-row": `${w.y + 1} / span ${w.h}` }}><span>{label(w).icon}</span> {label(w).name}</div>}
+            </For>
+          </div>
+          <Show when={cur().widgets.some((w) => String(w.config.module ?? "").startsWith("$")) && preview().length < cur().widgets.length}>
+            <p class="tpv-note muted">Some collection widgets are left out because this vault has no matching collection yet. Add them later from Edit layout.</p>
+          </Show>
+          <div class="foot" style={{ "margin-top": "14px" }}><button class="btn" onClick={p.onClose}>Cancel</button><button class="btn pri spacer" onClick={() => p.onPick(cur())}>Use {cur().name}</button></div>
+        </div>
+      </div>
     </Modal>
   );
 }
