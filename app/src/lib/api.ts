@@ -65,7 +65,7 @@ export interface NoteSummary {
   path: string; title: string; kind: NoteKind; tags: string[]; seq: string; updated: number; created: string; excerpt: string; linksIn: number;
 }
 export interface Mention { path: string; module: string; title: string; snippet: string }
-export interface GraphNode { path: string; title: string; module: string; kind: string; depth: number }
+export interface GraphNode { path: string; title: string; module: string; kind: string; depth: number; date: string }
 export interface Graph { nodes: GraphNode[]; edges: [string, string][] }
 export interface NoteCounts { total: number; byKind: Record<string, number>; tags: [string, number][] }
 

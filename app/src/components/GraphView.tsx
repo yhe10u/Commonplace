@@ -1,7 +1,11 @@
 // The whole vault as a map: every page a dot, every [[link]] a line.
 // Force layout with grid-based repulsion (fast enough for ~800 pages),
 // animated while it settles. Scroll to zoom, drag to pan, click to open.
+// On open (and on Replay) the map grows in time order: pages appear oldest
+// first, each one fading in beside the page it links to, and a link draws
+// itself once both its pages are there.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { dateWithYear } from "../lib/dates";
 import { api } from "../lib/api";
 import { dataVersion, openCollection, openJournal, openNote, followLink } from "../lib/store";
 import { GRAPH_LEGEND, kindColor } from "./Graph";
@@ -17,6 +21,10 @@ export default function GraphView() {
   const [hover, setHover] = createSignal<string | null>(null);
   const [view, setView] = createSignal({ x: 0, y: 0, k: 1 });
   const [tick, setTick] = createSignal(0);
+  // growth animation: how many pages (oldest first) are on show right now
+  const [shown, setShown] = createSignal(Infinity);
+  const [growing, setGrowing] = createSignal(false);
+  const born = new Map<string, number>(); // path → when it appeared (ms), for the fade and the link draw
   let svg!: SVGSVGElement;
 
   createEffect(() => localStorage.setItem(KEY, JSON.stringify({ include: include() })));
@@ -37,11 +45,18 @@ export default function GraphView() {
     return m;
   });
 
+  /** Oldest first; pages with no date go last. */
+  const order = createMemo(() => [...(graph()?.nodes ?? [])].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.path.localeCompare(b.path)));
+  const rank = createMemo(() => new Map(order().map((n, i) => [n.path, i])));
+  const visible = (path: string) => (rank().get(path) ?? 0) < shown();
+  const edgeShown = (a: string, b: string) => visible(a) && visible(b);
+  const age = (path: string) => Math.min(1, (performance.now() - (born.get(path) ?? 0)) / 700);
+
   const simulate = () => {
     const g = graph();
     if (!g) return;
-    const nodes = g.nodes;
-    const L = 70, CELL = 110;
+    const nodes = g.nodes.filter((n) => visible(n.path));
+    const L = 90, CELL = 140;
     for (let it = 0; it < 3; it++) {
       // repulsion: only between nodes in nearby grid cells
       const grid = new Map<string, P[]>();
@@ -60,7 +75,7 @@ export default function GraphView() {
             let d2 = ddx * ddx + ddy * ddy;
             if (d2 < 1) { ddx = Math.random() - 0.5; ddy = Math.random() - 0.5; d2 = 1; }
             if (d2 > CELL * CELL) continue;
-            const f = (1800 / d2) * alpha;
+            const f = (3200 / d2) * alpha;
             const d = Math.sqrt(d2);
             p.vx += (ddx / d) * f;
             p.vy += (ddy / d) * f;
@@ -68,6 +83,7 @@ export default function GraphView() {
         }
       }
       for (const [a, b] of g.edges) {
+        if (!edgeShown(a, b)) continue;
         const p = pos.get(a), q = pos.get(b);
         if (!p || !q) continue;
         const dx = q.x - p.x, dy = q.y - p.y;
@@ -78,31 +94,69 @@ export default function GraphView() {
       }
       for (const n of nodes) {
         const p = pos.get(n.path)!;
-        p.vx -= p.x * 0.004 * alpha; p.vy -= p.y * 0.004 * alpha; // gravity
+        p.vx -= p.x * 0.002 * alpha; p.vy -= p.y * 0.002 * alpha; // gravity
         p.x += Math.max(-30, Math.min(30, p.vx)); p.y += Math.max(-30, Math.min(30, p.vy));
         p.vx *= 0.7; p.vy *= 0.7;
       }
       alpha = Math.max(alpha * 0.985, 0.01);
     }
     setTick((t) => t + 1);
-    if (alpha > 0.03) raf = requestAnimationFrame(simulate);
+    if (alpha > 0.03 || growing() || performance.now() - lastBorn < 800) raf = requestAnimationFrame(simulate);
+  };
+  let lastBorn = 0;
+
+  /** Grow the map in time order. Each page starts beside a page it links to, so it drifts into place instead of flying in. */
+  let growTimer = 0;
+  const grow = () => {
+    const g = graph();
+    clearTimeout(growTimer);
+    if (!g || !g.nodes.length) { setShown(Infinity); return; }
+    const ord = order(), n = ord.length;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) { setShown(Infinity); return; }
+    born.clear(); pos.clear(); setShown(0); setGrowing(true);
+    const total = Math.min(9000, Math.max(2600, n * 45)); // whole story takes 2.6 to 9 seconds
+    const t0 = performance.now();
+    let k = 0;
+    const step = () => {
+      const want = Math.min(n, Math.ceil(((performance.now() - t0) / total) * n * 1.0001));
+      while (k < want) {
+        const node = ord[k++];
+        const nb = [...(neighbours().get(node.path) ?? [])].find((q) => (rank().get(q) ?? n) < k - 1);
+        const anchor = nb ? pos.get(nb) : undefined;
+        const a = Math.random() * Math.PI * 2;
+        pos.set(node.path, anchor ? { x: anchor.x + Math.cos(a) * 20, y: anchor.y + Math.sin(a) * 20, vx: 0, vy: 0 }
+          : { x: Math.cos(a) * 60 * Math.random(), y: Math.sin(a) * 60 * Math.random(), vx: 0, vy: 0 });
+        born.set(node.path, performance.now());
+      }
+      lastBorn = performance.now();
+      setShown(k); alpha = Math.max(alpha, 0.5);
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(simulate);
+      if (k < n) growTimer = window.setTimeout(step, 40);
+      else { setGrowing(false); alpha = 0.6; }
+    };
+    step();
   };
 
+  let grewFor = "";
   createEffect(on(graph, (g) => {
     if (!g) return;
-    const r = Math.sqrt(g.nodes.length) * 30;
+    const key = include().join(",");
+    if (key !== grewFor) { grewFor = key; grow(); return; } // first open, or a different mix of pages: tell the story again
+    // same pages, edited: keep what's there, place anything new, settle gently
+    const r = Math.sqrt(g.nodes.length) * 40;
     for (const n of g.nodes) {
       if (!pos.has(n.path)) {
         const a = Math.random() * Math.PI * 2, d = Math.random() * r;
         pos.set(n.path, { x: Math.cos(a) * d, y: Math.sin(a) * d, vx: 0, vy: 0 });
       }
     }
-    alpha = pos.size > g.nodes.length * 0.8 && tick() > 0 ? 0.4 : 1;
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(simulate);
+    setShown(Infinity); alpha = 0.4;
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(simulate);
   }));
-  onCleanup(() => cancelAnimationFrame(raf));
+  onCleanup(() => { cancelAnimationFrame(raf); clearTimeout(growTimer); });
 
+  const nowDate = () => { const n = order()[Math.min(shown(), order().length) - 1]; return n?.date ?? ""; };
   const matches = createMemo(() => {
     const q = query().trim().toLowerCase();
     return q.length < 2 ? null : new Set((graph()?.nodes ?? []).filter((n) => n.title.toLowerCase().includes(q)).map((n) => n.path));
@@ -152,26 +206,35 @@ export default function GraphView() {
           {([k, l]) => <button class={`src ${include().includes(k) ? "" : "off"}`} onClick={() => toggle(k)}>{l}</button>}
         </For>
         <input class="input" style={{ width: "220px" }} placeholder="⌕ Find a page…" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && focusFirst()} />
-        <span class="faint" style={{ "font-size": "12px" }}>{graph()?.nodes.length ?? 0} pages · {graph()?.edges.length ?? 0} links</span>
-        <button class="btn sm spacer" onClick={() => setView({ x: 0, y: 0, k: 1 })}>Recenter</button>
+        <span class="faint" style={{ "font-size": "12px" }}>{Math.min(shown(), graph()?.nodes.length ?? 0)} of {graph()?.nodes.length ?? 0} pages · {(graph()?.edges ?? []).filter(([a, b]) => edgeShown(a, b)).length} links</span>
+        <Show when={growing() && nowDate()}><span class="gdate">{dateWithYear(nowDate())}</span></Show>
+        <button class="btn sm spacer" onClick={grow} title="Watch the map grow from your oldest page to your newest">Replay</button>
+        <button class="btn sm" onClick={() => setView({ x: 0, y: 0, k: 1 })}>Recenter</button>
       </div>
       <svg ref={svg} class="gcanvas" onWheel={onWheel} onPointerDown={onDown}>
         <g transform={(tick(), `translate(${(svg?.clientWidth ?? 0) / 2 + view().x} ${(svg?.clientHeight ?? 0) / 2 + view().y}) scale(${view().k})`)}>
-          <For each={graph()?.edges ?? []}>
+          <For each={(graph()?.edges ?? []).filter(([a, b]) => edgeShown(a, b))}>
             {([a, b]) => {
               const on = () => { const h = hover(); return h ? h === a || h === b : false; };
+              // a link draws itself out of its older page toward the newer one
+              const grown = () => (tick(), Math.min(1, (performance.now() - Math.max(born.get(a) ?? 0, born.get(b) ?? 0)) / 900));
+              const from = () => ((rank().get(a) ?? 0) <= (rank().get(b) ?? 0) ? a : b);
+              const to = () => (from() === a ? b : a);
+              const fx = () => (tick(), pos.get(from())?.x ?? 0), fy = () => (tick(), pos.get(from())?.y ?? 0);
+              const tx = () => (tick(), pos.get(to())?.x ?? 0), ty = () => (tick(), pos.get(to())?.y ?? 0);
               return (
-                <line x1={(tick(), pos.get(a)?.x ?? 0)} y1={(tick(), pos.get(a)?.y ?? 0)} x2={(tick(), pos.get(b)?.x ?? 0)} y2={(tick(), pos.get(b)?.y ?? 0)}
+                <line x1={fx()} y1={fy()} x2={fx() + (tx() - fx()) * (1 - (1 - grown()) ** 3)} y2={fy() + (ty() - fy()) * (1 - (1 - grown()) ** 3)}
                   stroke={on() ? "var(--accent)" : "var(--line2)"} stroke-width={on() ? 1.6 / view().k : 0.8 / view().k} opacity={hover() && !on() ? 0.25 : 0.9} />
               );
             }}
           </For>
-          <For each={graph()?.nodes ?? []}>
+          <For each={order().filter((n) => visible(n.path))}>
             {(n) => {
-              const r = () => 3.5 + Math.min(Math.sqrt(n.depth) * 2.2, 11);
-              const showLabel = () => view().k > 1.5 || topLabels().has(n.path) || hover() === n.path || (!!hover() && lit(n.path)) || !!matches()?.has(n.path);
+              const grownR = () => (tick(), 1 - (1 - age(n.path)) ** 3); // eases 0 → 1 over 0.7 s
+              const r = () => (3.5 + Math.min(Math.sqrt(n.depth) * 2.2, 11)) * (0.3 + 0.7 * grownR());
+              const showLabel = () => !growing() && (view().k > 1.5 || topLabels().has(n.path) || hover() === n.path || (!!hover() && lit(n.path)) || !!matches()?.has(n.path));
               return (
-                <g class="gnode" style={{ cursor: "pointer", opacity: lit(n.path) ? 1 : 0.15 }}
+                <g class="gnode" style={{ cursor: "pointer", opacity: (lit(n.path) ? 1 : 0.15) * (tick(), age(n.path)) }}
                   onMouseEnter={() => setHover(n.path)} onMouseLeave={() => setHover(null)} onClick={() => open(n)}>
                   <circle cx={(tick(), pos.get(n.path)?.x ?? 0)} cy={(tick(), pos.get(n.path)?.y ?? 0)} r={r()} fill={kindColor(n.kind)}
                     stroke={matches()?.has(n.path) ? "var(--text)" : "var(--card)"} stroke-width={1.5 / view().k} />

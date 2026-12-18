@@ -502,6 +502,8 @@ pub struct GraphNode {
     pub module: String,
     pub kind: String,
     pub depth: u32,
+    /// When the page began: a journal day, a note's `created`, else when the file was last saved (YYYY-MM-DD).
+    pub date: String,
 }
 
 #[derive(Serialize)]
@@ -569,7 +571,7 @@ pub fn graph(v: &Vault, center: &str, depth: u32, max_nodes: usize) -> Result<Gr
         .iter()
         .filter_map(|(p, d)| {
             let (title, module, kind) = files.get(p)?.clone();
-            Some(GraphNode { path: p.clone(), title, module, kind, depth: *d })
+            Some(GraphNode { path: p.clone(), title, module, kind, depth: *d, date: String::new() })
         })
         .collect();
     let present: HashSet<&String> = nodes.iter().map(|n| &n.path).collect();
@@ -592,12 +594,12 @@ pub fn graph_all(v: &Vault, include: &[String], max_nodes: usize) -> Result<Grap
         include.iter().any(|i| i == kind)
     };
     let db = v.db();
-    let mut files: HashMap<String, (String, String, String)> = HashMap::new();
+    let mut files: HashMap<String, (String, String, String, String)> = HashMap::new();
     let mut by_key: HashMap<String, String> = HashMap::new();
     {
-        let mut st = db.prepare("SELECT path, title, module, COALESCE(id,''), fm FROM files WHERE module IN ('note','journal','habit') OR module LIKE 'record:%'")?;
-        for (path, title, module, id, fm) in st
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)))?
+        let mut st = db.prepare("SELECT path, title, module, COALESCE(id,''), fm, mtime FROM files WHERE module IN ('note','journal','habit') OR module LIKE 'record:%'")?;
+        for (path, title, module, id, fm, mtime) in st
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?, r.get::<_, i64>(5)?)))?
             .flatten()
         {
             for k in [journal::stem(&path), title.clone(), id] {
@@ -611,7 +613,15 @@ pub fn graph_all(v: &Vault, include: &[String], max_nodes: usize) -> Result<Grap
             let fm: serde_json::Value = serde_json::from_str(&fm).unwrap_or_default();
             let label = if module == "journal" { journal::stem(&path) } else { title };
             let kind = if module == "note" { kind_of(&fm) } else if module.starts_with("record:") { "record".into() } else { module.clone() };
-            files.insert(path, (label, module, kind));
+            let created = str_of(&fm, "created");
+            let date = if module == "journal" {
+                journal::stem(&path)
+            } else if created.len() >= 10 {
+                created[..10].to_string()
+            } else {
+                chrono::DateTime::from_timestamp(mtime, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default()
+            };
+            files.insert(path, (label, module, kind, date));
         }
     }
     let mut edges: HashSet<(String, String)> = HashSet::new();
@@ -638,8 +648,8 @@ pub fn graph_all(v: &Vault, include: &[String], max_nodes: usize) -> Result<Grap
     let nodes = keep
         .iter()
         .map(|p| {
-            let (title, module, kind) = files[*p].clone();
-            GraphNode { path: (*p).clone(), title, module, kind, depth: *degree.get(p).unwrap_or(&0) as u32 }
+            let (title, module, kind, date) = files[*p].clone();
+            GraphNode { path: (*p).clone(), title, module, kind, depth: *degree.get(p).unwrap_or(&0) as u32, date }
         })
         .collect();
     let edges = edges.into_iter().filter(|(a, b)| kept.contains(a) && kept.contains(b)).collect();
