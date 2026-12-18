@@ -3,11 +3,13 @@
 import { createMemo, createResource, For, Show } from "solid-js";
 import { Ico, iconText } from "../components/Icon";
 import { api, type Module, type RecordData } from "../lib/api";
-import { applyView, fieldOf, imageSrc, isChoice, isImageUrl, matches, optionColor, valueOf } from "../lib/collections";
+import { applyView, fieldOf, imageSrc, isChoice, isImageUrl, matches, numericField, optionColor, valueOf } from "../lib/collections";
 import { MONTHS, today } from "../lib/dates";
 import { dataVersion, openCollection } from "../lib/store";
 import { FieldValue } from "../components/Fields";
 import type { WidgetProps } from "./basic";
+import { ChartView } from "../views/CollectionViews";
+import type { View } from "../lib/api";
 
 const load = async (id: string): Promise<{ m: Module; rs: RecordData[] } | null> => {
   const m = (await api.modules()).find((x) => x.id === id);
@@ -46,7 +48,34 @@ export function CollectionStat(p: WidgetProps) {
   );
 }
 
+/** The chart the widget draws when it follows a chart view, or uses donut / a measure. */
+const chartViewFor = (p: WidgetProps, m: Module): View | null => {
+  const c = p.widget.config;
+  if (c.viewId) return m.views.find((v) => v.id === c.viewId && v.type === "chart") ?? null;
+  if (c.style === "donut" || c.measure) return { id: "", name: "", type: "chart", fields: [], filters: [], groupBy: c.field, measure: c.measure || undefined, chart: c.style === "donut" ? "donut" : "bars" };
+  return null;
+};
+
 export function CollectionChart(p: WidgetProps) {
+  const data = useData(p);
+  const asView = createMemo(() => (data() ? chartViewFor(p, data()!.m) : null));
+  return (
+    <Show when={p.widget.config.module} fallback={<Unset />}>
+    <Show when={data()}>
+    <Show when={asView()} fallback={<LegacyChart {...p} />}>
+      {(v) => (
+        <>
+          <div class="w-h"><span class="t"><Ico v={data()?.m.icon} /> {p.widget.config.title || `${data()!.m.name}${v().name ? ` — ${v().name}` : ""}`}</span><span class="more" style={{ cursor: "pointer" }} onClick={() => !p.editing && openCollection(p.widget.config.module)}>Open →</span></div>
+          <div class="w-body w-chart"><ChartView module={data()!.m} view={v()} records={applyView(data()!.m, v(), filtered(p, data()!.rs))} open={() => {}} /></div>
+        </>
+      )}
+    </Show>
+    </Show>
+    </Show>
+  );
+}
+
+function LegacyChart(p: WidgetProps) {
   const data = useData(p);
   const bars = createMemo(() => {
     const d = data();
@@ -76,6 +105,7 @@ export function CollectionChart(p: WidgetProps) {
   const horizontal = () => fieldOf(data()?.m!, p.widget.config.field)?.type !== "date";
   return (
     <Show when={p.widget.config.module && p.widget.config.field} fallback={<Unset />}>
+    <Show when={data()}>
       <div class="w-h"><span class="t"><Ico v={data()?.m.icon} /> {p.widget.config.title || `${data()?.m.name ?? ""} by ${fieldOf(data()?.m!, p.widget.config.field)?.name.toLowerCase() ?? ""}`}</span><span class="more">{filtered(p, data()?.rs ?? []).length} total</span></div>
       <div class="w-body">
         <Show when={horizontal()} fallback={
@@ -88,6 +118,7 @@ export function CollectionChart(p: WidgetProps) {
           </div>
         </Show>
       </div>
+    </Show>
     </Show>
   );
 }
@@ -145,7 +176,7 @@ export function CollectionSettings(p: { type: string; config: Record<string, any
   return (
     <>
       <label class="field"><span>Collection</span>
-        <select value={p.config.module ?? ""} onChange={(e) => { p.set("module", e.currentTarget.value); p.set("field", undefined); p.set("filterField", undefined); }}>
+        <select value={p.config.module ?? ""} onChange={(e) => { p.set("module", e.currentTarget.value); p.set("field", undefined); p.set("filterField", undefined); p.set("viewId", undefined); p.set("measure", undefined); }}>
           <option value="">Pick one…</option>
           <For each={mods()}>{(x) => <option value={x.id}>{iconText(x.icon)} {x.name}</option>}</For>
         </select>
@@ -168,7 +199,30 @@ export function CollectionSettings(p: { type: string; config: Record<string, any
           </Show>
         </Show>
         <Show when={p.type === "collection_chart"}>
-          <label class="field"><span>Bars by</span>
+          <label class="field"><span>Chart</span>
+            <select value={p.config.viewId ?? ""} onChange={(e) => p.set("viewId", e.currentTarget.value || undefined)}>
+              <option value="">Set it up here</option>
+              <For each={m()!.views.filter((v) => v.type === "chart")}>{(v) => <option value={v.id}>◔ Same as the “{v.name}” view</option>}</For>
+            </select>
+            <Show when={!m()!.views.some((v) => v.type === "chart")}><small class="faint">Tip: add a Chart view to the collection and this widget can follow it.</small></Show>
+          </label>
+        </Show>
+        <Show when={p.type === "collection_chart" && !p.config.viewId}>
+          <div class="row">
+            <label class="field grow"><span>Style</span>
+              <div class="seg">
+                <button class={(p.config.style ?? "bars") === "bars" ? "on" : ""} onClick={() => p.set("style", "bars")}>Bars</button>
+                <button class={p.config.style === "donut" ? "on" : ""} onClick={() => p.set("style", "donut")}>Donut</button>
+              </div>
+            </label>
+            <label class="field grow"><span>Measure</span>
+              <select value={p.config.measure ?? ""} onChange={(e) => p.set("measure", e.currentTarget.value || undefined)}>
+                <option value="">Number of records</option>
+                <For each={m()!.fields.filter((f) => numericField(f))}>{(f) => <option value={f.key}>Total {f.name}</option>}</For>
+              </select>
+            </label>
+          </div>
+          <label class="field"><span>{p.config.style === "donut" ? "Slices by" : "Bars by"}</span>
             <select value={p.config.field ?? ""} onChange={(e) => p.set("field", e.currentTarget.value)}>
               <option value="">Pick a field…</option>
               <For each={m()!.fields.filter((f) => isChoice(f) || f.type === "date" || f.type === "rating")}>{(f) => <option value={f.key}>{f.name}{f.type === "date" ? " (per month)" : ""}</option>}</For>

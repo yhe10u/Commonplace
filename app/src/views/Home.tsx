@@ -33,7 +33,7 @@ const KINDS: Record<string, Kind> = {
   notes_inbox: { name: "Notes inbox", icon: "📥", desc: "Fleeting notes waiting to be processed", component: InboxWidget, w: 4, h: 3, minW: 3, minH: 2, settings: ["title"] },
   random_note: { name: "Rediscover", icon: "✦", desc: "A random note, to resurface old ideas", component: RandomNoteWidget, w: 4, h: 2, minW: 3, minH: 2, settings: ["title"] },
   collection_stat: { name: "Collection scorecard", icon: "Σ", desc: "Count, sum or average from any collection", component: CollectionStat, w: 3, h: 1, minW: 2, minH: 1, cls: "sc", config: { agg: "count" }, settings: ["collection", "title"] },
-  collection_chart: { name: "Collection chart", icon: "📊", desc: "Bars by status, genre, rating or month", component: CollectionChart, w: 4, h: 3, minW: 3, minH: 2, settings: ["collection", "title"] },
+  collection_chart: { name: "Collection chart", icon: "📊", desc: "Bars or a donut, or follow a collection's Chart view", component: CollectionChart, w: 4, h: 3, minW: 3, minH: 2, settings: ["collection", "title"] },
   collection_list: { name: "Collection list", icon: "▤", desc: "e.g. books you're reading, with covers", component: CollectionList, w: 4, h: 3, minW: 3, minH: 2, config: { limit: 8 }, settings: ["collection", "title"] },
   custom: { name: "Custom widget", icon: "⟨⟩", desc: "Your own HTML/JS mini-app (or ask Claude)", component: CustomWidget, w: 4, h: 3, minW: 2, minH: 1, config: { title: "", code: "", grants: [] }, settings: ["title", "custom"] },
   note: { name: "Sticky note", icon: "¶", desc: "A sticky note on your canvas", component: NoteWidget, w: 4, h: 2, minW: 2, minH: 1, config: { title: "Note", text: "" }, settings: ["title"] },

@@ -20,7 +20,7 @@ export const FIELD_TYPES: { type: Field["type"]; label: string; icon: string; hi
 export const OPTION_COLORS = ["#9b9aa2", "#7aa7e8", "#7cc79a", "#e8a25c", "#e87a8f", "#a98ae8", "#5cc8c0", "#e2b93b"];
 export const isChoice = (f?: Field) => !!f && (f.type === "select" || f.type === "status" || f.type === "multi_select");
 
-export const fieldOf = (m: Module, key?: string) => m.fields.find((f) => f.key === key);
+export const fieldOf = (m: Module | undefined, key?: string) => m?.fields.find((f) => f.key === key);
 export const optionColor = (f: Field | undefined, value: string) =>
   f?.options?.find((o) => o.value === value)?.color || "#9b9aa2";
 
