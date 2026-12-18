@@ -1080,7 +1080,7 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .tv-scroll { overflow-x: auto; position: relative }
 .tv-inner { position: relative; min-width: 100% }
 .tv-axis, .tv-row, .tv-g { display: flex; align-items: center; border-bottom: 1px solid var(--line) }
-.tv-lab { width: 190px; flex: none; padding: 6px 10px 6px 0; font-size: 12.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: sticky; left: 0; background: var(--card); z-index: 2 }
+.tv-lab { width: var(--lw, 190px); flex: none; padding: 6px 10px 6px 0; font-size: 12.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: sticky; left: 0; background: var(--card); z-index: 2 }
 .tv-row .tv-lab:hover { color: var(--accent) }
 .tv-track { position: relative; height: 30px; flex: none }
 .tv-axis .tv-track { height: 24px }
@@ -1115,3 +1115,10 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .w-chart .chv-leg div { min-width: 0 }
 .w-chart .chv-leg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
 .w-chart .chv-leg b { white-space: nowrap; font-variant-numeric: tabular-nums }
+.src.add { border-style: dashed; color: var(--faint) } .src.add:hover { color: var(--text); border-color: var(--line2) }
+/* timeline inside a Home widget */
+.w-tl .tv { border: 0; padding: 0; background: none }
+.w-tl .tv > .cv-h { margin-bottom: 4px }
+.w-tl .tv-lab { font-size: 12px }
+.w-tl .tv-track { height: 26px }
+.w-tl .tv-bar { top: 5px; height: 16px; line-height: 14px }

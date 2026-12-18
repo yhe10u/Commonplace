@@ -10,7 +10,7 @@ import {
   CalendarWidget, ChartWidget, Greeting, HabitsToday, HeatmapWidget, InboxWidget, UpcomingWidget, METRICS, NoteWidget, RandomNoteWidget, RecentJournal, Scorecard, type WidgetProps,
 } from "../widgets/basic";
 import { Launchpad } from "../widgets/Launchpad";
-import { CollectionChart, CollectionList, CollectionSettings, CollectionStat } from "../widgets/collections";
+import { CollectionChart, CollectionList, CollectionSettings, CollectionStat, CollectionTimeline } from "../widgets/collections";
 import { CustomSettings, CustomWidget } from "../widgets/Custom";
 import { ask } from "../components/Dialog";
 import { G, Ico } from "../components/Icon";
@@ -34,6 +34,7 @@ const KINDS: Record<string, Kind> = {
   random_note: { name: "Rediscover", icon: "✦", desc: "A random note, to resurface old ideas", component: RandomNoteWidget, w: 4, h: 2, minW: 3, minH: 2, settings: ["title"] },
   collection_stat: { name: "Collection scorecard", icon: "Σ", desc: "Count, sum or average from any collection", component: CollectionStat, w: 3, h: 1, minW: 2, minH: 1, cls: "sc", config: { agg: "count" }, settings: ["collection", "title"] },
   collection_chart: { name: "Collection chart", icon: "📊", desc: "Bars or a donut, or follow a collection's Chart view", component: CollectionChart, w: 4, h: 3, minW: 3, minH: 2, settings: ["collection", "title"] },
+  collection_timeline: { name: "Collection timeline", icon: "▭", desc: "Projects or trips as bars from start to end", component: CollectionTimeline, w: 8, h: 3, minW: 4, minH: 2, settings: ["collection", "title"] },
   collection_list: { name: "Collection list", icon: "▤", desc: "e.g. books you're reading, with covers", component: CollectionList, w: 4, h: 3, minW: 3, minH: 2, config: { limit: 8 }, settings: ["collection", "title"] },
   custom: { name: "Custom widget", icon: "⟨⟩", desc: "Your own HTML/JS mini-app (or ask Claude)", component: CustomWidget, w: 4, h: 3, minW: 2, minH: 1, config: { title: "", code: "", grants: [] }, settings: ["title", "custom"] },
   note: { name: "Sticky note", icon: "¶", desc: "A sticky note on your canvas", component: NoteWidget, w: 4, h: 2, minW: 2, minH: 1, config: { title: "Note", text: "" }, settings: ["title"] },
@@ -44,11 +45,11 @@ const WIDGET_GROUPS: { name: string; types: string[] }[] = [
   { name: "Today", types: ["greeting", "habits_today", "upcoming", "calendar"] },
   { name: "Stats & charts", types: ["scorecard", "chart", "heatmap"] },
   { name: "Journal & notes", types: ["journal_recent", "notes_inbox", "random_note"] },
-  { name: "Collections", types: ["collection_list", "collection_stat", "collection_chart"] },
+  { name: "Collections", types: ["collection_list", "collection_stat", "collection_chart", "collection_timeline"] },
   { name: "Your own", types: ["launchpad", "note", "custom"] },
 ];
 /** Widgets that make sense more than once (each copy can show something different). */
-const MULTI = new Set(["scorecard", "chart", "random_note", "collection_list", "collection_stat", "collection_chart", "launchpad", "note", "custom", "upcoming"]);
+const MULTI = new Set(["scorecard", "chart", "random_note", "collection_list", "collection_stat", "collection_chart", "collection_timeline", "launchpad", "note", "custom", "upcoming"]);
 
 const COLS = 12, ROW = 84, GAP = 14;
 

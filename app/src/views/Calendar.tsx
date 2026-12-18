@@ -8,7 +8,7 @@ import { api, type CalConfig, type CalEvent, type GoogleCal, type GoogleSettings
 import { addDays, DAYS, isoWeek, MONTHS, MOODS, monthGrid, parse, shortDate, today, wd, weekStart, ymd } from "../lib/dates";
 import { bump, dataVersion, fail, followLink, openCollection, openJournal, route, setRoute, toast } from "../lib/store";
 import { Modal, openMenu } from "../components/ui";
-import { ask } from "../components/Dialog";
+import { ask, askText } from "../components/Dialog";
 import { startPointerDrag } from "../lib/drag";
 import { G } from "../components/Icon";
 import { tabIndent } from "../lib/tabIndent";
@@ -522,6 +522,7 @@ export default function Calendar() {
             </span>
           )}
         </For>
+        <button class="src add" title="Add a calendar of your own" onClick={async () => { if (await newCalendar()) refetchLayers(); }}><G c="＋" /> Calendar</button>
         <span class="linked">Panes linked to {shortDate(sel())}</span>
       </div>
       <div class="cgrid" style={{ "grid-template-columns": grid().template }}>
@@ -556,7 +557,7 @@ const buildRepeat = (s: RepeatState) => {
 };
 
 function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () => void }) {
-  const [cfg] = createResource(() => api.calConfig());
+  const [cfg, { refetch: refetchCfg }] = createResource(() => api.calConfig());
   const [e, setE] = createSignal<Partial<CalEvent>>({ title: "", allDay: false, calendar: "", location: "", notes: "", ...p.draft, ...(p.ev ?? {}) });
   const [rep, setRep] = createSignal<RepeatState>(parseRepeat(p.ev?.repeat));
   const [untilOpen, setUntilOpen] = createSignal(false);
@@ -653,8 +654,15 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
         </div>
         <div class="row" style={{ "margin-bottom": "12px" }}>
           <label class="field grow" style={{ margin: 0 }}><span>Calendar</span>
-            <select value={e().calendar ?? ""} onChange={(x) => set({ calendar: x.currentTarget.value })}>
+            <select value={e().calendar ?? ""} onChange={async (x) => {
+              const v = x.currentTarget.value;
+              if (v !== "__new") return set({ calendar: v });
+              x.currentTarget.value = e().calendar ?? "";
+              const name = await newCalendar();
+              if (name) { await refetchCfg(); set({ calendar: name }); }
+            }}>
               <For each={cfg()?.calendars}>{(c) => <option value={c.name}>{c.name}</option>}</For>
+              <option value="__new">＋ New calendar…</option>
             </select>
           </label>
           <label class="field grow" style={{ margin: 0 }}><span>Location</span><input value={e().location ?? ""} placeholder="Optional" onInput={(x) => set({ location: x.currentTarget.value })} /></label>
@@ -672,6 +680,19 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
 
 // ---------- calendars & subscriptions ----------
 const COLORS = ["#7aa7e8", "#a98ae8", "#e8a25c", "#7cc79a", "#e87a8f", "#5cc8c0", "#e2b93b", "#9b9aa2"];
+/** Ask for a name and add a calendar of your own (Uni, Work, Family…). Returns its name, or null. */
+export async function newCalendar(): Promise<string | null> {
+  const name = (await askText({ title: "New calendar", message: "A category for your events, like Family, Gym or Side project.", ok: "Add calendar", placeholder: "Calendar name" }))?.trim();
+  if (!name) return null;
+  try {
+    const c = await api.calConfig();
+    if (c.calendars.some((x) => x.name.toLowerCase() === name.toLowerCase())) { toast(`“${name}” already exists`); return name; }
+    await api.calConfigSave({ ...c, calendars: [...c.calendars, { name, color: COLORS[c.calendars.length % COLORS.length] }] });
+    bump();
+    toast(`Added “${name}”`);
+    return name;
+  } catch (e) { fail(e); return null; }
+}
 
 function CalendarSettings(p: { onClose: () => void }) {
   const [cfg, setCfg] = createSignal<CalConfig | null>(null);

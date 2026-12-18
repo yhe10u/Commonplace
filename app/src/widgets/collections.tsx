@@ -8,7 +8,7 @@ import { MONTHS, today } from "../lib/dates";
 import { dataVersion, openCollection } from "../lib/store";
 import { FieldValue } from "../components/Fields";
 import type { WidgetProps } from "./basic";
-import { ChartView } from "../views/CollectionViews";
+import { ChartView, TimelineView } from "../views/CollectionViews";
 import type { View } from "../lib/api";
 
 const load = async (id: string): Promise<{ m: Module; rs: RecordData[] } | null> => {
@@ -71,6 +71,30 @@ export function CollectionChart(p: WidgetProps) {
       )}
     </Show>
     </Show>
+    </Show>
+  );
+}
+
+/** A collection's records as bars on a timeline: follows a Timeline view, or uses the fields picked here. */
+export function CollectionTimeline(p: WidgetProps) {
+  const data = useData(p);
+  const view = createMemo<View | null>(() => {
+    const d = data();
+    if (!d) return null;
+    const c = p.widget.config;
+    if (c.viewId) return d.m.views.find((v) => v.id === c.viewId && v.type === "timeline") ?? null;
+    const dates = d.m.fields.filter((f) => f.type === "date");
+    return { id: "", name: "", type: "timeline", fields: [], filters: [], dateField: c.field ?? dates[0]?.key, endField: c.endField ?? dates[1]?.key, groupBy: c.groupBy || undefined };
+  });
+  return (
+    <Show when={p.widget.config.module} fallback={<Unset />}>
+      <Show when={data() && view()}>
+        <div class="w-h"><span class="t"><Ico v={data()!.m.icon} /> {p.widget.config.title || `${data()!.m.name}${view()!.name ? ` — ${view()!.name}` : " timeline"}`}</span><span class="more" style={{ cursor: "pointer" }} onClick={() => !p.editing && openCollection(p.widget.config.module)}>Open →</span></div>
+        <div class="w-body w-tl">
+          <TimelineView module={data()!.m} view={view()!} records={applyView(data()!.m, view()!, filtered(p, data()!.rs))} labelW={130} compact
+            open={(path) => !p.editing && openCollection(p.widget.config.module, path)} />
+        </div>
+      </Show>
     </Show>
   );
 }
@@ -176,7 +200,7 @@ export function CollectionSettings(p: { type: string; config: Record<string, any
   return (
     <>
       <label class="field"><span>Collection</span>
-        <select value={p.config.module ?? ""} onChange={(e) => { p.set("module", e.currentTarget.value); p.set("field", undefined); p.set("filterField", undefined); p.set("viewId", undefined); p.set("measure", undefined); }}>
+        <select value={p.config.module ?? ""} onChange={(e) => { p.set("module", e.currentTarget.value); p.set("field", undefined); p.set("filterField", undefined); p.set("viewId", undefined); p.set("measure", undefined); p.set("endField", undefined); p.set("groupBy", undefined); }}>
           <option value="">Pick one…</option>
           <For each={mods()}>{(x) => <option value={x.id}>{iconText(x.icon)} {x.name}</option>}</For>
         </select>
@@ -196,6 +220,37 @@ export function CollectionSettings(p: { type: string; config: Record<string, any
                 <For each={m()!.fields.filter((f) => f.type === "number" || f.type === "rating")}>{(f) => <option value={f.key}>{f.name}</option>}</For>
               </select>
             </label>
+          </Show>
+        </Show>
+        <Show when={p.type === "collection_timeline"}>
+          <label class="field"><span>Timeline</span>
+            <select value={p.config.viewId ?? ""} onChange={(e) => p.set("viewId", e.currentTarget.value || undefined)}>
+              <option value="">Set it up here</option>
+              <For each={m()!.views.filter((v) => v.type === "timeline")}>{(v) => <option value={v.id}>▭ Same as the “{v.name}” view</option>}</For>
+            </select>
+          </label>
+          <Show when={!p.config.viewId}>
+            <Show when={m()!.fields.some((f) => f.type === "date")} fallback={<small class="faint">This collection has no Date field. Add one in its builder to use a timeline.</small>}>
+              <div class="row">
+                <label class="field grow"><span>Starts on</span>
+                  <select value={p.config.field ?? m()!.fields.find((f) => f.type === "date")?.key ?? ""} onChange={(e) => p.set("field", e.currentTarget.value)}>
+                    <For each={m()!.fields.filter((f) => f.type === "date")}>{(f) => <option value={f.key}>{f.name}</option>}</For>
+                  </select>
+                </label>
+                <label class="field grow"><span>Ends on</span>
+                  <select value={p.config.endField ?? m()!.fields.filter((f) => f.type === "date")[1]?.key ?? ""} onChange={(e) => p.set("endField", e.currentTarget.value || undefined)}>
+                    <option value="">No end</option>
+                    <For each={m()!.fields.filter((f) => f.type === "date")}>{(f) => <option value={f.key}>{f.name}</option>}</For>
+                  </select>
+                </label>
+              </div>
+              <label class="field"><span>Group rows by</span>
+                <select value={p.config.groupBy ?? ""} onChange={(e) => p.set("groupBy", e.currentTarget.value || undefined)}>
+                  <option value="">No groups</option>
+                  <For each={m()!.fields.filter(isChoice)}>{(f) => <option value={f.key}>{f.name}</option>}</For>
+                </select>
+              </label>
+            </Show>
           </Show>
         </Show>
         <Show when={p.type === "collection_chart"}>

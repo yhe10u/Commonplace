@@ -1,6 +1,6 @@
 // More ways to look at a collection: list, calendar, timeline and chart.
 // Each takes the same records the table and board get, already filtered and sorted.
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { type Module, type RecordData, type View } from "../lib/api";
 import { asText, fieldOf, fmtTotal, isChoice, optionColor, OPTION_COLORS, rowGroups, valueOf, viewFields } from "../lib/collections";
 import { addDays, DAYS, monthGrid, monthTitle, parse, shortDate, today, ymd } from "../lib/dates";
@@ -97,7 +97,8 @@ export function CalendarView(p: P & { create?: (title: string, values?: Record<s
 }
 
 // ---------- timeline ----------
-export function TimelineView(p: P) {
+export function TimelineView(p: P & { labelW?: number; compact?: boolean }) {
+  const LW = () => p.labelW ?? 190;
   const sf = () => p.view.dateField ?? p.module.fields.find((f) => f.type === "date")?.key;
   const ef = () => p.view.endField && p.view.endField !== sf() ? p.view.endField : undefined;
   const [zoom, setZoom] = createSignal<"week" | "month">("month");
@@ -126,20 +127,23 @@ export function TimelineView(p: P) {
     return gs.map((g) => ({ label: g.label, color: g.color, items: g.items.map((r) => items().find((x) => x.r.path === r.path)!) }));
   });
   const left = (d: string) => dayDiff(range().from, d) * dayW();
+  // open with today in view, a third of the way in
+  let scroller: HTMLDivElement | undefined;
+  createEffect(on([range, zoom], () => queueMicrotask(() => { if (scroller) scroller.scrollLeft = Math.max(0, left(today()) - (scroller.clientWidth - LW()) / 3); })));
   return (
     <Show when={sf()} fallback={<div class="empty">This timeline needs a Date field. Edit the view to pick one.</div>}>
       <div class="tv">
-        <div class="cv-h">
-          <b>{fieldOf(p.module, sf())?.name}{ef() ? ` → ${fieldOf(p.module, ef())?.name}` : ""}</b>
+        <div class="cv-h" style={{ display: p.compact ? "none" : undefined }}>
+          <b>{p.compact ? "" : `${fieldOf(p.module, sf())?.name}${ef() ? ` → ${fieldOf(p.module, ef())?.name}` : ""}`}</b>
           <span class="spacer" />
           <div class="seg sm"><button class={zoom() === "week" ? "on" : ""} onClick={() => setZoom("week")}>Days</button><button class={zoom() === "month" ? "on" : ""} onClick={() => setZoom("month")}>Months</button></div>
         </div>
-        <div class="tv-scroll">
-          <div class="tv-inner" style={{ width: `${range().n * dayW() + 190}px` }}>
+        <div class="tv-scroll" ref={scroller}>
+          <div class="tv-inner" style={{ width: `${range().n * dayW() + LW()}px`, "--lw": `${LW()}px` }}>
             <div class="tv-axis">
               <div class="tv-lab" />
               <div class="tv-track" style={{ width: `${range().n * dayW()}px` }}>
-                <For each={ticks()}>{(d) => <span class="tv-tick" style={{ left: `${left(d)}px` }}>{zoom() === "week" ? shortDate(d).replace(/^\w+, /, "") : parse(d).getDate() === 1 || d === range().from ? monthTitle(d) : ""}</span>}</For>
+                <For each={ticks()}>{(d) => <span class="tv-tick" style={{ left: `${left(d)}px` }}>{zoom() === "week" ? shortDate(d).replace(/^\w+, /, "") : parse(d).getDate() === 1 || (d === range().from && parse(d).getDate() <= 20) ? monthTitle(d) : ""}</span>}</For>
               </div>
             </div>
             <For each={rows()}>
@@ -162,7 +166,7 @@ export function TimelineView(p: P) {
                 </>
               )}
             </For>
-            <div class="tv-now" style={{ left: `${190 + left(today()) + dayW() / 2}px` }} title="Today" />
+            <div class="tv-now" style={{ left: `${LW() + left(today()) + dayW() / 2}px` }} title="Today" />
           </div>
         </div>
         <Show when={undated()}><div class="faint cv-foot">{undated()} without a date</div></Show>
