@@ -16,6 +16,7 @@ mod modules;
 mod notes;
 mod seed;
 mod system;
+mod tasks;
 mod templates;
 mod vault;
 
@@ -646,6 +647,16 @@ fn calendar_config_save(state: State<AppState>, config: calendar::Config) -> Res
 }
 
 #[tauri::command]
+fn tasks_list(state: State<AppState>) -> Res<Vec<tasks::Task>> {
+    Ok(tasks::list(&*state.vault()?))
+}
+
+#[tauri::command]
+fn tasks_save(state: State<AppState>, tasks: Vec<tasks::Task>) -> Res<Vec<tasks::Task>> {
+    tasks::save(&*state.vault()?, &tasks).map_err(err)
+}
+
+#[tauri::command]
 fn calendar_rename(state: State<AppState>, old: String, new: String) -> Res<calendar::Config> {
     calendar::rename_calendar(&*state.vault()?, &old, &new).map(|(c, _)| c).map_err(err)
 }
@@ -1122,6 +1133,8 @@ pub fn run() {
             calendar_config,
             calendar_config_save,
             calendar_rename,
+            tasks_list,
+            tasks_save,
             calendar_sync,
             google_status,
             google_connect,

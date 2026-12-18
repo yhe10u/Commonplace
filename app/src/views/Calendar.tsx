@@ -12,9 +12,10 @@ import { ask, askText } from "../components/Dialog";
 import { startPointerDrag } from "../lib/drag";
 import { G } from "../components/Icon";
 import { tabIndent } from "../lib/tabIndent";
+import { TasksPane } from "../components/TasksPane";
 
 type Pane = "year" | "month" | "week" | "day";
-interface Prefs { on: Record<Pane, boolean>; hidden: string[]; yearColor: "habits" | "mood" | "events"; saved: { name: string; panes: Pane[] }[] }
+interface Prefs { on: Record<Pane, boolean>; tasks?: boolean; hidden: string[]; yearColor: "habits" | "mood" | "events"; saved: { name: string; panes: Pane[] }[] }
 const PRESETS: { name: string; panes: Pane[] }[] = [
   { name: "Everything", panes: ["year", "month", "week", "day"] },
   { name: "Planning", panes: ["year", "month"] },
@@ -136,10 +137,12 @@ export default function Calendar() {
     time.forEach((p) => cols.push([p]));
     if (!time.length && stack.length === 2) cols = [["year"], ["month"]];
     const w: Record<Pane, string> = { year: "1.2fr", month: "1.3fr", week: "2.1fr", day: "1fr" };
-    const template = cols.map((c) => (c.length > 1 ? "minmax(0,1.25fr)" : cols.length === 1 ? "minmax(0,1fr)" : `minmax(0,${w[c[0]]})`)).join(" ");
+    let template = cols.map((c) => (c.length > 1 ? "minmax(0,1.25fr)" : cols.length === 1 ? "minmax(0,1fr)" : `minmax(0,${w[c[0]]})`)).join(" ");
+    // the to-do list sits on the right, full height
+    if (prefs().tasks) template += " minmax(250px,0.8fr)";
     const place: Partial<Record<Pane, { col: number; row: string }>> = {};
     cols.forEach((c, i) => c.forEach((p, j) => (place[p] = { col: i + 1, row: c.length > 1 ? `${j + 1}` : "1 / span 2" })));
-    return { template, place };
+    return { template, place, tasksCol: cols.length + 1 };
   });
   const paneStyle = (p: Pane) => ({ "grid-column": String(grid().place[p]?.col ?? 1), "grid-row": grid().place[p]?.row ?? "1" });
 
@@ -493,6 +496,7 @@ export default function Calendar() {
           <For each={["year", "month", "week", "day"] as Pane[]}>
             {(p) => <button class={on()[p] ? "on" : ""} onClick={() => toggle(p)}><span class="bx"><G c="✓" /></span>{p[0].toUpperCase() + p.slice(1)}</button>}
           </For>
+          <button class={prefs().tasks ? "on" : ""} onClick={() => setPrefs({ ...prefs(), tasks: !prefs().tasks })} title="A to-do list, saved as Tasks.md in your vault"><span class="bx"><G c="✓" /></span>To-do</button>
         </div>
         <div class="cnav">
           <button class="btn" onClick={() => step(-1)} title="←"><G c="‹" /></button>
@@ -530,6 +534,7 @@ export default function Calendar() {
         <Show when={on().month}><MonthPane /></Show>
         <Show when={on().week}><WeekPane /></Show>
         <Show when={on().day}><DayPane /></Show>
+        <Show when={prefs().tasks}><TasksPane day={sel()} style={{ "grid-column": String(grid().tasksCol), "grid-row": "1 / span 2" }} onClose={() => setPrefs({ ...prefs(), tasks: false })} /></Show>
       </div>
       <Show when={editing()}>{(ed) => <EventEditor ev={ed().ev} draft={ed().draft} onClose={() => setEditing(null)} />}</Show>
       <Show when={showSettings()}><CalendarSettings onClose={() => { setShowSettings(false); setPrefsSignal(loadPrefs()); refetchLayers(); bump(); }} /></Show>

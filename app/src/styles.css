@@ -1129,3 +1129,28 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .ev-sw.cal { border-color: var(--line); padding: 0 9px 0 6px; font-size: 12px; color: var(--muted) }
 .ev-sw:hover { border-color: var(--line2) }
 .ev-sw.on { border-color: var(--text) }
+/* calendar to-do list */
+.td-done { margin-left: auto; font: 400 11.5px var(--sans); color: var(--faint); text-transform: none; letter-spacing: 0; padding: 1px 6px; border-radius: 5px }
+.td-done:hover { background: var(--card2); color: var(--text) }
+.td-done + .x { margin-left: 0 }
+.td-add { display: flex; gap: 6px; padding: 10px 12px 6px; flex: none }
+.td-add .input { flex: 1; min-width: 0; height: 32px }
+.td-when { font-size: 11.5px; padding: 0 9px; border-radius: 8px; border: 1px dashed var(--line2); color: var(--faint); white-space: nowrap }
+.td-when.on { border-style: solid; color: var(--text); background: var(--card2) }
+.td-list { overflow-y: auto; padding: 0 6px 10px; flex: 1; min-height: 0 }
+.td-sec { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); padding: 10px 6px 4px }
+.td-sec.late { color: var(--rose) }
+.td-empty { font-size: 12px; padding: 2px 6px 4px }
+.td-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 7px; font-size: 13px }
+.td-row:hover { background: var(--card2) }
+.td-chk { width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid var(--line2); display: grid; place-items: center; color: transparent; font-size: 10px; flex: none }
+.td-chk:hover { border-color: var(--muted) }
+.td-chk.on { background: var(--green); border-color: var(--green); color: #fff }
+.td-t { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: text }
+.td-row.done .td-t { color: var(--faint); text-decoration: line-through }
+.td-edit { flex: 1; min-width: 0; font: inherit; background: var(--card); border: 1px solid var(--accent); border-radius: 5px; padding: 1px 5px; outline: none }
+.td-d { font-size: 11px; color: var(--faint); white-space: nowrap }
+.td-d.late { color: var(--rose) }
+.td-x { opacity: 0; color: var(--faint); width: 20px; height: 20px; border-radius: 5px; font-size: 10px; flex: none }
+.td-row:hover .td-x { opacity: 1 }
+.td-x:hover { background: var(--card); color: var(--text) }

@@ -113,6 +113,8 @@ export interface CalEvent {
   repeat?: string; notes?: string; readOnly: boolean;
 }
 export interface LocalCalendar { name: string; color: string }
+/** One line of Tasks.md: `- [ ] text 📅 YYYY-MM-DD` */
+export interface Task { text: string; done: boolean; date?: string }
 export interface Subscription { id: string; name: string; url: string; color: string; enabled: boolean; lastSync: number; lastError: string; eventCount: number }
 export interface CalConfig { calendars: LocalCalendar[]; subscriptions: Subscription[] }
 export interface LinkedCal { id: string; name: string; local: string; color: string; timeZone: string; readOnly: boolean; lastSync: number; lastError: string; count: number }
@@ -217,6 +219,8 @@ export const api = {
   calConfig: () => invoke<CalConfig>("calendar_config"),
   calConfigSave: (config: CalConfig) => invoke<CalConfig>("calendar_config_save", { config }),
   /** Rename one of your calendars; its events move with it. */
+  tasks: () => invoke<Task[]>("tasks_list"),
+  tasksSave: (tasks: Task[]) => invoke<Task[]>("tasks_save", { tasks }),
   calRename: (old: string, name: string) => invoke<CalConfig>("calendar_rename", { old, new: name }),
   calSync: (id?: string) => invoke<SyncResult[]>("calendar_sync", { id }),
   googleStatus: () => invoke<{ settings: GoogleSettings; connected: boolean }>("google_status"),
