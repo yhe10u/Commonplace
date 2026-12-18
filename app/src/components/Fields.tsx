@@ -57,9 +57,16 @@ export function FieldEditor(p: { field: Field; value: any; onChange: (v: any) =>
         </span>
       );
     case "number":
-      return <input class="fe-input num" type="number" value={p.value ?? ""} placeholder="Empty"
-        onChange={(e) => p.onChange(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}
-        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />;
+      return (
+        <span class="fe-numwrap" classList={{ pct: /%/.test(f().name) }}>
+          <input class="fe-input num" type="number" value={p.value ?? ""} placeholder="Empty"
+            onChange={(e) => p.onChange(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+          <Show when={/%/.test(f().name) && p.value != null}>
+            <span class="fe-bar"><i style={{ width: `${Math.max(0, Math.min(100, Number(p.value) || 0))}%` }} /></span>
+          </Show>
+        </span>
+      );
     case "date":
       return <DateEditor value={p.value} onChange={p.onChange} compact={p.compact} />;
     case "checkbox":
@@ -114,6 +121,7 @@ export function FieldEditor(p: { field: Field; value: any; onChange: (v: any) =>
 
 /** Links to other pages, stored as ["[[Title]]", …]. */
 function RelationEditor(p: { field: Field; value: any; onChange: (v: any) => void; compact?: boolean }) {
+  const [pos, setPos] = createSignal<JSX.CSSProperties>({});
   const [q, setQ] = createSignal("");
   const [open, setOpen] = createSignal(false);
   const titles = () => linkTitles(p.value);
@@ -136,10 +144,16 @@ function RelationEditor(p: { field: Field; value: any; onChange: (v: any) => voi
       <For each={titles()}>{(t) => <span class="chip link"><span onClick={() => followLink(t)}><G c="↔" /> {t}</span><button onClick={() => remove(t)}><G c="✕" /></button></span>}</For>
       <span style={{ position: "relative" }}>
         <input class="tag-input" placeholder="+ link…" value={q()} onInput={(e) => setQ(e.currentTarget.value)}
-          onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onFocus={(e) => {
+            // the list is fixed-position so a scrolling table or panel can't clip it
+            const r = e.currentTarget.getBoundingClientRect();
+            const up = window.innerHeight - r.bottom < 260 && r.top > 260;
+            setPos(up ? { left: `${r.left}px`, bottom: `${window.innerHeight - r.top + 4}px` } : { left: `${r.left}px`, top: `${r.bottom + 4}px` });
+            setOpen(true);
+          }} onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={(e) => { if (e.key === "Enter" && hits()?.[0]) add(hits()![0].key); }} />
         <Show when={open() && hits()?.length}>
-          <div class="suggest">
+          <div class="suggest" style={pos()}>
             <For each={hits()}>{(h) => <button onMouseDown={(e) => { e.preventDefault(); add(h.key); }}>{h.label}<small>{h.module.replace("record:", "")}</small></button>}</For>
           </div>
         </Show>

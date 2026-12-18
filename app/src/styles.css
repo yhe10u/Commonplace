@@ -442,7 +442,7 @@ main { overflow: auto; position: relative; min-width: 0 }
 .fe-choice:hover { background: var(--card2) }
 .fe-rel { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center }
 .fe-rel .chip span { cursor: pointer }
-.suggest { position: absolute; top: 100%; left: 0; z-index: 40; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: var(--shadow); min-width: 240px; padding: 4px; max-height: 240px; overflow: auto }
+.suggest { position: fixed; z-index: 60; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: var(--shadow); min-width: 240px; padding: 4px; max-height: 240px; overflow: auto }
 .suggest button { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 6px 8px; border-radius: 6px; font-size: 12.5px }
 .suggest button:hover { background: var(--card2) }
 .suggest small { color: var(--faint) }
@@ -1007,3 +1007,7 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important }
 }
+.fe-numwrap { display: inline-flex; align-items: center; gap: 8px; width: 100% }
+.fe-numwrap.pct .fe-input { width: 56px; flex: none }
+.fe-bar { flex: 1; min-width: 56px; height: 5px; border-radius: 3px; background: var(--line) }
+.fe-bar i { display: block; height: 100%; border-radius: 3px; background: var(--green); transition: width .4s var(--ease) }
