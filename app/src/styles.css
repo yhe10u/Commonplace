@@ -1011,3 +1011,43 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .fe-numwrap.pct .fe-input { width: 56px; flex: none }
 .fe-bar { flex: 1; min-width: 56px; height: 5px; border-radius: 3px; background: var(--line) }
 .fe-bar i { display: block; height: 100%; border-radius: 3px; background: var(--green); transition: width .4s var(--ease) }
+
+/* collection builder: form on the left, live preview on the right */
+.bd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; align-items: start }
+.bd-form { min-width: 0 }
+@media (max-width: 1000px) { .bd-grid { grid-template-columns: 1fr } .cp { display: none } }
+.cp { position: sticky; top: 0; min-width: 0 }
+.cp-k { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px }
+.cp-card { background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow: hidden }
+.cp-side { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; margin-bottom: 12px }
+.cp-ic { display: inline-grid; place-items: center; color: var(--muted) }
+.cp-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none }
+.cp-title { font: 600 20px/1.15 var(--serif) }
+.cp-desc { font-size: 12px; color: var(--muted); margin-top: 6px }
+.cp-views { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 10px }
+.cp-views button { font-size: 12px; padding: 3px 9px; border-radius: 7px; color: var(--muted); border: 1px solid transparent }
+.cp-views button.on { background: var(--card); border-color: var(--line); color: var(--text) }
+.cp-table { border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: var(--card) }
+.cp-table .tbl { font-size: 12px }
+.cp-table .tbl th { position: static; cursor: default; padding: 7px 9px }
+.cp-table .tbl td { padding: 6px 9px; min-width: 64px }
+.cp-table .tbl .tcol { min-width: 110px }
+.cp-note { font-size: 12.5px; padding: 12px 2px }
+.cp-board { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px }
+.cp-col { flex: 0 0 150px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 7px; display: flex; flex-direction: column; gap: 6px }
+.cp-colh { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500 }
+.cp-colh .faint { margin-left: auto }
+.cp-bcard { background: var(--card2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; display: flex; flex-direction: column; gap: 3px; font-size: 12px }
+.cp-bcard b { font-weight: 600 }
+.cp-bf { font-size: 11.5px; color: var(--muted) }
+.cp-gal { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px }
+.cp-gcard { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; gap: 3px; padding-bottom: 8px; font-size: 12px }
+.cp-gcard b, .cp-gcard .cp-bf { padding: 0 9px }
+.cp-cover { height: 58px; background: var(--inset); display: grid; place-items: center; color: var(--faint); margin-bottom: 4px }
+.cp-fields { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 0 }
+.cp-fields span { font-size: 11.5px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: var(--muted) }
+.cp-rec { font: 600 17px var(--serif); margin: 14px 0 8px }
+.cp-props { display: grid; gap: 4px; font-size: 12px; margin-bottom: 10px }
+.cp-props > div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center }
+.cp-props > div > span:first-child { color: var(--faint) }
+.cp-md { font-size: 12.5px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; max-height: 180px; overflow: auto }

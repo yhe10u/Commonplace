@@ -8,6 +8,7 @@ import { api, type Field, type Filter, type LookupProvider, type Module, type Vi
 import { autoMap, PROVIDERS, providerName } from "../components/Lookup";
 import { FIELD_TYPES, fmtTotal, isChoice, rowGroups, NO_VALUE_OPS, numericField, OPTION_COLORS, total, totalLabel, TOTALS } from "../lib/collections";
 import { FieldValue } from "../components/Fields";
+import { CollectionPreview } from "../components/CollectionPreview";
 import { bump, fail, openCollection, setBuilderFor, toast } from "../lib/store";
 import { Modal } from "../components/ui";
 import { ask } from "../components/Dialog";
@@ -119,7 +120,7 @@ export default function Builder(p: { id: string }) {
   };
 
   return (
-    <Modal title={isNew ? (step() === "pick" ? "New collection" : `New collection: ${draft()?.name || "untitled"}`) : `Edit ${draft()?.name ?? ""}`} onClose={close} width={step() === "pick" ? 880 : 680} class="builder">
+    <Modal title={isNew ? (step() === "pick" ? "New collection" : `New collection: ${draft()?.name || "untitled"}`) : `Edit ${draft()?.name ?? ""}`} onClose={close} width={step() === "pick" ? 880 : 1080} class="builder">
       <Show when={step() === "pick"}>
         <div class="tpick" tabindex="-1" onKeyDown={pickKeys} ref={(el) => queueMicrotask(() => el.focus())}>
           <div class="tpick-list">
@@ -152,6 +153,8 @@ export default function Builder(p: { id: string }) {
       </Show>
 
       <Show when={step() === "edit" && draft()}>
+        <div class="bd-grid">
+        <div class="bd-form">
         <div class="seg" style={{ "margin-bottom": "14px" }}>
           <For each={[["basics", "Basics"], ["fields", `Fields (${draft()!.fields.length})`], ["views", `Views (${Math.max(draft()!.views.length, 1)})`], ["template", "Template"]] as const}>
             {([k, l]) => <button class={tab() === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>}
@@ -283,6 +286,9 @@ export default function Builder(p: { id: string }) {
           <textarea class="notes-area" style={{ "min-height": "200px", "font-family": "var(--mono)", "font-size": "12.5px" }} value={draft()!.template} onKeyDown={tabIndent} onInput={(e) => set({ template: e.currentTarget.value })} />
         </Show>
 
+        </div>
+        <CollectionPreview mod={draft()!} focus={tab()} />
+        </div>
         <div class="foot">
           <Show when={!isNew}><button class="btn danger" onClick={remove}>Delete collection</button></Show>
           <Show when={isNew}><button class="btn ghost" onClick={() => setStep("pick")}><G c="‹" /> Templates</button></Show>
