@@ -8,7 +8,7 @@ import { api, type Field, type Filter, type LookupProvider, type Module, type Vi
 import { autoMap, PROVIDERS, providerName } from "../components/Lookup";
 import { FIELD_TYPES, fmtTotal, isChoice, rowGroups, NO_VALUE_OPS, numericField, OPTION_COLORS, total, totalLabel, TOTALS } from "../lib/collections";
 import { FieldValue } from "../components/Fields";
-import { CollectionPreview } from "../components/CollectionPreview";
+import { CollectionPreview, ViewBody } from "../components/CollectionPreview";
 import { bump, fail, openCollection, setBuilderFor, toast } from "../lib/store";
 import { Modal } from "../components/ui";
 import { ask } from "../components/Dialog";
@@ -206,16 +206,16 @@ export default function Builder(p: { id: string }) {
 
         <Show when={tab() === "fields"}>
           <p class="faint" style={{ "font-size": "12px", "margin-bottom": "10px" }}>Every record also has a name (its file name) and free notes below the fields.</p>
-          <For each={draft()!.fields}>
-            {(f, i) => (
-              <div class="frow2">
+          <For each={draft()!.fields.map((_, n) => n)}>
+            {(idx) => { const i = () => idx; const f = () => draft()!.fields[idx]; return (
+              <Show when={f()}><div class="frow2">
                 <div class="row">
-                  <span class="ftype">{FIELD_TYPES.find((t) => t.type === f.type)?.icon}</span>
-                  <input class="input grow" value={f.name} placeholder="Field name" onInput={(e) => setField(i(), { name: e.currentTarget.value })} />
-                  <select class="input" style={{ width: "150px" }} value={f.type}
+                  <span class="ftype">{FIELD_TYPES.find((t) => t.type === f().type)?.icon}</span>
+                  <input class="input grow" value={f().name} placeholder="Field name" onInput={(e) => setField(i(), { name: e.currentTarget.value })} />
+                  <select class="input" style={{ width: "150px" }} value={f().type}
                     onChange={(e) => {
                       const type = e.currentTarget.value as Field["type"];
-                      setField(i(), { type, options: isChoice({ ...f, type }) ? f.options?.length ? f.options : [{ value: "Option 1", color: OPTION_COLORS[1] }] : f.options });
+                      setField(i(), { type, options: isChoice({ ...f(), type }) ? f().options?.length ? f().options : [{ value: "Option 1", color: OPTION_COLORS[1] }] : f().options });
                     }}>
                     <For each={FIELD_TYPES}>{(t) => <option value={t.type}>{t.label}</option>}</For>
                   </select>
@@ -223,35 +223,35 @@ export default function Builder(p: { id: string }) {
                   <button class="icon-btn" onClick={() => moveField(i(), 1)} title="Move down"><G c="↓" /></button>
                   <button class="icon-btn" title="Remove field" onClick={() => {
                     set({ fields: draft()!.fields.filter((_, j) => j !== i()) });
-                    if (savedKey(f)) toast("Removed. Existing values stay in the record files.");
+                    if (savedKey(f())) toast("Removed. Existing values stay in the record files.");
                   }}><G c="✕" /></button>
                 </div>
-                <Show when={isChoice(f)}>
+                <Show when={isChoice(f())}>
                   <div class="opts">
-                    <For each={f.options ?? []}>
+                    <For each={f().options ?? []}>
                       {(o, oi) => (
                         <span class="opt-edit" style={{ "--oc": o.color }}>
-                          <button class="dot" title="Change color" onClick={() => setField(i(), { options: f.options!.map((x, k) => (k === oi() ? { ...x, color: OPTION_COLORS[(OPTION_COLORS.indexOf(x.color) + 1) % OPTION_COLORS.length] } : x)) })} />
-                          <input value={o.value} size={Math.max(4, o.value.length)} onChange={(e) => renameOption(f, i(), oi(), e.currentTarget.value)} />
-                          <button class="x" onClick={() => setField(i(), { options: f.options!.filter((_, k) => k !== oi()) })}><G c="✕" /></button>
+                          <button class="dot" title="Change color" onClick={() => setField(i(), { options: f().options!.map((x, k) => (k === oi() ? { ...x, color: OPTION_COLORS[(OPTION_COLORS.indexOf(x.color) + 1) % OPTION_COLORS.length] } : x)) })} />
+                          <input value={o.value} size={Math.max(4, o.value.length)} onChange={(e) => renameOption(f(), i(), oi(), e.currentTarget.value)} />
+                          <button class="x" onClick={() => setField(i(), { options: f().options!.filter((_, k) => k !== oi()) })}><G c="✕" /></button>
                         </span>
                       )}
                     </For>
-                    <button class="btn sm ghost" onClick={() => setField(i(), { options: [...(f.options ?? []), { value: `Option ${(f.options?.length ?? 0) + 1}`, color: OPTION_COLORS[(f.options?.length ?? 0) % OPTION_COLORS.length] }] })}><G c="＋" /> option</button>
+                    <button class="btn sm ghost" onClick={() => setField(i(), { options: [...(f().options ?? []), { value: `Option ${(f().options?.length ?? 0) + 1}`, color: OPTION_COLORS[(f().options?.length ?? 0) % OPTION_COLORS.length] }] })}><G c="＋" /> option</button>
                   </div>
                 </Show>
-                <Show when={f.type === "relation"}>
+                <Show when={f().type === "relation"}>
                   <div class="row" style={{ "margin-top": "6px" }}>
                     <span class="faint" style={{ "font-size": "12px" }}>Links to</span>
-                    <select class="input" style={{ width: "220px" }} value={f.to ?? "any"} onChange={(e) => setField(i(), { to: e.currentTarget.value })}>
+                    <select class="input" style={{ width: "220px" }} value={f().to ?? "any"} onChange={(e) => setField(i(), { to: e.currentTarget.value })}>
                       <option value="any">Any page</option><option value="notes">Notes</option><option value="journal">Journal days</option><option value="habits">Habits</option>
                       <For each={(modules() ?? []).filter((m) => m.id !== draft()!.id)}>{(m) => <option value={m.id}>{iconText(m.icon)} {m.name}</option>}</For>
                     </select>
                   </div>
                 </Show>
-                <Show when={!isChoice(f) && f.type !== "relation"}><small class="faint fhint">{FIELD_TYPES.find((t) => t.type === f.type)?.hint}</small></Show>
+                <Show when={!isChoice(f()) && f().type !== "relation"}><small class="faint fhint">{FIELD_TYPES.find((t) => t.type === f().type)?.hint}</small></Show>
               </div>
-            )}
+            </Show>); }}
           </For>
           <button class="btn" onClick={() => set({ fields: [...draft()!.fields, { key: "", name: `Field ${draft()!.fields.length + 1}`, type: "text" }] })}><G c="＋" /> Add field</button>
         </Show>
@@ -469,6 +469,8 @@ function TemplatePreview(p: { t: Module }) {
         <For each={p.t.views}>{(v) => <span><G c={VIEW_ICON[v.type] ?? "☰"} /> {v.name}<Show when={v.totals && Object.keys(v.totals).length}><span class="faint"> — Σ</span></Show></span>}</For>
       </div>
       <div class="tpv-k">{view()?.name ?? "Table"}{groupField() ? ` — grouped by ${groupField()!.name.toLowerCase()}` : ""}</div>
+      <Show when={view()?.type === "board" || view()?.type === "gallery"}><div class="cp-flat"><ViewBody m={p.t} view={view()!} rows={rows()} /></div></Show>
+      <Show when={!view() || view()!.type === "table"}>
       <div class="tpv-table">
         <table class="tbl">
           <thead><tr><th class="tcol">Name</th><For each={cols()}>{(f) => <th>{f.name}</th>}</For></tr></thead>
@@ -495,6 +497,7 @@ function TemplatePreview(p: { t: Module }) {
           </tbody>
         </table>
       </div>
+      </Show>
       <div class="tpv-k">Fields</div>
       <div class="tpv-fields">
         <For each={p.t.fields}>{(f) => <span title={FIELD_TYPES.find((x) => x.type === f.type)?.label}><i>{FIELD_TYPES.find((x) => x.type === f.type)?.icon}</i> {f.name}</span>}</For>

@@ -1051,3 +1051,4 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .cp-props > div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center }
 .cp-props > div > span:first-child { color: var(--faint) }
 .cp-md { font-size: 12.5px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; max-height: 180px; overflow: auto }
+.cp-flat .cp-gal { grid-template-columns: repeat(3, 1fr) } .cp-flat .cp-col { flex-basis: 170px }
