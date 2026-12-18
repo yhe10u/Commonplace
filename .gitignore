@@ -20,3 +20,6 @@ app/.ltms/
 .vscode/*
 !.vscode/extensions.json
 dist/
+
+# the DMG is copied here when the site is published; too large for git
+site/downloads/
