@@ -63,7 +63,7 @@ export default function Welcome(p: { defaultPath: string }) {
   return (
     <div class="welcome">
       <div class="box">
-        <div class="logo" aria-label="LTMS"><svg viewBox="18 30 60 46" width="30" height="24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M22 38v18a14 14 0 0 0 14 14h24a14 14 0 0 0 14-14V38" stroke-width="5" /><circle cx="41" cy="50" r="10" stroke-width="3.5" /><circle cx="55" cy="50" r="10" stroke-width="3.5" /></svg></div>
+        <div class="logo" aria-label="Commonplace"><svg viewBox="18 30 60 46" width="30" height="24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M22 38v18a14 14 0 0 0 14 14h24a14 14 0 0 0 14-14V38" stroke-width="5" /><circle cx="41" cy="50" r="10" stroke-width="3.5" /><circle cx="55" cy="50" r="10" stroke-width="3.5" /></svg></div>
         <h1>Your journal, habits and life, in one local vault.</h1>
         <p>
           Everything is stored as plain Markdown and CSV files in a folder you choose. No account, no cloud.
@@ -95,7 +95,7 @@ export default function Welcome(p: { defaultPath: string }) {
         </button>
         <button class="choice" disabled={busy()} onClick={() => pick(false)}>
           <span class="i"><G c="↺" /></span>
-          <div><b>Open an existing vault</b><small>A folder you used with LTMS (or Obsidian) before</small></div>
+          <div><b>Open an existing vault</b><small>A folder you used with Commonplace (or Obsidian) before</small></div>
         </button>
         <label class="check">
           <input type="checkbox" checked={sample()} onChange={(e) => setSample(e.currentTarget.checked)} />

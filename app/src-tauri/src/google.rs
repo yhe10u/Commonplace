@@ -6,7 +6,7 @@
 //! Extra frontmatter on those files: `google_id`, `google_cal`, and for some
 //! `google_recurring` (a moved/changed occurrence of a repeating event),
 //! `overridden` (dates of such occurrences), `occurrences` (explicit dates for
-//! repeat rules LTMS can't expand) and `google_readonly`.
+//! repeat rules Commonplace can't expand) and `google_readonly`.
 //!
 //! - Settings (no secrets): `.ltms/google.json`.
 //! - Sync state (sync tokens and, per event, the last synced content hash and
@@ -127,7 +127,7 @@ pub fn save_links(v: &Vault, calendars: Vec<LinkedCal>) -> Result<Settings> {
             c.local = c.name.clone();
         }
         if !seen.insert(c.local.to_lowercase()) {
-            bail!("Two Google calendars can't sync into the same LTMS calendar (“{}”)", c.local);
+            bail!("Two Google calendars can't sync into the same Commonplace calendar (“{}”)", c.local);
         }
         // keep sync status for calendars that stay linked
         if let Some(old) = s.calendars.iter().find(|o| o.id == c.id) {
@@ -187,7 +187,7 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(30)))
         .http_status_as_error(false)
-        .user_agent("LTMS/0.1 (personal calendar sync)")
+        .user_agent("Commonplace/0.1 (personal calendar sync)")
         .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build())
         .build()
         .into()
@@ -262,7 +262,7 @@ fn access_token(client_id: &str, force: bool) -> Result<String> {
     ])?)?;
     if status != 200 {
         if j["error"] == "invalid_grant" {
-            bail!("Google signed LTMS out (the sign-in expired or was revoked). Sign in again in Calendar → ⚙.");
+            bail!("Google signed Commonplace out (the sign-in expired or was revoked). Sign in again in Calendar → ⚙.");
         }
         bail!("Google sign-in failed: {}", google_error(&j));
     }
@@ -317,9 +317,9 @@ pub fn connect(v: &Vault, client_id: &str, client_secret: &str, open: impl Fn(&s
                 }
                 let ok = params.contains_key("code");
                 let page = format!(
-                    "<!doctype html><meta charset=utf-8><title>LTMS</title><body style=\"font:16px -apple-system,sans-serif;background:#16161a;color:#eee;display:grid;place-items:center;height:90vh\"><div style=text-align:center><h2>{}</h2><p>{}</p></div>",
-                    if ok { "LTMS is connected to Google Calendar" } else { "Google sign-in was cancelled" },
-                    if ok { "You can close this tab and go back to LTMS." } else { "You can close this tab and try again from LTMS." }
+                    "<!doctype html><meta charset=utf-8><title>Commonplace</title><body style=\"font:16px -apple-system,sans-serif;background:#16161a;color:#eee;display:grid;place-items:center;height:90vh\"><div style=text-align:center><h2>{}</h2><p>{}</p></div>",
+                    if ok { "Commonplace is connected to Google Calendar" } else { "Google sign-in was cancelled" },
+                    if ok { "You can close this tab and go back to Commonplace." } else { "You can close this tab and try again from Commonplace." }
                 );
                 let _ = sock.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len()).as_bytes());
                 break params;
@@ -354,7 +354,7 @@ pub fn connect(v: &Vault, client_id: &str, client_secret: &str, open: impl Fn(&s
     let refresh = j["refresh_token"].as_str().ok_or_else(|| anyhow!("Google didn't allow offline access. Try signing in again."))?;
     let scope = j["scope"].as_str().unwrap_or("");
     if !scope.contains("calendar.events") {
-        bail!("LTMS needs permission to see and edit calendar events. Sign in again and tick the calendar boxes.");
+        bail!("Commonplace needs permission to see and edit calendar events. Sign in again and tick the calendar boxes.");
     }
     entry("client-secret", client_id)?.set_password(client_secret)?;
     entry("refresh", client_id)?.set_password(refresh)?;
@@ -1047,7 +1047,7 @@ fn push(v: &Vault, api: &mut dyn Remote, cal: &LinkedCal, tz: &str, st: &mut Sta
     let gone: Vec<String> = st.events.iter().filter(|(id, b)| b.cal == cal.id && !ids_here.contains(*id)).map(|(id, _)| id.clone()).collect();
     if gone.len() > 20 && gone.len() * 2 > known {
         bail!(
-            "{} of its {} events are missing from your vault, so LTMS didn't delete them on Google. If you meant to delete them, delete them in Google Calendar; otherwise restore them from .ltms/trash.",
+            "{} of its {} events are missing from your vault, so Commonplace didn't delete them on Google. If you meant to delete them, delete them in Google Calendar; otherwise restore them from .ltms/trash.",
             gone.len(),
             known
         );
@@ -1252,7 +1252,7 @@ mod tests {
         let mut g = Fake::default();
         assert!(calendar::config(&v).calendars.iter().any(|c| c.name == "Google"), "linking creates the local calendar");
 
-        // Google → LTMS: a timed event, an all-day trip, a weekly series with a skipped and a moved occurrence
+        // Google → Commonplace: a timed event, an all-day trip, a weekly series with a skipped and a moved occurrence
         g.put(json!({"id": "a", "summary": "Thesis consult", "start": {"dateTime": "2026-12-15T10:00:00+08:00"}, "end": {"dateTime": "2026-12-15T11:00:00+08:00"}, "location": "Room 3", "description": "Bring <b>draft</b><br>and notes"}));
         g.put(json!({"id": "b", "summary": "Trip", "start": {"date": "2026-12-27"}, "end": {"date": "2026-12-31"}}));
         g.put(json!({"id": "c", "summary": "Lecture", "start": {"date": "2026-12-01"}, "end": {"date": "2026-12-02"}, "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261231", "EXDATE;VALUE=DATE:20261222"]}));
@@ -1276,7 +1276,7 @@ mod tests {
         let r = sync_with(&v, &mut g).unwrap();
         assert_eq!((r.pulled, r.pushed, r.removed), (0, 0, 0), "{r:?}");
 
-        // LTMS → Google: a new event, an edit, a deletion
+        // Commonplace → Google: a new event, an edit, a deletion
         calendar::save(&v, &calendar::Event { title: "Gym".into(), date: "2026-12-16".into(), start: Some("18:00".into()), end: Some("19:00".into()), calendar: "Google".into(), ..Default::default() }).unwrap();
         let (p, _, _) = find(&v, "Thesis consult").unwrap();
         let mut e = calendar::get(&v, &p).unwrap();

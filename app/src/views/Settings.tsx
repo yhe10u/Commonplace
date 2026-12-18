@@ -33,7 +33,7 @@ export default function Settings() {
     } catch (e) { fail(e); }
   };
   const removePack = async (name: string) => {
-    if (!(await ask({ title: `Remove “${name}”?`, message: "Its icons are deleted from this vault. Habits and collections that use them fall back to an LTMS icon.", ok: "Remove", danger: true }))) return;
+    if (!(await ask({ title: `Remove “${name}”?`, message: "Its icons are deleted from this vault. Habits and collections that use them fall back to a Commonplace icon.", ok: "Remove", danger: true }))) return;
     try {
       await api.iconPackRemove(name);
       if (iconStyle() === `pack:${name}`) setIconStyle("ltms");
@@ -43,7 +43,7 @@ export default function Settings() {
   const [name, setName] = createSignal<string>(config().name ?? "");
   const [tmdb, setTmdb] = createSignal<string>(config().tmdbKey ?? "");
   const [claude, { refetch: refetchClaude }] = createResource(() => api.claudeStatus());
-  const claudeCodeCmd = () => `claude mcp add ltms --scope user -- "${claude()?.exe ?? "/Applications/LTMS.app/Contents/MacOS/ltms"}" mcp --vault "${vault()?.path ?? ""}"`;
+  const claudeCodeCmd = () => `claude mcp add ltms --scope user -- "${claude()?.exe ?? "/Applications/Commonplace.app/Contents/MacOS/ltms"}" mcp --vault "${vault()?.path ?? ""}"`;
   const connectDesktop = async () => {
     try {
       await api.claudeDesktopConnect();
@@ -58,7 +58,7 @@ export default function Settings() {
   const backupNow = async () => {
     const { save } = await import("@tauri-apps/plugin-dialog");
     const day = new Date().toISOString().slice(0, 10);
-    const dest = await save({ title: "Save a backup of your vault", defaultPath: `${vault()?.name ?? "LTMS Vault"} backup ${day}.zip`, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
+    const dest = await save({ title: "Save a backup of your vault", defaultPath: `${vault()?.name ?? "Commonplace Vault"} backup ${day}.zip`, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
     if (!dest) return;
     if (vault() && dest.startsWith(vault()!.path + "/")) return toast("Save the backup outside the vault folder", "error");
     setBackingUp(true);
@@ -156,7 +156,7 @@ export default function Settings() {
             </div>
             <div class="look-row">
               <span class="look-k">Font</span>
-              <Show when={skin() === "default"} fallback={<span class="faint look-note">Font choices apply to the LTMS theme. {SKINS.find((x) => x.id === skin())?.name} uses its own typeface.</span>}>
+              <Show when={skin() === "default"} fallback={<span class="faint look-note">Font choices apply to the Commonplace theme. {SKINS.find((x) => x.id === skin())?.name} uses its own typeface.</span>}>
                 <div class="opt-list" onMouseLeave={() => setHoverFont(null)}>
                   <For each={FONTS}>
                     {(f) => (
@@ -177,14 +177,14 @@ export default function Settings() {
               <span class="look-k">Icons</span>
               <div class="icon-style">
                 <div class="seg sm">
-                  <For each={[["ltms", "LTMS"], ["emoji", "Emoji"], ["lucide", "Lucide"], ...iconPacks().map((p) => [`pack:${p.name}`, p.name])]}>
+                  <For each={[["ltms", "Commonplace"], ["emoji", "Emoji"], ["lucide", "Lucide"], ...iconPacks().map((p) => [`pack:${p.name}`, p.name])]}>
                     {([id, label]) => <button class={iconStyle() === id ? "on" : ""} onClick={() => setIconStyle(id)}>{label}</button>}
                   </For>
                 </div>
                 <div class="icon-sample" title="How habit and collection icons look">
                   <For each={ICON_SAMPLE}>{(v) => <Ico v={v} size={18} />}</For>
                 </div>
-                <p class="faint">How habits, collections and templates show their icons. Emojis in your files stay as they are; this only changes how they're drawn. An imported pack replaces icons it has a file for (e.g. <code>book.svg</code>), and LTMS icons fill in the rest.</p>
+                <p class="faint">How habits, collections and templates show their icons. Emojis in your files stay as they are; this only changes how they're drawn. An imported pack replaces icons it has a file for (e.g. <code>book.svg</code>), and Commonplace icons fill in the rest.</p>
                 <div class="row" style={{ gap: "8px", "flex-wrap": "wrap" }}>
                   <button class="btn" onClick={importIcons}><G c="＋" /> Import a folder of icons…</button>
                   <For each={iconPacks()}>
@@ -239,12 +239,12 @@ export default function Settings() {
 
       <div class="card">
         <h3>✳ Connect Claude</h3>
-        <p>Let Claude read and update this vault: “add Dune to my books”, “log meditation”, “how was my week?”, “make me a recipe tracker”. Claude starts LTMS's built-in connection (an MCP server) and works on your files directly; it can create and change things but has no way to delete. Nothing leaves your Mac except what you send to Claude in that conversation.</p>
+        <p>Let Claude read and update this vault: “add Dune to my books”, “log meditation”, “how was my week?”, “make me a recipe tracker”. Claude starts Commonplace's built-in connection (an MCP server) and works on your files directly; it can create and change things but has no way to delete. Nothing leaves your Mac except what you send to Claude in that conversation.</p>
         <Show when={claude()}>
           {(c) => (
             <>
               <Show when={!c().installedInApplications}>
-                <p style={{ color: "var(--rose)" }}>This copy of LTMS isn't in your Applications folder. Connect from the installed app so Claude keeps working after updates.</p>
+                <p style={{ color: "var(--rose)" }}>This copy of Commonplace isn't in your Applications folder. Connect from the installed app so Claude keeps working after updates.</p>
               </Show>
               <div class="row" style={{ "flex-wrap": "wrap", "margin-bottom": "10px" }}>
                 <b style={{ width: "120px" }}>Claude Desktop</b>
@@ -267,7 +267,7 @@ export default function Settings() {
 
       <div class="card">
         <h3>Quick capture</h3>
-        <p>A shortcut that works in any app: it opens a small box that saves to your Notes inbox or today's journal. LTMS needs to be running for it to work. With the option below on, closing the window keeps LTMS in the menu bar (its icon at the top-right of the screen).</p>
+        <p>A shortcut that works in any app: it opens a small box that saves to your Notes inbox or today's journal. Commonplace needs to be running for it to work. With the option below on, closing the window keeps Commonplace in the menu bar (its icon at the top-right of the screen).</p>
         <div class="row" style={{ "flex-wrap": "wrap" }}>
           <button class={`btn kbd-rec ${recording() ? "rec" : ""}`} onClick={() => setRecording(!recording())} title="Click, then press the new shortcut">
             {recording() ? "Press keys…" : prettyAccel(shortcut()) || "Off"}
@@ -278,11 +278,11 @@ export default function Settings() {
         </div>
         <label class="check" style={{ "margin-top": "12px", "margin-bottom": 0 }}>
           <input type="checkbox" checked={!!autostart()} onChange={async (e) => { try { setAutostart(await api.autostartSet(e.currentTarget.checked)); } catch (err) { fail(err); } }} />
-          Open LTMS when I log in (quietly, in the menu bar) so the shortcut always works
+          Open Commonplace when I log in (quietly, in the menu bar) so the shortcut always works
         </label>
         <label class="check" style={{ "margin-top": "6px", "margin-bottom": 0 }}>
           <input type="checkbox" checked={config().keepRunning !== false} onChange={async (e) => { try { setConfig(await api.setConfig({ keepRunning: e.currentTarget.checked })); } catch (err) { fail(err); } }} />
-          Keep LTMS running in the menu bar when I close its window
+          Keep Commonplace running in the menu bar when I close its window
         </label>
       </div>
 

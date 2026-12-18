@@ -1,9 +1,9 @@
-// The LTMS icon set: original line icons drawn for LTMS on a 24×24 grid,
+// The Commonplace icon set: original line icons drawn for Commonplace on a 24×24 grid,
 // 1.75 stroke, round caps and joins, drawn in currentColor.
 //
 // Each icon has a name (stored as "ltms:<name>"), a label for search, the
-// emojis it stands in for (so emojis already in your files show as LTMS icons,
-// and "Emoji" icon style can show an LTMS icon as its emoji) and its closest
+// emojis it stands in for (so emojis already in your files show as Commonplace icons,
+// and "Emoji" icon style can show a Commonplace icon as its emoji) and its closest
 // Lucide icon (for the "Lucide" icon style).
 
 export interface LtmsIcon { name: string; label: string; cat: string; emoji: string[]; lucide: string; svg: string }
@@ -168,7 +168,7 @@ i("train", "Train transit commute", "🚆 🚇 🚄 🚌", "TrainFront", '<rect 
 i("suitcase", "Suitcase luggage holiday", "🧳", "Luggage", '<rect x="4.5" y="7" width="15" height="12.5" rx="2.5"/><path d="M9 7V4.5h6V7M9 7v12.5M15 7v12.5M7.5 21.5v-2M16.5 21.5v-2"/>');
 i("tent", "Tent camping outdoors", "⛺ 🏕", "Tent", '<path d="M2.5 20.5h19M4 20.5L12 5l8 15.5M12 5l-1.5-2.5M12 5l1.5-2.5M9 20.5l3-6 3 6"/>');
 
-/** Every LTMS icon, in picker order. */
+/** Every Commonplace icon, in picker order. */
 export const LTMS_ICONS: LtmsIcon[] = R.map(([name, label, emoji, lucide, rest]) => {
   const at = rest.indexOf("|");
   return { name, label, emoji: emoji.split(" ").filter(Boolean), lucide, cat: rest.slice(0, at), svg: rest.slice(at + 1) };

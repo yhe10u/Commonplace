@@ -32,7 +32,7 @@ export const hasIcon = (g?: string) => !!g && !!GLYPHS[g.trim()];
 // ---------- icon style ----------
 // Content icons (habits, collections, templates, widgets) are stored as an
 // emoji, "ltms:<name>" or "custom:<pack>/<name>". How they're drawn depends on
-// the icon style: LTMS (default), Emoji, Lucide, or an imported pack.
+// the icon style: Commonplace (default), Emoji, Lucide, or an imported pack.
 export type IconStyle = string; // "ltms" | "emoji" | "lucide" | "pack:<name>"
 const STYLE_KEY = "ltms-iconstyle";
 const [iconStyle, setStyleSignal] = createSignal<IconStyle>(localStorage.getItem(STYLE_KEY) ?? "ltms");

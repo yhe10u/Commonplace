@@ -170,7 +170,7 @@ fn app_init(app: AppHandle, state: State<AppState>) -> Res<InitInfo> {
         }
     }
     let home = std::env::var("HOME").unwrap_or_default();
-    Ok(InitInfo { config: vault::read_config(&app), vault: info, default_vault_path: format!("{home}/Documents/LTMS Vault") })
+    Ok(InitInfo { config: vault::read_config(&app), vault: info, default_vault_path: format!("{home}/Documents/Commonplace Vault") })
 }
 
 #[tauri::command]
@@ -1021,7 +1021,7 @@ pub fn run() {
                     let _ = w.emit("close-vault", ());
                     return;
                 }
-                // closing the start screen keeps LTMS in the menu bar (unless turned off)
+                // closing the start screen keeps Commonplace in the menu bar (unless turned off)
                 if w.label() == "main" && desktop::keep_running(w.app_handle()) {
                     api.prevent_close();
                     let _ = w.hide();
@@ -1142,7 +1142,7 @@ pub fn run() {
             autostart_set,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building LTMS")
+        .expect("error while building Commonplace")
         .run(|app, event| {
             // clicking the Dock icon brings the hidden main window back
             #[cfg(target_os = "macos")]

@@ -1,5 +1,5 @@
 // Custom mini-app widgets: your own HTML/JS on Home, run in a sandboxed
-// iframe. The widget can only reach LTMS data through `ltms.*` calls, and only
+// iframe. The widget can only reach Commonplace data through `ltms.*` calls, and only
 // for the areas it was granted. A content security policy blocks all network
 // access, so a widget can't send anything anywhere.
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";

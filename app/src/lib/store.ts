@@ -56,7 +56,7 @@ export const [themePref, setThemePrefSignal] = createSignal<ThemePref>(
 /** Themes ("skins"). Some have a fixed light or dark look; the others follow Light / Auto / Dark. */
 export type Skin = "default" | "minimal" | "paper" | "xp" | "aqua" | "tile" | "terminal";
 export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "dark" }[] = [
-  { id: "default", name: "LTMS", desc: "Neutral, with teal and pink for your data" },
+  { id: "default", name: "Commonplace", desc: "Neutral, with teal and pink for your data" },
   { id: "minimal", name: "Minimal", desc: "Hairlines, no boxes, lots of space" },
   { id: "paper", name: "Paper", desc: "Cream notebook with ruled lines", scheme: "light" },
   { id: "xp", name: "Windows XP", desc: "Luna blue, beige, glossy buttons", scheme: "light" },
@@ -66,7 +66,7 @@ export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "
 ];
 export const [skin, setSkinSignal] = createSignal<Skin>((localStorage.getItem("ltms-skin") as Skin) || "default");
 export const skinScheme = () => SKINS.find((s) => s.id === skin())?.scheme;
-/** Typefaces for the LTMS theme. All ship with macOS, so nothing is downloaded. */
+/** Typefaces for the Commonplace theme. All ship with macOS, so nothing is downloaded. */
 export const FONTS: { id: string; name: string; desc: string; stack: string }[] = [
   { id: "georgia", name: "Georgia", desc: "Classic serif, easy on screens", stack: 'Georgia, "Times New Roman", serif' },
   { id: "newyork", name: "New York", desc: "Apple's own serif", stack: 'ui-serif, "New York", Georgia, serif' },
@@ -92,7 +92,7 @@ export const applyTheme = (pref: ThemePref = themePref()) => {
   const light = fixed ? fixed === "light" : pref === "light" || (pref === "system" && mq.matches);
   document.documentElement.dataset.theme = light ? "light" : "dark";
   document.documentElement.dataset.skin = skin();
-  // the chosen typeface applies to the LTMS theme; other themes keep their own
+  // the chosen typeface applies to the Commonplace theme; other themes keep their own
   const f = FONTS.find((x) => x.id === font());
   const st = document.documentElement.style;
   if (skin() === "default" && f && f.id !== "georgia") { st.setProperty("--sans", f.stack); st.setProperty("--serif", f.stack); }

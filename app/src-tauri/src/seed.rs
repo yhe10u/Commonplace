@@ -97,7 +97,7 @@ pub fn default_layout() -> serde_json::Value {
         {"id": "w-recent", "type": "journal_recent", "x": 0, "y": 8, "w": 5, "h": 3, "config": {}},
         {"id": "w-inbox", "type": "notes_inbox", "x": 5, "y": 8, "w": 4, "h": 3, "config": {}},
         {"id": "w-random", "type": "random_note", "x": 9, "y": 8, "w": 3, "h": 3, "config": {}},
-        {"id": "w-note", "type": "note", "x": 0, "y": 11, "w": 6, "h": 2, "config": {"title": "Scratchpad", "text": "Welcome to LTMS.\n\nPress **Edit layout** to drag, resize, add or remove widgets.\nRight-click a Launchpad tile to edit it. Drag a tile onto a folder to move it inside.\n\n⌘K opens the command palette. ⌘J opens today's journal. ⇧⌘N captures an idea to the Notes inbox."}}
+        {"id": "w-note", "type": "note", "x": 0, "y": 11, "w": 6, "h": 2, "config": {"title": "Scratchpad", "text": "Welcome to Commonplace.\n\nPress **Edit layout** to drag, resize, add or remove widgets.\nRight-click a Launchpad tile to edit it. Drag a tile onto a folder to move it inside.\n\n⌘K opens the command palette. ⌘J opens today's journal. ⇧⌘N captures an idea to the Notes inbox."}}
     ]})
 }
 
@@ -544,7 +544,7 @@ pub fn sample_collections(v: &Vault) -> Result<()> {
     rec(&books.id, "Atomic Habits", json!({"author": "James Clear", "status": "Finished", "rating": 4, "genre": ["Self-help"], "pages": 320, "finished": "2026-10-02", "notes": ["[[Habits compound]]"]}))?;
     rec(&books.id, "Piranesi", json!({"author": "Susanna Clarke", "status": "Want to read", "genre": ["Fiction", "Fantasy"], "pages": 272}))?;
     rec(&books.id, "How to Take Smart Notes", json!({"author": "Sönke Ahrens", "status": "Want to read", "genre": ["Non-fiction"], "notes": ["[[Atomic notes]]"]}))?;
-    rec(&projects.id, "LTMS app", json!({"status": "In progress", "priority": "High", "area": "Personal", "start": "2026-12-14", "progress": 40, "related": ["[[Personal knowledge management]]"]}))?;
+    rec(&projects.id, "Commonplace app", json!({"status": "In progress", "priority": "High", "area": "Personal", "start": "2026-12-14", "progress": 40, "related": ["[[Personal knowledge management]]"]}))?;
     rec(&projects.id, "Thesis chapter 2", json!({"status": "Planned", "priority": "High", "area": "Uni", "due": "2027-01-15", "progress": 10}))?;
     rec(&projects.id, "Run a 10K", json!({"status": "Idea", "priority": "Low", "area": "Health", "related": ["[[Run 3 km]]"]}))?;
     Ok(())

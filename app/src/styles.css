@@ -1,6 +1,6 @@
 /* ================= theme tokens ================= */
 :root {
-  /* base palette: the teal and pink of the LTMS mood image */
+  /* base palette: the teal and pink of the Commonplace mood image */
   --bg: #0e1b1b; --panel: #112222; --card: #152a2a; --card2: #1a3332; --line: #224240; --line2: #2d5452;
   --text: #e8f3f2; --muted: #93b6b4; --faint: #628887;
   --accent: #32c9ca; --accent-ink: #062121; --accent-soft: rgba(50, 201, 202, .14);
@@ -887,7 +887,7 @@ body.capture-body { background: var(--panel) }
 .w.flash { animation: wflash 1s }
 @keyframes wflash { 0%, 60% { outline: 2px solid var(--accent); outline-offset: 2px } 100% { outline: 2px solid transparent; outline-offset: 2px } }
 
-/* Icon picker: LTMS set, emoji, imported packs */
+/* Icon picker: Commonplace set, emoji, imported packs */
 .ipk { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 8px; width: 100% }
 .ipk-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px }
 .ipk-cur { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: var(--card2); font-size: 18px; flex: none }

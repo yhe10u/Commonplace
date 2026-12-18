@@ -338,7 +338,7 @@ fn local_events(v: &Vault, cfg: &Config, from: NaiveDate, to: NaiveDate) -> Resu
         // `overridden`: occurrences Google moved or changed, which live in their own files
         let mut exdates = date_list("exdates");
         exdates.extend(date_list("overridden"));
-        // `occurrences`: explicit dates for repeat rules LTMS can't expand itself
+        // `occurrences`: explicit dates for repeat rules Commonplace can't expand itself
         let explicit = date_list("occurrences");
         let lo = from - Duration::days(span);
         let dates: Vec<NaiveDate> = if repeat.is_some() && !explicit.is_empty() {
@@ -780,7 +780,7 @@ pub fn sync(v: &Vault, only: Option<&str>) -> Result<Vec<SyncResult>> {
     for s in cfg.subscriptions.iter_mut().filter(|s| only.is_none_or(|id| s.id == id)) {
         let fetched = agent
             .get(&s.url)
-            .header("User-Agent", "LTMS calendar")
+            .header("User-Agent", "Commonplace calendar")
             .call()
             .map_err(|e| e.to_string())
             .and_then(|mut r| r.body_mut().with_config().limit(50 * 1024 * 1024).read_to_string().map_err(|e| e.to_string()));

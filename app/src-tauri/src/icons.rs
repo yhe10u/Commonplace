@@ -59,7 +59,7 @@ pub fn import(vault_root: &Path, src: &Path, name: &str) -> Result<Pack> {
     if slug.is_empty() { bail!("Give the icon pack a name"); }
     let mut files = vec![];
     collect(src, 0, &mut files, &mut HashSet::new());
-    if files.is_empty() { bail!("No icons found there. LTMS imports .svg, .png, .jpg, .webp and .gif files up to 512 KB."); }
+    if files.is_empty() { bail!("No icons found there. Commonplace imports .svg, .png, .jpg, .webp and .gif files up to 512 KB."); }
     let dest = packs_dir(vault_root).join(&slug);
     if dest.exists() { fs::remove_dir_all(&dest)?; }
     fs::create_dir_all(&dest)?;

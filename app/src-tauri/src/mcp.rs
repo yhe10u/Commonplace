@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value as Json};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
-const INSTRUCTIONS: &str = "LTMS is the user's local journal, habit tracker, notes (Zettelkasten), collections (Books, Movies, Projects… with typed fields) and calendar. \
+const INSTRUCTIONS: &str = "Commonplace is the user's local journal, habit tracker, notes (Zettelkasten), collections (Books, Movies, Projects… with typed fields) and calendar. \
 Everything is Markdown files in their vault. Start with get_overview to see collections, fields and habits. \
 Dates are YYYY-MM-DD in the user's local time. Link pages with [[Page name]]. \
 Prefer appending over rewriting the user's writing. There are no delete tools.";
@@ -35,9 +35,9 @@ fn open_vault() -> Result<Vault> {
         .and_then(|i| args.get(i + 1))
         .map(|p| PathBuf::from(p.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1)))
         .or_else(config_vault)
-        .ok_or_else(|| anyhow!("No vault given. Use --vault <folder> or open a vault in the LTMS app once."))?;
+        .ok_or_else(|| anyhow!("No vault given. Use --vault <folder> or open a vault in the Commonplace app once."))?;
     if !path.join(".ltms").exists() {
-        bail!("{} is not an LTMS vault (no .ltms folder)", path.display());
+        bail!("{} is not a Commonplace vault (no .ltms folder)", path.display());
     }
     Vault::open(&path)
 }
@@ -82,7 +82,7 @@ pub fn serve() {
                 let args = msg["params"]["arguments"].clone();
                 let result = match &vault {
                     Some(v) => call(v, name, &args),
-                    None => Err(anyhow!("LTMS couldn't open a vault. Open one in the LTMS app, or pass --vault <folder>.")),
+                    None => Err(anyhow!("Commonplace couldn't open a vault. Open one in the Commonplace app, or pass --vault <folder>.")),
                 };
                 Ok(match result {
                     Ok(v) => json!({"content": [{"type": "text", "text": if v.is_string() { v.as_str().unwrap().to_string() } else { serde_json::to_string_pretty(&v).unwrap_or_default() }}]}),

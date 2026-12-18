@@ -25,7 +25,7 @@ fn skip(rel: &str) -> bool {
 
 /// Write `<dest>` (a .zip path) with the whole vault inside a top folder named after it.
 pub fn backup(v: &Vault, dest: &Path) -> Result<BackupInfo> {
-    let top = v.root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "LTMS Vault".into());
+    let top = v.root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Commonplace Vault".into());
     let file = fs::File::create(dest)?;
     let mut zip = ZipWriter::new(file);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);

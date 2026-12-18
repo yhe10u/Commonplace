@@ -697,7 +697,7 @@ function CalendarSettings(p: { onClose: () => void }) {
           <>
             <GoogleSection onChange={() => api.calConfig().then(setCfg).catch(() => {})} />
             <div class="card-h" style={{ "margin-top": "20px" }}>Your calendars</div>
-            <p class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>Events you add in LTMS. Each event is a Markdown file in your vault's Calendar folder.</p>
+            <p class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>Events you add in Commonplace. Each event is a Markdown file in your vault's Calendar folder.</p>
             <For each={c().calendars}>
               {(cal, i) => (
                 <div class="row" style={{ "margin-bottom": "6px" }}>
@@ -718,7 +718,7 @@ function CalendarSettings(p: { onClose: () => void }) {
                     <input class="input grow" value={s.name} onChange={(e) => persist({ ...c(), subscriptions: c().subscriptions.map((x, j) => (j === i() ? { ...x, name: e.currentTarget.value } : x)) })} />
                     <label class="check" style={{ margin: 0 }}><input type="checkbox" checked={s.enabled} onChange={(e) => persist({ ...c(), subscriptions: c().subscriptions.map((x, j) => (j === i() ? { ...x, enabled: e.currentTarget.checked } : x)) })} /> On</label>
                     <button class="btn sm" disabled={busy() === s.id} onClick={() => sync(s.id)}>{busy() === s.id ? "…" : "↻"}</button>
-                    <button class="icon-btn" title="Remove" onClick={async () => { if (await ask({ title: `Remove “${s.name}”?`, message: "Its events disappear from LTMS. Nothing changes in the original calendar.", ok: "Remove", danger: true })) persist({ ...c(), subscriptions: c().subscriptions.filter((_, j) => j !== i()) }); }}><G c="✕" /></button>
+                    <button class="icon-btn" title="Remove" onClick={async () => { if (await ask({ title: `Remove “${s.name}”?`, message: "Its events disappear from Commonplace. Nothing changes in the original calendar.", ok: "Remove", danger: true })) persist({ ...c(), subscriptions: c().subscriptions.filter((_, j) => j !== i()) }); }}><G c="✕" /></button>
                   </div>
                   <small class={s.lastError ? "err" : "faint"}>{s.lastError ? `⚠ ${s.lastError}` : `${s.eventCount} events · updated ${ago(s.lastSync)}`}</small>
                 </div>
@@ -735,9 +735,9 @@ function CalendarSettings(p: { onClose: () => void }) {
                 <li>Open Google Calendar on the web and go to <b>Settings</b> (⚙ → Settings).</li>
                 <li>Under <b>Settings for my calendars</b>, pick the calendar.</li>
                 <li>Scroll to <b>Integrate calendar</b> and copy the <b>Secret address in iCal format</b>.</li>
-                <li>Paste it above. LTMS refreshes it when the calendar opens (at most hourly) or when you press ↻.</li>
+                <li>Paste it above. Commonplace refreshes it when the calendar opens (at most hourly) or when you press ↻.</li>
               </ol>
-              <p>Keep that address private: anyone with it can read the calendar. LTMS stores it only in your vault's <code>.ltms/calendars.json</code>. Outlook ("Publish calendar → ICS"), iCloud ("Public calendar") and most university timetables work the same way.</p>
+              <p>Keep that address private: anyone with it can read the calendar. Commonplace stores it only in your vault's <code>.ltms/calendars.json</code>. Outlook ("Publish calendar → ICS"), iCloud ("Public calendar") and most university timetables work the same way.</p>
             </details>
           </>
         )}
@@ -793,7 +793,7 @@ function GoogleSection(p: { onChange: () => void }) {
     } catch (e) { fail(e); } finally { setBusy(""); }
   };
   const disconnect = async () => {
-    if (!(await ask({ title: "Sign out of Google?", message: "Syncing stops. Events already copied stay in your vault as LTMS events; nothing changes on Google.", ok: "Sign out" }))) return;
+    if (!(await ask({ title: "Sign out of Google?", message: "Syncing stops. Events already copied stay in your vault as Commonplace events; nothing changes on Google.", ok: "Sign out" }))) return;
     try { await api.googleDisconnect(); setCals(null); await load(); } catch (e) { fail(e); }
   };
   const ago = (t: number) => (t ? new Date(t * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "not yet");
@@ -804,7 +804,7 @@ function GoogleSection(p: { onChange: () => void }) {
           <div class="card-h">Google Calendar · two-way</div>
           <Show when={s().connected} fallback={
             <>
-              <p class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>Events sync both ways: edit in LTMS or in Google, on any device. They're saved as Markdown files in your vault too, so they work offline.</p>
+              <p class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>Events sync both ways: edit in Commonplace or in Google, on any device. They're saved as Markdown files in your vault too, so they work offline.</p>
               <div class="sub-add">
                 <input class="input" placeholder="Client ID (…apps.googleusercontent.com)" value={cred().id} onInput={(e) => setCred({ ...cred(), id: e.currentTarget.value })} />
                 <input class="input" type="password" placeholder="Client secret" value={cred().secret} onInput={(e) => setCred({ ...cred(), secret: e.currentTarget.value })} onKeyDown={(e) => e.key === "Enter" && signIn()} />
@@ -813,12 +813,12 @@ function GoogleSection(p: { onChange: () => void }) {
               <details class="help">
                 <summary>Get a client ID (once, about 10 minutes)</summary>
                 <ol>
-                  <li>Open <b>console.cloud.google.com</b> and create a project, e.g. “LTMS”.</li>
+                  <li>Open <b>console.cloud.google.com</b> and create a project, e.g. “Commonplace”.</li>
                   <li><b>APIs &amp; Services → Library</b>: find <b>Google Calendar API</b> and press <b>Enable</b>.</li>
-                  <li><b>Google Auth Platform → Get started</b>: app name “LTMS”, your email, audience <b>External</b>.</li>
-                  <li><b>Audience</b>: press <b>Publish app</b>. (Left in “Testing”, Google signs LTMS out every 7 days.)</li>
-                  <li><b>Clients → Create client</b>: type <b>Desktop app</b>, name “LTMS”. Copy the <b>Client ID</b> and <b>Client secret</b> here.</li>
-                  <li>Press <b>Sign in with Google</b>. Google warns the app isn't verified (it's your own): <b>Advanced → Go to LTMS</b>, then allow calendar access.</li>
+                  <li><b>Google Auth Platform → Get started</b>: app name “Commonplace”, your email, audience <b>External</b>.</li>
+                  <li><b>Audience</b>: press <b>Publish app</b>. (Left in “Testing”, Google signs Commonplace out every 7 days.)</li>
+                  <li><b>Clients → Create client</b>: type <b>Desktop app</b>, name “Commonplace”. Copy the <b>Client ID</b> and <b>Client secret</b> here.</li>
+                  <li>Press <b>Sign in with Google</b>. Google warns the app isn't verified (it's your own): <b>Advanced → Go to Commonplace</b>, then allow calendar access.</li>
                 </ol>
                 <p>The client secret and the sign-in are stored in your Mac's Keychain, not in the vault. Full guide: docs/GOOGLE.md.</p>
               </details>
@@ -844,14 +844,14 @@ function GoogleSection(p: { onChange: () => void }) {
                         {(l) => (
                           <>
                             <span class="faint" style={{ "font-size": "12px" }}>into</span>
-                            <input class="input" style={{ width: "150px" }} value={l().local} title="The LTMS calendar its events go into" onChange={(e) => rename(g.id, e.currentTarget.value)} />
+                            <input class="input" style={{ width: "150px" }} value={l().local} title="The Commonplace calendar its events go into" onChange={(e) => rename(g.id, e.currentTarget.value)} />
                           </>
                         )}
                       </Show>
                     </div>
                   )}
                 </For>
-                <small class="faint">Ticked calendars sync into the LTMS calendar named on the right. Events you add to that LTMS calendar go to Google.</small>
+                <small class="faint">Ticked calendars sync into the Commonplace calendar named on the right. Events you add to that Commonplace calendar go to Google.</small>
               </Show>
             </div>
           </Show>

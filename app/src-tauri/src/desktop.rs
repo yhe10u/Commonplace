@@ -15,7 +15,7 @@ pub const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+Space";
 const CAPTURE: &str = "capture";
 
 /// True when the capture box was opened from another app; closing it then
-/// hands focus back to that app instead of raising LTMS.
+/// hands focus back to that app instead of raising Commonplace.
 static FROM_OTHER_APP: AtomicBool = AtomicBool::new(false);
 
 pub fn shortcut(app: &AppHandle) -> String {
@@ -98,11 +98,11 @@ pub fn show_main(app: &AppHandle) {
 pub fn tray(app: &AppHandle) -> tauri::Result<()> {
     let capture = MenuItem::with_id(app, "capture", "Quick capture…", true, None::<&str>)?;
     let journal = MenuItem::with_id(app, "journal", "Today's journal", true, None::<&str>)?;
-    let open = MenuItem::with_id(app, "open", "Open LTMS", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit LTMS", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Commonplace", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Commonplace", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&capture, &journal, &open, &PredefinedMenuItem::separator(app)?, &quit])?;
-    let mut b = TrayIconBuilder::with_id("ltms").tooltip("LTMS").menu(&menu).show_menu_on_left_click(true);
-    // the LTMS mark as a template image, so macOS tints it to match the menu bar
+    let mut b = TrayIconBuilder::with_id("ltms").tooltip("Commonplace").menu(&menu).show_menu_on_left_click(true);
+    // the Commonplace mark as a template image, so macOS tints it to match the menu bar
     match tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png")) {
         Ok(icon) => b = b.icon(icon).icon_as_template(true),
         Err(_) => if let Some(icon) = app.default_window_icon() { b = b.icon(icon.clone()); },

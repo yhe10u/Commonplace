@@ -44,7 +44,7 @@ export default function CaptureWindow() {
       setTimeout(close, 450);
     } catch (e) {
       const s = String(e);
-      setMsg({ text: s.includes("No vault") ? "Open LTMS and choose a vault first." : s, error: true });
+      setMsg({ text: s.includes("No vault") ? "Open Commonplace and choose a vault first." : s, error: true });
     } finally { setBusy(false); }
   };
 

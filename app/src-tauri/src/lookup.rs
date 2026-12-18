@@ -40,7 +40,7 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15)))
         .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build())
-        .user_agent("LTMS/0.1 (personal journal app)")
+        .user_agent("Commonplace/0.1 (personal journal app)")
         .build()
         .into()
 }

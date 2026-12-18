@@ -1,4 +1,4 @@
-// Pick a content icon: from the LTMS set, any emoji, or an imported icon pack.
+// Pick a content icon: from the Commonplace set, any emoji, or an imported icon pack.
 // Stores "ltms:<name>", the emoji itself, or "custom:<pack>/<name>".
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { LTMS_BY_EMOJI, LTMS_CATEGORIES, LTMS_ICONS, normEmoji } from "../lib/ltmsIcons";
@@ -7,8 +7,8 @@ import { iconPacks, Ico } from "./Icon";
 const EXTRA_EMOJI = "😀 😌 🥳 🤓 🧐 😴 🤒 🥰 ✌️ 👍 👏 💪 🙌 🫶 🧩 🪁 🛹 ⚽ 🏀 🎾 🏐 🥊 🧗 🏄 🚣 🎿 ⛳ 🎣 🧶 🪡 🧵 🪵 🔨 🛠 🔧 🧰 🪜 🧯 🕯 🛋 🪞 🧴 🪥 🧼 🛁 🍌 🍓 🥑 🥦 🥕 🍞 🧀 🍣 🍜 🍰 🍪 🍫 🥤 🧃 🍺 🐢 🦊 🦉 🐝 🦋 🐌 🌻 🌙 ⭐ 🌈 🔭 🧬 💉 🩹 🧾 📎 📏 🗃 🗳 ⚙️ 🧲 🔋 🔌 💾 📡 🛰 🎈 🎊 🪅 🎂 🕹 🧸 🪀 🎭 🎤 🎷 🎺 🪕".split(" ");
 
 export function IconPicker(p: { value: string; onChange: (v: string) => void }) {
-  const tabs = () => ["LTMS", "Emoji", ...iconPacks().map((x) => x.name)];
-  const startTab = () => (p.value.startsWith("custom:") ? p.value.slice(7).split("/")[0] : p.value.startsWith("ltms:") || LTMS_BY_EMOJI.has(normEmoji(p.value)) || !p.value ? "LTMS" : "Emoji");
+  const tabs = () => ["Commonplace", "Emoji", ...iconPacks().map((x) => x.name)];
+  const startTab = () => (p.value.startsWith("custom:") ? p.value.slice(7).split("/")[0] : p.value.startsWith("ltms:") || LTMS_BY_EMOJI.has(normEmoji(p.value)) || !p.value ? "Commonplace" : "Emoji");
   const [tab, setTab] = createSignal(startTab());
   const [q, setQ] = createSignal("");
   const ql = () => q().trim().toLowerCase();
@@ -21,7 +21,7 @@ export function IconPicker(p: { value: string; onChange: (v: string) => void }) 
   });
   const pack = () => iconPacks().find((x) => x.name === tab());
   const packIcons = createMemo(() => (pack()?.icons ?? []).filter((x) => !ql() || x.name.includes(ql())));
-  const selected = (v: string) => p.value === v || (tab() === "LTMS" && v.startsWith("ltms:") && LTMS_BY_EMOJI.get(normEmoji(p.value))?.name === v.slice(5));
+  const selected = (v: string) => p.value === v || (tab() === "Commonplace" && v.startsWith("ltms:") && LTMS_BY_EMOJI.get(normEmoji(p.value))?.name === v.slice(5));
 
   return (
     <div class="ipk">
@@ -33,7 +33,7 @@ export function IconPicker(p: { value: string; onChange: (v: string) => void }) 
         <input class="input ipk-q" placeholder="Search icons" value={q()} onInput={(e) => setQ(e.currentTarget.value)} />
       </div>
       <div class="ipk-grid">
-        <Show when={tab() === "LTMS"}>
+        <Show when={tab() === "Commonplace"}>
           <For each={ql() ? [null] : LTMS_CATEGORIES}>
             {(cat) => (
               <>
@@ -53,7 +53,7 @@ export function IconPicker(p: { value: string; onChange: (v: string) => void }) 
             {(x) => { const v = `custom:${pack()!.name}/${x.name}`; return <button class="ipk-i" classList={{ sel: p.value === v }} title={x.name} onClick={() => p.onChange(v)}><img src={x.src} width="18" height="18" alt="" /></button>; }}
           </For>
         </Show>
-        <Show when={(tab() === "LTMS" && !ltms().length) || (tab() === "Emoji" && !emojis().length) || (pack() && !packIcons().length)}>
+        <Show when={(tab() === "Commonplace" && !ltms().length) || (tab() === "Emoji" && !emojis().length) || (pack() && !packIcons().length)}>
           <div class="ipk-none faint">No icons match “{q()}”.</div>
         </Show>
       </div>
