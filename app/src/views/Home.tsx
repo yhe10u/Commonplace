@@ -1,6 +1,7 @@
 // Home: a 12-column grid of widgets. In edit mode, drag to move, drag the corner
 // to resize, and add or remove widgets. The layout is saved to .ltms/layouts/home.json.
 import { type Component, createEffect, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { Counts } from "../components/Counts";
 import { Dynamic } from "solid-js/web";
 import { api, type Layout, type Widget } from "../lib/api";
 import { externalChange, fail, toast } from "../lib/store";
@@ -201,7 +202,7 @@ export default function Home() {
   return (
     <section class="view" style={{ "padding-right": editing() ? "300px" : undefined }}>
       <div class="top">
-        <div><h1>Home</h1><div class="sub">{editing() ? "Drag widgets to move them, drag a corner to resize." : <>Your canvas. Press Edit layout to arrange it, or <a class="link" onClick={() => setPicking(true)}>start from a template</a>.</>}</div></div>
+        <div><h1>Home</h1><Counts items={[[layout()?.widgets.length ?? 0, "widget|widgets"]]} /></div>
         <div class="acts">
           <button class="btn" onClick={() => setPicking(true)}><G c="▦" /> Templates</button>
           <button class={`btn ${editing() ? "on" : ""}`} onClick={() => setEditing(!editing())}>{editing() ? "✓ Done" : "✎ Edit layout"}</button>

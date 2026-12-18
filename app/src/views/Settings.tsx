@@ -1,11 +1,15 @@
 import { createResource, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../lib/api";
+import { today } from "../lib/dates";
 import { openVaultSafely } from "./Welcome";
 import { bump, config, fail, FONTS, font, setConfig, setFont, setSideMode, setSkin, setThemePref, setVault, SIDE_MODES, sideMode, skin, type SideMode, skinScheme, SKINS, themePref, toast, vault, type Skin, setShowToolbar, showToolbar } from "../lib/store";
 import { G, Ico, iconPacks, iconStyle, refreshIconPacks, setIconStyle } from "../components/Icon";
 import { ask, askText } from "../components/Dialog";
 import { ChevronDown } from "lucide-solid";
+import { Counts } from "../components/Counts";
+import Shortcuts from "../components/Shortcuts";
+import { getVersion } from "@tauri-apps/api/app";
 import { setSoundOn, soundOn } from "../lib/sound";
 
 const SWATCH: Record<Skin, string[]> = {
@@ -21,6 +25,10 @@ const SWATCH: Record<Skin, string[]> = {
 const ICON_SAMPLE = ["📓", "📚", "💧", "🏋️", "🧘", "🎬", "🎧", "🎮", "💰", "🌱", "✈️", "🎓"];
 
 export default function Settings() {
+  const [version] = createResource(() => getVersion().catch(() => ""));
+  const [counts] = createResource(() => api.journalStats(today()).catch(() => null));
+  const [notes] = createResource(() => api.noteCounts().catch(() => null));
+  const [mods] = createResource(() => api.modules().catch(() => []));
   const importIcons = async () => {
     const dir = await open({ directory: true, title: "Choose a folder of icons (.svg, .png, .jpg, .webp)" });
     if (typeof dir !== "string") return;
@@ -121,7 +129,7 @@ export default function Settings() {
 
   return (
     <section class="view settings">
-      <div class="top"><div><h1>Settings</h1><div class="sub">Preferences for this Mac and this vault.</div></div></div>
+      <div class="top"><div><h1>Settings</h1><Counts items={[version() && `v${version()}`, [counts()?.entries ?? 0, "journal entry|journal entries"], [notes()?.total ?? 0, "note|notes"], [mods()?.length ?? 0, "collection|collections"]]} /></div></div>
 
       <div class={"card fold" + (lookOpen() ? " open" : "")}>
         <button class="fold-h" aria-expanded={lookOpen()} onClick={() => toggleLook()}>
@@ -308,13 +316,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <div class="card">
-        <h3>Shortcuts</h3>
-        <p style={{ "margin-bottom": 0, "line-height": 2 }}>
-          <kbd>⌘K</kbd> command palette and search · <kbd>⌘J</kbd> today's journal · <kbd>⌘N</kbd> new note · <kbd>⇧⌘N</kbd> quick capture · <kbd>⌘1</kbd> Home · <kbd>⌘2</kbd> Journal · <kbd>⌘3</kbd> Notes · <kbd>⌘4</kbd> Habits · <kbd>⌘,</kbd> Settings<br />
-          In the journal: type <kbd>[[</kbd> to link a note, day or habit (a link to a page that doesn't exist yet creates a note), <kbd>⌘</kbd>-click a link to open it, <kbd>⌘[</kbd>/<kbd>⌘]</kbd> previous/next day, <kbd>⌘S</kbd> save now (it also saves as you type).
-        </p>
-      </div>
+      <Shortcuts quickCapture={prettyAccel(shortcut())} />
     </section>
   );
 }

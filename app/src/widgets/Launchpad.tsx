@@ -148,7 +148,6 @@ export function Launchpad(p: WidgetProps) {
             </For>
           </div>
           {grid(findFolder(tiles(), path()!), path()!)}
-          <p class="faint" style={{ "font-size": "11.5px", "margin-top": "12px" }}>Drag a tile onto a folder to move it in, or onto a name above to move it up.</p>
         </Modal>
       </Show>
 

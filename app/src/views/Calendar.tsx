@@ -2,9 +2,10 @@
 // All panes share one selected date. Layers (your calendars, iCal
 // subscriptions, journal days, collection dates) can be toggled.
 import { createEffect, createMemo, createResource, createSignal, For, on, onMount, Show } from "solid-js";
+import { Counts } from "../components/Counts";
 import { Ico } from "../components/Icon";
 import { api, type CalConfig, type CalEvent, type GoogleCal, type GoogleSettings, type HeatDay, type LinkedCal } from "../lib/api";
-import { addDays, DAYS, MONTHS, MOODS, monthGrid, parse, shortDate, today, wd, weekStart, ymd } from "../lib/dates";
+import { addDays, DAYS, isoWeek, MONTHS, MOODS, monthGrid, parse, shortDate, today, wd, weekStart, ymd } from "../lib/dates";
 import { bump, dataVersion, fail, followLink, openCollection, openJournal, route, setRoute, toast } from "../lib/store";
 import { Modal, openMenu } from "../components/ui";
 import { ask } from "../components/Dialog";
@@ -81,6 +82,14 @@ export default function Calendar() {
     return m;
   });
   const heat = createMemo(() => new Map((habitHeat() ?? []).map((h: HeatDay) => [h.date, h.ratio])));
+
+  /** Events in the selected week (a multi-day event counts once) and on the selected day; Journal entries aren't events. */
+  const weekCount = () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 7; i++) for (const e of byDate().get(addDays(weekStart(sel()), i)) ?? []) if (e.layer !== "journal") seen.add(`${e.id}|${e.layer}|${e.date}|${e.start ?? ""}`);
+    return seen.size;
+  };
+  const dayCount = () => (byDate().get(sel()) ?? []).filter((e) => e.layer !== "journal").length;
 
   // keep calendars fresh: sync subscriptions older than an hour when the calendar opens
   onMount(async () => {
@@ -472,7 +481,7 @@ export default function Calendar() {
   return (
     <section class="view cal" style={{ "max-width": "none", "padding-bottom": "16px" }}>
       <div class="top" style={{ "margin-bottom": "12px" }}>
-        <div><h1>Calendar</h1><div class="sub">Show any mix of views side by side. Pick a date in one and the others follow.</div></div>
+        <div><h1>Calendar</h1><Counts items={[[weekCount(), "event|events"], `Week ${isoWeek(sel())}`, [dayCount(), `on ${shortDate(sel())}`]]} /></div>
         <div class="acts">
           <button class="btn" disabled={syncing()} onClick={syncNow} title="Sync Google and download subscribed calendars again">{syncing() ? "Updating…" : "↻ Update"}</button>
           <button class="btn" onClick={() => setShowSettings(true)}><G c="⚙" /> Calendars</button>

@@ -1,6 +1,7 @@
 // Journal: one Markdown file per day. Fields (mood, energy, tags) live in the
 // file's frontmatter; the body is free Markdown with [[links]].
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { Counts } from "../components/Counts";
 import { Ico } from "../components/Icon";
 import Reader, { ReadToggle, type ReaderApi } from "../components/Reader";
 import { api, type Entry, type EntrySummary, type Related, type Template } from "../lib/api";
@@ -313,7 +314,7 @@ export default function Journal() {
   return (
     <section class="view" style={{ "padding-bottom": "0" }}>
       <div class="top">
-        <div><h1>Journal</h1><div class="sub">{stats()?.entries ?? 0} entries · {(stats()?.words ?? 0).toLocaleString()} words · one Markdown file per day</div></div>
+        <div><h1>Journal</h1><Counts items={[[stats()?.entries ?? 0, "entry|entries"], [stats()?.words ?? 0, "word|words"]]} /></div>
         <div class="acts">
           <div class="jlayout">
             <button class={`btn ${layoutOpen() ? "on" : ""}`} title="Choose what shows on this page" onClick={() => setLayoutOpen(!layoutOpen())}><G c="▥" /> Layout</button>
@@ -535,7 +536,7 @@ export default function Journal() {
           <Show when={shown("mentions")}>
           <div class="card">
             <div class="card-h"><G c="↺" /> Linked mentions<span class="more">{backlinks()?.length ?? 0}</span></div>
-            <For each={backlinks()} fallback={<div class="faint" style={{ "font-size": "12px" }}>No other page links here yet. Link this day from another with <code>[[{date()}]]</code>.</div>}>
+            <For each={backlinks()} fallback={<div class="faint" style={{ "font-size": "12px" }}>No links yet</div>}>
               {(b) => (
                 <div role="button" tabindex="0" class="li" onClick={() => (b.date ? openJournal(b.date) : followLink(b.title))}>
                   <div class="d">{b.module === "journal" ? shortDate(b.date!) : b.module}</div>
@@ -593,7 +594,6 @@ export default function Journal() {
                 </div>
               )}
             </For>
-            <div class="faint" style={{ "font-size": "11.5px", "margin-top": "6px" }}>Click to use one on this day. "New days" marks the one empty days start with.</div>
           </div>
           </Show>
         </div>

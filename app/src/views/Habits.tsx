@@ -1,6 +1,7 @@
 // Habits: weekly grid for logging, today's progress, and per-habit history.
 // Each habit is a Markdown file in Habits/; check-ins are monthly CSV files.
 import { createEffect, createMemo, createResource, createSignal, For, on, Show } from "solid-js";
+import { Counts } from "../components/Counts";
 import { IconPicker } from "../components/IconPicker";
 import { Ico } from "../components/Icon";
 import { api, type Habit, type Schedule } from "../lib/api";
@@ -66,7 +67,7 @@ export default function Habits() {
   return (
     <section class="view">
       <div class="top">
-        <div><h1>Habits</h1><div class="sub">Week {isoWeek(week())} · {weekLabel()} · {active().length} active</div></div>
+        <div><h1>Habits</h1><Counts items={[`Week ${isoWeek(week())}`, weekLabel(), [active().length, "active"]]} /></div>
         <div class="acts">
           <button class="btn" onClick={() => setWeek(addDays(week(), -7))}><G c="‹" /></button>
           <button class="btn" disabled={week() === weekStart(today())} onClick={() => setWeek(weekStart(today()))}>This week</button>

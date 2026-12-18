@@ -2,6 +2,7 @@
 // and a side panel to edit one record. Everything here is driven by the
 // collection's manifest, so new fields and views appear without code.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { Counts } from "../components/Counts";
 import { Ico } from "../components/Icon";
 import { api, type Field, type Module, type RecordData, type TotalKind, type View } from "../lib/api";
 import { applyView, fieldOf, fmtTotal, groups, imageSrc, isChoice, isImageUrl, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
@@ -77,7 +78,7 @@ export default function Collection() {
             <div class="top">
               <div>
                 <h1><span class="coll-icon" style={{ background: `color-mix(in srgb, ${m().color || "var(--data, var(--accent))"} 18%, transparent)` }}><Ico v={m().icon} /></span>{m().name}</h1>
-                <div class="sub">{m().description || `${m().count ?? 0} records`} · <span class="faint">{m().folder}/</span></div>
+                <Counts title={m().description || `${m().folder}/`} items={[[m().count ?? 0, "record|records"], [m().fields.length, "field|fields"]]} />
               </div>
               <div class="acts">
                 <button class="btn" onClick={() => setBuilderFor(m().id)}><G c="⚙" /> Edit collection</button>
@@ -486,7 +487,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
                   </>
                 )}
               </For>
-              <Show when={!p.module.fields.length}><span class="faint" style={{ "grid-column": "1 / -1" }}>No fields yet. Add them with ⚙ Edit collection.</span></Show>
+              <Show when={!p.module.fields.length}><span class="faint" style={{ "grid-column": "1 / -1" }}>No fields</span></Show>
             </div>
             <Editor toolbar value={r().body ?? ""} docKey={key()} onFollow={followLink} pageTitle={r().title}
               onChange={(body) => { setRec({ ...rec()!, body }); bodyDirty = true; clearTimeout(bodyTimer); bodyTimer = window.setTimeout(flushBody, 700); }}

@@ -1,6 +1,7 @@
 // Notes / Zettelkasten: atomic Markdown notes with types, an inbox for fleeting
 // captures, backlinks, unlinked mentions, Luhmann sequences and a local graph.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { Counts } from "../components/Counts";
 import { api, type Note, type NoteKind, type NoteSummary, type Template } from "../lib/api";
 import { addDays, dateWithYear, distance, isoWeek, MONTHS, parse, relative, shortDate, today, weekStart, ymd } from "../lib/dates";
 import {
@@ -491,7 +492,7 @@ export default function Notes() {
   return (
     <section class="view" style={{ "padding-bottom": "0" }}>
       <div class="top">
-        <div><h1>Notes</h1><div class="sub">{counts()?.total ?? 0} notes · {counts()?.byKind.fleeting ?? 0} in the inbox · one Markdown file per idea</div></div>
+        <div><h1>Notes</h1><Counts items={[[counts()?.total ?? 0, "note|notes"], [counts()?.byKind.fleeting ?? 0, "in inbox"]]} /></div>
         <div class="acts">
           <Show when={filter() !== "graph"}><Menu /></Show>
           <button class={`btn ${filter() === "graph" ? "on" : ""}`} onClick={() => setRoute({ ...route(), filter: filter() === "graph" ? "all" : "graph", note: undefined })} title="Map of every page and link"><G c="◎" /> Graph</button>
@@ -714,7 +715,7 @@ export default function Notes() {
             <Show when={shown("graph")}>
             <div class="card">
               <div class="card-h"><G c="◎" /> Local graph<span class="more">2 links deep</span></div>
-              <Show when={graph()?.nodes.length && graph()!.nodes.length > 1} fallback={<div class="faint" style={{ "font-size": "12px" }}>No links yet. Link this note to others with [[…]].</div>}>
+              <Show when={graph()?.nodes.length && graph()!.nodes.length > 1} fallback={<div class="faint" style={{ "font-size": "12px" }}>No links yet</div>}>
                 <LocalGraph graph={graph()!} center={note()!.path} onOpen={(p, m) => openAny(p, m)} />
                 <div class="graph-legend"><For each={GRAPH_LEGEND}>{([k, l]) => <span><i style={{ background: kindColor(k) }} />{l}</span>}</For></div>
               </Show>
@@ -777,9 +778,6 @@ export default function Notes() {
               <For each={sequence()?.children}>
                 {(c) => <div role="button" tabindex="0" class="li" onClick={() => openNote(c.path)}><div class="d">Continued by <span class="seq">{c.seq}</span></div><div class="t">{c.title}</div></div>}
               </For>
-              <Show when={!sequence()?.parent && !sequence()?.children.length}>
-                <div class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>Build a chain of thought: each continuation gets a Luhmann-style number (1 → 1a → 1a1).</div>
-              </Show>
               <button class="btn sm" onClick={continueThought}><G c="↳" /> Continue this thought</button>
             </div>
             </Show>
@@ -805,9 +803,6 @@ export default function Notes() {
                   </div>
                 )}
               </For>
-              <Show when={(templates()?.length ?? 0) < 2}>
-                <div class="faint" style={{ "font-size": "11.5px", "margin-top": "6px" }}>Make one for notes you write often, like a book or a person. Press ＋.</div>
-              </Show>
             </div>
             </Show>
           </Show>

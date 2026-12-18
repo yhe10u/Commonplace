@@ -957,3 +957,26 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .rd-embed-b > * + * { margin-top: .7em }
 .rd-meta { margin-top: 2.4em; font: 12px var(--sans) }
 .rd-empty { font-style: italic }
+
+/* ---------- quiet counters under page titles ---------- */
+.counts { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .6em; margin-top: 5px; font: 12.5px/1.4 var(--sans); letter-spacing: .015em; color: var(--faint); font-variant-numeric: tabular-nums }
+.counts b { font-weight: 600; color: var(--muted) }
+.counts i { font-style: normal; opacity: .45 }
+
+/* ---------- shortcuts list ---------- */
+.sc-card h3 { margin: 0 }
+.sc-top { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 0 }
+.sc-top .counts { margin: 0 0 0 2px }
+.sc-chev { margin-left: auto; color: var(--faint); transition: transform .2s }
+.sc-closed > .sc-top .sc-chev, .sc-g.sc-closed > .sc-gh .sc-chev { transform: rotate(-90deg) }
+.sc-groups { margin-top: 12px }
+.sc-g + .sc-g { margin-top: 2px }
+.sc-gh { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 2px; text-align: left; font: 600 11px var(--sans); letter-spacing: .07em; text-transform: uppercase; color: var(--muted) }
+.sc-gh .counts { margin: 0 }
+.sc-rows { border-top: 1px solid var(--line) }
+.sc-row { display: flex; align-items: center; gap: 12px; padding: 7px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px }
+.sc-row:last-child { border-bottom: 0 }
+.sc-row .sc-keys { margin-left: auto; display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end }
+.sc-row .sc-k { display: inline-flex; gap: 3px }
+.sc-row kbd { min-width: 20px; text-align: center; padding: 1px 5px; font: 12px var(--sans); color: var(--muted); background: var(--card2); border-color: var(--line2) }
+.sc-row .sc-note { color: var(--faint); font-size: 12px }
