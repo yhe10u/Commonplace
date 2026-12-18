@@ -79,10 +79,14 @@ export interface Filter {
   value: any;
 }
 export type TotalKind = "sum" | "avg" | "min" | "max" | "count";
-export type ViewType = "table" | "board" | "gallery";
+export type ViewType = "table" | "board" | "gallery" | "list" | "calendar" | "timeline" | "chart";
 export interface View {
   id: string; name: string; type: ViewType; groupBy?: string; sortBy?: string; sortDesc?: boolean;
   fields: string[]; cover?: string; filters: Filter[];
+  /** calendar and timeline: the date field a record sits on (timeline: its start); timeline: where it ends */
+  dateField?: string; endField?: string;
+  /** chart: bars or donut, and the number field to add up (none = count records) */
+  chart?: "bars" | "donut"; measure?: string;
   /** gallery: record path → [columns, rows] */
   sizes?: Record<string, [number, number]>;
   /** column totals: field key → how */

@@ -441,7 +441,10 @@ pub fn collection_templates() -> Vec<crate::modules::Module> {
             ],
             "views": [
                 {"id": "board", "name": "Board", "type": "board", "groupBy": "status", "fields": ["priority", "due"]},
-                {"id": "all", "name": "By due date", "type": "table", "sortBy": "due", "fields": ["status", "priority", "area", "start", "due", "progress", "related"]}
+                {"id": "all", "name": "By due date", "type": "table", "sortBy": "due", "fields": ["status", "priority", "area", "start", "due", "progress", "related"]},
+                {"id": "timeline", "name": "Timeline", "type": "timeline", "dateField": "start", "endField": "due", "groupBy": "status", "fields": []},
+                {"id": "calendar", "name": "Calendar", "type": "calendar", "dateField": "due", "fields": []},
+                {"id": "chart", "name": "By status", "type": "chart", "groupBy": "status", "chart": "donut", "fields": []}
             ],
             "template": "## Goal\n\n\n## Next actions\n- [ ] \n\n## Log\n"
         }),

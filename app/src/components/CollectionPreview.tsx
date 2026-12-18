@@ -8,8 +8,10 @@ import { renderMarkdown } from "../lib/reader";
 import { Counts } from "./Counts";
 import { FieldValue } from "./Fields";
 import { G, Ico } from "./Icon";
+import { CalendarView, ChartView, ListView, TimelineView } from "../views/CollectionViews";
 
-const VIEW_ICON: Record<string, string> = { table: "☰", board: "▥", gallery: "▦" };
+const VIEW_ICON: Record<string, string> = { table: "☰", board: "▥", gallery: "▦", list: "≡", calendar: "▣", timeline: "▭", chart: "◔" };
+const noop = () => {};
 const NAMES = ["First example", "Second example", "Third example", "Fourth example", "Fifth example"];
 
 /** Rows to show: the template's own examples, else invented from the field types. */
@@ -17,13 +19,14 @@ function sampleRows(m: Module): RecordData[] {
   if (m.examples?.length) return m.examples.map((e, i) => ({ path: String(i), title: e.title, module: m.id, values: e.values, body: null, updated: 0, excerpt: "" }));
   return NAMES.slice(0, 5).map((title, i) => {
     const values: Record<string, any> = {};
+    let dates = 0;
     for (const f of m.fields) {
       const opts = (f.options ?? []).map((o) => o.value as string);
       switch (f.type) {
         case "status": case "select": if (opts.length) values[f.key] = opts[i % opts.length]; break;
         case "multi_select": if (opts.length) values[f.key] = [opts[i % opts.length], opts[(i + 1) % opts.length]].filter((x, j, a) => a.indexOf(x) === j); break;
         case "number": values[f.key] = /%/.test(f.name) ? [20, 45, 70, 100, 10][i] : [12, 40, 8, 25, 60][i]; break;
-        case "date": values[f.key] = addDays(today(), i * 3 - 1); break;
+        case "date": values[f.key] = addDays(today(), i * 3 - 1 + dates++ * 6); break;
         case "checkbox": values[f.key] = i % 2 === 0; break;
         case "rating": values[f.key] = [3, 5, 4, 2, 4][i]; break;
         case "text": values[f.key] = ["A short note", "Waiting on a reply", "Ready to start", "Needs a second look", "Done last week"][i]; break;
@@ -146,6 +149,10 @@ export function ViewBody(p: { m: Module; view: View; rows: RecordData[] }) {
           </For>
         </div>
       </Show>
+      <Show when={view().type === "list"}><div class="cp-flat"><ListView module={m()} view={view()} records={rows()} open={noop} /></div></Show>
+      <Show when={view().type === "calendar"}><div class="cp-flat"><CalendarView module={m()} view={view()} records={rows()} open={noop} /></div></Show>
+      <Show when={view().type === "timeline"}><div class="cp-flat"><TimelineView module={m()} view={view()} records={rows()} open={noop} /></div></Show>
+      <Show when={view().type === "chart"}><div class="cp-flat"><ChartView module={m()} view={view()} records={rows()} open={noop} /></div></Show>
     </>
   );
 }

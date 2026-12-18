@@ -261,7 +261,7 @@ export default function Builder(p: { id: string }) {
           <For each={draft()!.views.length ? draft()!.views : [{ id: "", name: "Table", type: "table", fields: [], filters: [] } as View]}>
             {(v, i) => (
               <div class="frow2 row">
-                <span class="ftype">{v.type === "board" ? "▥" : v.type === "gallery" ? "▦" : "☰"}</span>
+                <span class="ftype">{VIEW_ICON[v.type] ?? "☰"}</span>
                 <b class="grow" style={{ "font-weight": 500 }}>{v.name}</b>
                 <span class="faint" style={{ "font-size": "12px" }}>{v.type}{v.groupBy ? ` — by ${draft()!.fields.find((f) => f.key === v.groupBy)?.name ?? v.groupBy}` : ""}</span>
                 <button class="btn sm" onClick={() => setEditingView({ ...v, id: v.id || `__${i()}` })}>Edit</button>
@@ -278,6 +278,16 @@ export default function Builder(p: { id: string }) {
               if (!g.key) toast("Save first, then pick the board's column field with Edit.");
             }}><G c="＋" /> Board</button>
             <button class="btn" onClick={() => set({ views: [...draft()!.views, { id: "", name: "Gallery", type: "gallery", cover: draft()!.fields.find((f) => f.type === "url")?.key, fields: [], filters: [] }] })}><G c="＋" /> Gallery</button>
+            <For each={[["list", "List"], ["calendar", "Calendar"], ["timeline", "Timeline"], ["chart", "Chart"]] as const}>
+              {([t, l]) => (
+                <button class="btn" onClick={() => {
+                  const ds = draft()!.fields.filter((f) => f.type === "date");
+                  if ((t === "calendar" || t === "timeline") && !ds.length) return toast("Add a Date field first: this view places records by date.");
+                  const g = draft()!.fields.find((f) => f.type === "status") ?? draft()!.fields.find(isChoice) ?? draft()!.fields[0];
+                  set({ views: [...draft()!.views, { id: "", name: l, type: t, fields: [], filters: [], dateField: t === "calendar" || t === "timeline" ? ds[0]?.key || undefined : undefined, endField: t === "timeline" ? ds[1]?.key || undefined : undefined, groupBy: t === "chart" ? g?.key || undefined : undefined, chart: t === "chart" ? "bars" : undefined }] });
+                }}><G c="＋" /> {l}</button>
+              )}
+            </For>
           </div>
         </Show>
 
@@ -334,7 +344,7 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
       <div class="row" style={{ "margin-bottom": "12px" }}>
         <input class="input grow" value={v().name} onInput={(e) => set({ name: e.currentTarget.value })} />
         <div class="seg">
-          <For each={[["table", "☰ Table"], ["board", "▥ Board"], ["gallery", "▦ Gallery"]] as const}>
+          <For each={[["table", "☰ Table"], ["board", "▥ Board"], ["gallery", "▦ Gallery"], ["list", "≡ List"], ["calendar", "▣ Calendar"], ["timeline", "▭ Timeline"], ["chart", "◔ Chart"]] as const}>
             {([t, l]) => <button class={v().type === t ? "on" : ""} onClick={() => set({ type: t })}>{l}</button>}
           </For>
         </div>
@@ -347,7 +357,7 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
           </select>
         </label>
       </Show>
-      <Show when={v().type === "table"}>
+      <Show when={v().type === "table" || v().type === "list"}>
         <label class="field"><span>Group rows by</span>
           <select value={v().groupBy ?? ""} onChange={(e) => set({ groupBy: e.currentTarget.value || undefined })}>
             <option value="">No groups</option>
@@ -355,7 +365,7 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
           </select>
         </label>
       </Show>
-      <Show when={v().type !== "gallery" && fields().some((f) => numericField(f))}>
+      <Show when={(v().type === "table" || v().type === "board") && fields().some((f) => numericField(f))}>
         <div class="field"><span>Totals{v().type === "board" ? " (in each column's header)" : " (at the bottom, and for each group)"}</span>
           <div class="vf-list">
             <For each={fields().filter((f) => numericField(f))}>
@@ -371,6 +381,48 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
                 </div>
               )}
             </For>
+          </div>
+        </div>
+      </Show>
+      <Show when={v().type === "calendar" || v().type === "timeline"}>
+        <label class="field"><span>{v().type === "timeline" ? "Starts on" : "Place records by"}</span>
+          <select value={v().dateField ?? ""} onChange={(e) => set({ dateField: e.currentTarget.value || undefined })}>
+            <option value="">Pick a date field…</option>
+            <For each={fields().filter((f) => f.type === "date")}>{(f) => <option value={f.key}>{f.name}</option>}</For>
+          </select>
+        </label>
+      </Show>
+      <Show when={v().type === "timeline"}>
+        <label class="field"><span>Ends on</span>
+          <select value={v().endField ?? ""} onChange={(e) => set({ endField: e.currentTarget.value || undefined })}>
+            <option value="">No end (one-day marker)</option>
+            <For each={fields().filter((f) => f.type === "date" && f.key !== v().dateField)}>{(f) => <option value={f.key}>{f.name}</option>}</For>
+          </select>
+        </label>
+        <label class="field"><span>Group rows by</span>
+          <select value={v().groupBy ?? ""} onChange={(e) => set({ groupBy: e.currentTarget.value || undefined })}>
+            <option value="">No groups</option>
+            <For each={fields().filter(isChoice)}>{(f) => <option value={f.key}>{f.name}</option>}</For>
+          </select>
+        </label>
+      </Show>
+      <Show when={v().type === "chart"}>
+        <label class="field"><span>Group by</span>
+          <select value={v().groupBy ?? ""} onChange={(e) => set({ groupBy: e.currentTarget.value || undefined })}>
+            <option value="">Pick a field…</option>
+            <For each={fields().filter((f) => f.type !== "url" && f.type !== "relation")}>{(f) => <option value={f.key}>{f.name}{f.type === "date" ? " (by month)" : ""}</option>}</For>
+          </select>
+        </label>
+        <label class="field"><span>Measure</span>
+          <select value={v().measure ?? ""} onChange={(e) => set({ measure: e.currentTarget.value || undefined })}>
+            <option value="">Number of records</option>
+            <For each={fields().filter((f) => numericField(f))}>{(f) => <option value={f.key}>Total {f.name}</option>}</For>
+          </select>
+        </label>
+        <div class="field"><span>Style</span>
+          <div class="seg">
+            <button class={(v().chart ?? "bars") === "bars" ? "on" : ""} onClick={() => set({ chart: "bars" })}>Bars</button>
+            <button class={v().chart === "donut" ? "on" : ""} onClick={() => set({ chart: "donut" })}>Donut</button>
           </div>
         </div>
       </Show>
@@ -448,7 +500,7 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
   );
 }
 
-const VIEW_ICON: Record<string, string> = { table: "☰", board: "▥", gallery: "▦" };
+const VIEW_ICON: Record<string, string> = { table: "☰", board: "▥", gallery: "▦", list: "≡", calendar: "▣", timeline: "▭", chart: "◔" };
 
 /** The picker's right side: what a template holds, with its example rows
  *  laid out the way its first view shows them. */
@@ -469,7 +521,7 @@ function TemplatePreview(p: { t: Module }) {
         <For each={p.t.views}>{(v) => <span><G c={VIEW_ICON[v.type] ?? "☰"} /> {v.name}<Show when={v.totals && Object.keys(v.totals).length}><span class="faint"> — Σ</span></Show></span>}</For>
       </div>
       <div class="tpv-k">{view()?.name ?? "Table"}{groupField() ? ` — grouped by ${groupField()!.name.toLowerCase()}` : ""}</div>
-      <Show when={view()?.type === "board" || view()?.type === "gallery"}><div class="cp-flat"><ViewBody m={p.t} view={view()!} rows={rows()} /></div></Show>
+      <Show when={!!view() && view()!.type !== "table"}><div class="cp-flat"><ViewBody m={p.t} view={view()!} rows={rows()} /></div></Show>
       <Show when={!view() || view()!.type === "table"}>
       <div class="tpv-table">
         <table class="tbl">

@@ -60,7 +60,7 @@ pub struct View {
     #[serde(default)]
     pub id: String,
     pub name: String,
-    /// table | board | gallery
+    /// table | board | gallery | list | calendar | timeline | chart
     #[serde(rename = "type")]
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -80,6 +80,18 @@ pub struct View {
     /// Gallery: card sizes set by the user, record path → [columns, rows].
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sizes: std::collections::BTreeMap<String, [u8; 2]>,
+    /// Calendar and timeline: the date field a record sits on (timeline: its start).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_field: Option<String>,
+    /// Timeline: the date field a record ends on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_field: Option<String>,
+    /// Chart: bars | donut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chart: Option<String>,
+    /// Chart: a number field to add up (absent = count records).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<String>,
     /// Column totals: field key → sum | avg | min | max | count.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub totals: std::collections::BTreeMap<String, String>,
@@ -247,7 +259,7 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
     }
     // views: ids, at least one, references only to existing fields
     if m.views.is_empty() {
-        m.views.push(View { id: String::new(), name: "Table".into(), kind: "table".into(), group_by: None, sort_by: None, sort_desc: false, fields: vec![], cover: None, filters: vec![], sizes: Default::default(), totals: Default::default() });
+        m.views.push(View { id: String::new(), name: "Table".into(), kind: "table".into(), group_by: None, sort_by: None, sort_desc: false, fields: vec![], cover: None, filters: vec![], sizes: Default::default(), totals: Default::default(), date_field: None, end_field: None, chart: None, measure: None });
     }
     let keys: Vec<String> = m.fields.iter().map(|f| f.key.clone()).collect();
     let mut used_ids: Vec<String> = vec![];
@@ -259,7 +271,7 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
             }
         }
         used_ids.push(view.id.clone());
-        if !["table", "board", "gallery"].contains(&view.kind.as_str()) {
+        if !["table", "board", "gallery", "list", "calendar", "timeline", "chart"].contains(&view.kind.as_str()) {
             view.kind = "table".into();
         }
         view.fields.retain(|k| keys.contains(k));
@@ -268,6 +280,10 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
         view.group_by = valid(&view.group_by);
         view.sort_by = valid(&view.sort_by);
         view.cover = valid(&view.cover);
+        view.date_field = valid(&view.date_field);
+        view.end_field = valid(&view.end_field);
+        view.measure = valid(&view.measure);
+        view.chart = view.chart.take().filter(|c| c == "bars" || c == "donut");
         view.totals.retain(|k, how| keys.contains(k) && ["sum", "avg", "min", "max", "count"].contains(&how.as_str()));
     }
     // template-only parts are not stored with a collection

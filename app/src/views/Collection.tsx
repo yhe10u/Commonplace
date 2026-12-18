@@ -10,6 +10,7 @@ import { relative, ymd } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
 import { FieldEditor, FieldValue, Pill } from "../components/Fields";
 import Editor from "../components/Editor";
+import { CalendarView, ChartView, ListView, TimelineView } from "./CollectionViews";
 import { openMenu } from "../components/ui";
 import { ask } from "../components/Dialog";
 import { ViewEditor } from "./Builder";
@@ -38,10 +39,17 @@ export default function Collection() {
     const m = mod()!;
     const choice = m.fields.find((f) => f.type === "status") ?? m.fields.find(isChoice);
     const cover = m.fields.find((f) => f.type === "url");
+    const dates = m.fields.filter((f) => f.type === "date");
     const v: View = {
-      id: "", name: type === "board" ? "Board" : type === "gallery" ? "Gallery" : "Table", type, fields: [], filters: [],
-      groupBy: type === "board" ? choice?.key : undefined, cover: type === "gallery" ? cover?.key : undefined,
+      id: "", name: VIEW_NAMES[type] ?? "Table", type, fields: [], filters: [],
+      groupBy: type === "board" || type === "chart" ? choice?.key : undefined, cover: type === "gallery" ? cover?.key : undefined,
+      dateField: type === "calendar" || type === "timeline" ? dates[0]?.key : undefined,
+      endField: type === "timeline" ? dates[1]?.key : undefined,
+      chart: type === "chart" ? "bars" : undefined,
     };
+    if ((type === "calendar" || type === "timeline") && !dates.length) return toast("This view needs a Date field. Add one in the builder first.");
+    if (type === "chart" && !m.fields.length) return toast("Add a field to chart by first.");
+    if (type === "chart" && !v.groupBy) v.groupBy = m.fields[0].key;
     if (type === "board" && !choice) return toast("A board needs a Status or Select field to make columns. Add one in the builder first.");
     saveModule({ ...m, views: [...m.views, v] }).then(() => {
       const nv = mod()?.views[mod()!.views.length - 1];
@@ -97,7 +105,7 @@ export default function Collection() {
                         { label: "Duplicate", icon: "⧉", action: () => saveModule({ ...m(), views: [...m().views, { ...v, id: "", name: `${v.name} copy` }] }) },
                         ...(m().views.length > 1 ? [{ label: "Delete view", icon: "🗑", danger: true, action: () => saveModule({ ...m(), views: m().views.filter((x) => x.id !== v.id) }) }] : []),
                       ])}>
-                      {v.type === "board" ? "▥" : v.type === "gallery" ? "▦" : "☰"} {v.name}
+                      {VIEW_ICONS[v.type] ?? "☰"} {v.name}
                     </button>
                   )}
                 </For>
@@ -105,6 +113,10 @@ export default function Collection() {
                   { label: "Table", icon: "☰", action: () => addView("table") },
                   { label: "Board", icon: "▥", action: () => addView("board") },
                   { label: "Gallery", icon: "▦", action: () => addView("gallery") },
+                  { label: "List", icon: "≡", action: () => addView("list") },
+                  { label: "Calendar", icon: "▣", action: () => addView("calendar") },
+                  { label: "Timeline", icon: "▭", action: () => addView("timeline") },
+                  { label: "Chart", icon: "◔", action: () => addView("chart") },
                 ])}><G c="＋" /> View</button>
               </div>
               <input class="input" style={{ width: "220px" }} placeholder="⌕ Search…" value={search()} onInput={(e) => setSearch(e.currentTarget.value)} />
@@ -128,6 +140,10 @@ export default function Collection() {
             }>
               <Show when={view()?.type === "board"}><Board module={m()} view={view()!} records={shown()} setValue={setValue} create={create} open={openRecord} /></Show>
               <Show when={view()?.type === "gallery"}><Gallery module={m()} view={view()!} records={shown()} open={openRecord} onSave={saveView} /></Show>
+              <Show when={view()?.type === "list"}><ListView module={m()} view={view()!} records={shown()} open={openRecord} /></Show>
+              <Show when={view()?.type === "calendar"}><CalendarView module={m()} view={view()!} records={shown()} open={openRecord} create={create} /></Show>
+              <Show when={view()?.type === "timeline"}><TimelineView module={m()} view={view()!} records={shown()} open={openRecord} /></Show>
+              <Show when={view()?.type === "chart"}><ChartView module={m()} view={view()!} records={shown()} open={openRecord} /></Show>
               <Show when={!view() || view()!.type === "table"}><Table module={m()} view={view()} records={shown()} setValue={setValue} create={create} open={openRecord} saveView={saveView} /></Show>
             </Show>
 
@@ -390,6 +406,9 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
 }
 
 // ---------- record panel ----------
+export const VIEW_ICONS: Record<string, string> = { table: "☰", board: "▥", gallery: "▦", list: "≡", calendar: "▣", timeline: "▭", chart: "◔" };
+const VIEW_NAMES: Record<string, string> = { table: "Table", board: "Board", gallery: "Gallery", list: "List", calendar: "Calendar", timeline: "Timeline", chart: "Chart" };
+
 function RecordPanel(p: { module: Module; path: string; onClose: () => void; onLookup: (r: RecordData) => void }) {
   const [rec, setRec] = createSignal<RecordData | null>(null);
   const [title, setTitle] = createSignal("");

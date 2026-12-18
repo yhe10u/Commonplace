@@ -1052,3 +1052,54 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .cp-props > div > span:first-child { color: var(--faint) }
 .cp-md { font-size: 12.5px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; max-height: 180px; overflow: auto }
 .cp-flat .cp-gal { grid-template-columns: repeat(3, 1fr) } .cp-flat .cp-col { flex-basis: 170px }
+
+/* list, calendar, timeline, chart views */
+.lv { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.lv-g { display: flex; align-items: center; gap: 8px; padding: 9px 14px; background: var(--card2); border-bottom: 1px solid var(--line); font-size: 12.5px }
+.lv-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px }
+.lv-row:last-child { border-bottom: 0 }
+.lv-row:hover { background: color-mix(in srgb, var(--card2) 60%, transparent) }
+.lv-dot { width: 8px; height: 8px; border-radius: 50%; flex: none }
+.lv-t { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.lv-f { display: flex; gap: 14px; align-items: center; color: var(--muted); font-size: 12.5px; flex: none; max-width: 62% }
+.cv, .tv, .chv { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px }
+.cv-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px }
+.cv-h .spacer { flex: 1 }
+.cv-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line) }
+.cv-dow { padding: 5px 8px; font-size: 11px; color: var(--faint); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line) }
+.cv-day { min-height: 96px; padding: 4px 5px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.cv-day.out { background: color-mix(in srgb, var(--card2) 55%, transparent); color: var(--faint) }
+.cv-n { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; padding: 0 2px; color: var(--muted) }
+.cv-day.cv-today .cv-n span { background: var(--text); color: var(--bg); border-radius: 10px; padding: 0 6px; font-weight: 600 }
+.cv-add { opacity: 0; width: 18px; height: 18px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 1 }
+.cv-day:hover .cv-add { opacity: 1 }
+.cv-add:hover { background: var(--card2) }
+.cv-chip { text-align: left; font-size: 11.5px; padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--c) 22%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text) }
+.cv-more { font-size: 11px; color: var(--faint); padding: 0 4px }
+.cv-foot { font-size: 12px; margin-top: 10px }
+.tv-scroll { overflow-x: auto; position: relative }
+.tv-inner { position: relative; min-width: 100% }
+.tv-axis, .tv-row, .tv-g { display: flex; align-items: center; border-bottom: 1px solid var(--line) }
+.tv-lab { width: 190px; flex: none; padding: 6px 10px 6px 0; font-size: 12.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: sticky; left: 0; background: var(--card); z-index: 2 }
+.tv-row .tv-lab:hover { color: var(--accent) }
+.tv-track { position: relative; height: 30px; flex: none }
+.tv-axis .tv-track { height: 24px }
+.tv-tick { position: absolute; top: 5px; font-size: 11px; color: var(--faint); white-space: nowrap; padding-left: 4px; border-left: 1px solid var(--line); height: 100%; top: 0; line-height: 24px }
+.tv-bar { position: absolute; top: 6px; height: 18px; border-radius: 5px; background: color-mix(in srgb, var(--c) 40%, var(--card)); border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); font-size: 11px; text-align: left; padding: 0 6px; overflow: hidden; white-space: nowrap; line-height: 16px; color: var(--text) }
+.tv-bar:hover { border-color: var(--text) }
+.tv-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--rose); pointer-events: none; z-index: 1; opacity: .8 }
+.chv-bars { display: grid; gap: 8px }
+.chv-row { display: grid; grid-template-columns: 130px 1fr 70px; align-items: center; gap: 10px; font-size: 12.5px }
+.chv-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted) }
+.chv-track { height: 14px; background: var(--card2); border-radius: 5px; overflow: hidden }
+.chv-track i { display: block; height: 100%; border-radius: 5px; transition: width .5s var(--ease) }
+.chv-v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600 }
+.chv-donut { display: flex; align-items: center; gap: 28px; flex-wrap: wrap }
+.chv-leg { display: grid; gap: 6px; font-size: 12.5px; min-width: 180px }
+.chv-leg div { display: flex; align-items: center; gap: 8px }
+.chv-leg i { width: 9px; height: 9px; border-radius: 3px; flex: none }
+.chv-leg span { flex: 1; color: var(--muted) }
+.cp-flat .cv, .cp-flat .tv, .cp-flat .chv, .cp-flat .lv { border-radius: 10px; padding: 8px }
+.cp-flat .cv-day { min-height: 54px }
+.cp-flat .cv-chip { font-size: 10.5px }
+.cp-flat .chv-row { grid-template-columns: 80px 1fr 44px }
