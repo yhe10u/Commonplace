@@ -106,7 +106,7 @@ kbd { font: 11px var(--sans); color: var(--faint); border: 1px solid var(--line2
 .theme-seg { display: flex; margin-bottom: 8px } .theme-seg button { flex: 1 }
 main { overflow: auto; position: relative; min-width: 0 }
 .view { padding: 40px 30px 60px; max-width: 1440px; margin: 0 auto }
-.top { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 20px; position: relative; z-index: 2 }
+.top { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 20px; position: relative; z-index: 8 }
 .top h1 { font: 600 26px/1.1 var(--serif); letter-spacing: -.01em }
 .top .sub { color: var(--muted); margin-top: 4px }
 .top .acts { margin-left: auto; display: flex; gap: 8px; align-items: center }
