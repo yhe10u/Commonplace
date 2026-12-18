@@ -143,7 +143,7 @@ export default function Builder(p: { id: string }) {
           <Show when={current()}>{(t) => <TemplatePreview t={t()} />}</Show>
         </div>
         <div class="foot">
-          <span class="faint" style={{ "font-size": "12px" }}>↑↓ to browse · ↵ to use · every record is a Markdown file</span>
+          <span class="faint" style={{ "font-size": "12px" }}>↑↓ to browse — ↵ to use — every record is a Markdown file</span>
           <label class="check spacer" style={{ margin: 0 }}>
             <input type="checkbox" checked={withExamples()} onChange={(e) => setWithExamples(e.currentTarget.checked)} /> Start with the example rows
           </label>
@@ -260,7 +260,7 @@ export default function Builder(p: { id: string }) {
               <div class="frow2 row">
                 <span class="ftype">{v.type === "board" ? "▥" : v.type === "gallery" ? "▦" : "☰"}</span>
                 <b class="grow" style={{ "font-weight": 500 }}>{v.name}</b>
-                <span class="faint" style={{ "font-size": "12px" }}>{v.type}{v.groupBy ? ` · by ${draft()!.fields.find((f) => f.key === v.groupBy)?.name ?? v.groupBy}` : ""}</span>
+                <span class="faint" style={{ "font-size": "12px" }}>{v.type}{v.groupBy ? ` — by ${draft()!.fields.find((f) => f.key === v.groupBy)?.name ?? v.groupBy}` : ""}</span>
                 <button class="btn sm" onClick={() => setEditingView({ ...v, id: v.id || `__${i()}` })}>Edit</button>
                 <Show when={draft()!.views.length > 1}><button class="icon-btn" onClick={() => set({ views: draft()!.views.filter((_, j) => j !== i()) })}><G c="✕" /></button></Show>
               </div>
@@ -460,9 +460,9 @@ function TemplatePreview(p: { t: Module }) {
       <div class="tpv-h"><span class="tpv-ic"><Ico v={p.t.icon} /></span><div><b>{p.t.name}</b><small>{p.t.description}</small></div></div>
       <div class="tpv-k">Views</div>
       <div class="tpv-views">
-        <For each={p.t.views}>{(v) => <span><G c={VIEW_ICON[v.type] ?? "☰"} /> {v.name}<Show when={v.totals && Object.keys(v.totals).length}><span class="faint"> · Σ</span></Show></span>}</For>
+        <For each={p.t.views}>{(v) => <span><G c={VIEW_ICON[v.type] ?? "☰"} /> {v.name}<Show when={v.totals && Object.keys(v.totals).length}><span class="faint"> — Σ</span></Show></span>}</For>
       </div>
-      <div class="tpv-k">{view()?.name ?? "Table"}{groupField() ? ` · grouped by ${groupField()!.name.toLowerCase()}` : ""}</div>
+      <div class="tpv-k">{view()?.name ?? "Table"}{groupField() ? ` — grouped by ${groupField()!.name.toLowerCase()}` : ""}</div>
       <div class="tpv-table">
         <table class="tbl">
           <thead><tr><th class="tcol">Name</th><For each={cols()}>{(f) => <th>{f.name}</th>}</For></tr></thead>

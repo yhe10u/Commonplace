@@ -107,7 +107,7 @@ export default function Calendar() {
       const gr = g?.connected && g.settings.calendars.length ? await api.googleSync().catch((e) => ({ pulled: 0, pushed: 0, removed: 0, errors: [String(e)] })) : null;
       const bad = [...res.filter((r) => !r.ok).map((b) => b.error), ...(gr?.errors ?? [])];
       const n = res.length + (gr ? g!.settings.calendars.length : 0);
-      toast(n ? (bad.length ? `Couldn't update: ${bad.join("; ")}` : `Updated ${n} calendar${n > 1 ? "s" : ""}${gr && gr.pulled + gr.pushed + gr.removed ? ` · Google: ${gr.pulled} in, ${gr.pushed} out` : ""}`) : "No subscribed or Google calendars yet", bad.length ? "error" : "info");
+      toast(n ? (bad.length ? `Couldn't update: ${bad.join("; ")}` : `Updated ${n} calendar${n > 1 ? "s" : ""}${gr && gr.pulled + gr.pushed + gr.removed ? ` — Google: ${gr.pulled} in, ${gr.pushed} out` : ""}`) : "No subscribed or Google calendars yet", bad.length ? "error" : "info");
       bump();
     } catch (e) { fail(e); } finally { setSyncing(false); }
   };
@@ -239,7 +239,7 @@ export default function Calendar() {
                       <For each={Array.from({ length: days() }, (_, i) => `${y()}-${pad(m() + 1)}-${pad(i + 1)}`)}>
                         {(d) => (
                           <span class="d" style={{ background: bg(d) }} classList={{ sel: d === sel(), wk: d >= ws() && d <= addDays(ws(), 6), ev: prefs().yearColor !== "events" && !!byDate().get(d)?.some((e) => e.layer !== "journal"), t: d === today() }}
-                            onClick={() => select(d)} title={`${shortDate(d)}${byDate().get(d)?.length ? ` · ${byDate().get(d)!.length} events` : ""}`}>
+                            onClick={() => select(d)} title={`${shortDate(d)}${byDate().get(d)?.length ? ` — ${byDate().get(d)!.length} events` : ""}`}>
                             {Number(d.slice(8))}
                           </span>
                         )}
@@ -413,7 +413,7 @@ export default function Calendar() {
           <For each={p.days}>
             {(d) => (
               <span data-drop={`day:${d}`} onDblClick={() => newEvent(d)}>
-                <For each={(byDate().get(d) ?? []).filter((e) => e.allDay)}>{(e) => <span class="pill" style={{ "--c": e.color }} onPointerDown={(pe) => dragDay(pe, e)} onClick={() => openEvent(e)} title={`${e.title} · ${e.calendar}`}>{e.layer === "journal" ? "✎ " : ""}{e.title}</span>}</For>
+                <For each={(byDate().get(d) ?? []).filter((e) => e.allDay)}>{(e) => <span class="pill" style={{ "--c": e.color }} onPointerDown={(pe) => dragDay(pe, e)} onClick={() => openEvent(e)} title={`${e.title} — ${e.calendar}`}>{e.layer === "journal" ? "✎ " : ""}{e.title}</span>}</For>
                 <Show when={d <= today() && heat().get(d) != null}><span class="pill hb" style={{ "--c": "var(--green)" }} title="Habits done"><G c="◉" /> {Math.round(heat().get(d)! * 100)}%</span></Show>
               </span>
             )}
@@ -427,9 +427,9 @@ export default function Calendar() {
                 <For each={lanes(byDate().get(d) ?? [])}>
                   {(x) => (
                     <div class="ev" classList={{ movable: movable(x.e) }} onPointerDown={(pe) => dragTimed(pe, x.e, x.s)} style={{ top: `${x.s * RH + 1}px`, height: `${Math.max((x.en - x.s) * RH - 3, 16)}px`, left: `calc(${(x.lane / x.lanes) * 100}% + 2px)`, width: `calc(${100 / x.lanes}% - 4px)`, "--c": x.e.color }}
-                      onClick={() => openEvent(x.e)} title={`${x.e.title}\n${x.e.start}–${x.e.end ?? ""} · ${x.e.calendar}${x.e.location ? "\n" + x.e.location : ""}`}>
+                      onClick={() => openEvent(x.e)} title={`${x.e.title}\n${x.e.start}–${x.e.end ?? ""} — ${x.e.calendar}${x.e.location ? "\n" + x.e.location : ""}`}>
                       {x.e.recurring ? "↻ " : ""}{x.e.title}
-                      <Show when={x.en - x.s >= 0.75}><small>{fmtH(x.s)} – {fmtH(x.en)}{x.e.location ? ` · ${x.e.location}` : ""}</small></Show>
+                      <Show when={x.en - x.s >= 0.75}><small>{fmtH(x.s)} – {fmtH(x.en)}{x.e.location ? ` — ${x.e.location}` : ""}</small></Show>
                     </div>
                   )}
                 </For>
@@ -598,9 +598,9 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
     <Modal title={<><span class="cdot" style={{ background: ro() ? p.ev!.color : color() }} />{ro() ? p.ev!.title : p.ev ? "Edit event" : "New event"}</>} onClose={p.onClose} width={480}>
       <Show when={!ro()} fallback={
         <div class="ro-event">
-          <p><b>{shortDate(p.ev!.date)}</b>{p.ev!.endDate ? ` – ${shortDate(p.ev!.endDate)}` : ""} {p.ev!.allDay ? "· all day" : `· ${p.ev!.start} – ${p.ev!.end}`}</p>
+          <p><b>{shortDate(p.ev!.date)}</b>{p.ev!.endDate ? ` – ${shortDate(p.ev!.endDate)}` : ""} {p.ev!.allDay ? "— all day" : `— ${p.ev!.start} – ${p.ev!.end}`}</p>
           <Show when={p.ev!.location}><p class="muted">📍 {p.ev!.location}</p></Show>
-          <p class="faint">From {p.ev!.calendar}{p.ev!.recurring ? " · repeats" : ""}. Subscribed calendars are read-only here; change the event in Google Calendar (or wherever it comes from).</p>
+          <p class="faint">From {p.ev!.calendar}{p.ev!.recurring ? " — repeats" : ""}. Subscribed calendars are read-only here; change the event in Google Calendar (or wherever it comes from).</p>
           <div class="foot">
             <button class="btn" onClick={() => { navigator.clipboard.writeText(`${p.ev!.title} — ${shortDate(p.ev!.date)} ${p.ev!.start ?? ""}`); toast("Copied"); }}>Copy</button>
             <button class="btn pri spacer" onClick={() => { followLink(p.ev!.date); p.onClose(); }}>Open that day's journal</button>
@@ -621,7 +621,7 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
         <Show when={e().allDay}>
           <div class="row" style={{ "margin-bottom": "10px" }}>
             <span class="faint" style={{ "font-size": "12px" }}>Ends</span>
-            <Show when={e().endDate || endOpen()} fallback={<button class="btn sm ghost" onClick={() => setEndOpen(true)}>same day · ＋ end date</button>}>
+            <Show when={e().endDate || endOpen()} fallback={<button class="btn sm ghost" onClick={() => setEndOpen(true)}>same day — ＋ end date</button>}>
               <input class="input" type="date" style={{ width: "150px" }} value={e().endDate ?? ""} min={e().date} onInput={(x) => set({ endDate: x.currentTarget.value || undefined })} />
               <button class="icon-btn" title="Single day" onClick={() => { set({ endDate: undefined }); setEndOpen(false); }}><G c="✕" /></button>
             </Show>
@@ -635,7 +635,7 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
             </select>
             <Show when={rep().freq}>
               <span class="faint" style={{ "font-size": "12px" }}>until</span>
-              <Show when={rep().until || untilOpen()} fallback={<button class="btn sm ghost" onClick={() => setUntilOpen(true)}>no end · ＋ set end date</button>}>
+              <Show when={rep().until || untilOpen()} fallback={<button class="btn sm ghost" onClick={() => setUntilOpen(true)}>no end — ＋ set end date</button>}>
                 <input class="input" type="date" style={{ width: "150px" }} value={rep().until} min={e().date}
                   ref={(el) => !rep().until && queueMicrotask(() => { el.focus(); try { (el as any).showPicker?.(); } catch {} })}
                   onInput={(x) => setRep({ ...rep(), raw: undefined, until: x.currentTarget.value })}
@@ -729,12 +729,12 @@ function CalendarSettings(p: { onClose: () => void }) {
                     <button class="btn sm" disabled={busy() === s.id} onClick={() => sync(s.id)}>{busy() === s.id ? "…" : "↻"}</button>
                     <button class="icon-btn" title="Remove" onClick={async () => { if (await ask({ title: `Remove “${s.name}”?`, message: "Its events disappear from Commonplace. Nothing changes in the original calendar.", ok: "Remove", danger: true })) persist({ ...c(), subscriptions: c().subscriptions.filter((_, j) => j !== i()) }); }}><G c="✕" /></button>
                   </div>
-                  <small class={s.lastError ? "err" : "faint"}>{s.lastError ? `⚠ ${s.lastError}` : `${s.eventCount} events · updated ${ago(s.lastSync)}`}</small>
+                  <small class={s.lastError ? "err" : "faint"}>{s.lastError ? `⚠ ${s.lastError}` : `${s.eventCount} events — updated ${ago(s.lastSync)}`}</small>
                 </div>
               )}
             </For>
             <div class="sub-add">
-              <input class="input" placeholder="Name, e.g. Google · Personal" value={nu().name} onInput={(e) => setNu({ ...nu(), name: e.currentTarget.value })} />
+              <input class="input" placeholder="Name, e.g. Google — Personal" value={nu().name} onInput={(e) => setNu({ ...nu(), name: e.currentTarget.value })} />
               <input class="input" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" value={nu().url} onInput={(e) => setNu({ ...nu(), url: e.currentTarget.value })} onKeyDown={(e) => e.key === "Enter" && add()} />
               <button class="btn pri" disabled={!!busy()} onClick={add}>Subscribe</button>
             </div>
@@ -796,7 +796,7 @@ function GoogleSection(p: { onChange: () => void }) {
     setBusy("sync");
     try {
       const r = await api.googleSync();
-      toast(r.errors.length ? `Google: ${r.errors.join("; ")}` : `Synced with Google · ${r.pulled} in, ${r.pushed} out${r.removed ? `, ${r.removed} removed` : ""}`, r.errors.length ? "error" : "info");
+      toast(r.errors.length ? `Google: ${r.errors.join("; ")}` : `Synced with Google — ${r.pulled} in, ${r.pushed} out${r.removed ? `, ${r.removed} removed` : ""}`, r.errors.length ? "error" : "info");
       bump();
       setSt(await api.googleStatus());
     } catch (e) { fail(e); } finally { setBusy(""); }
@@ -810,7 +810,7 @@ function GoogleSection(p: { onChange: () => void }) {
     <Show when={st()}>
       {(s) => (
         <div class="gsync">
-          <div class="card-h">Google Calendar · two-way</div>
+          <div class="card-h">Google Calendar — two-way</div>
           <Show when={s().connected} fallback={
             <>
               <p class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>Events sync both ways: edit in Commonplace or in Google, on any device. They're saved as Markdown files in your vault too, so they work offline.</p>
@@ -838,7 +838,7 @@ function GoogleSection(p: { onChange: () => void }) {
               <button class="btn sm" disabled={!!busy() || !s().settings.calendars.length} onClick={syncNow}>{busy() === "sync" ? "Syncing…" : "↻ Sync now"}</button>
               <button class="btn sm ghost" onClick={disconnect}>Sign out</button>
             </div>
-            <small class={s().settings.lastError ? "err" : "faint"}>{s().settings.lastError ? `⚠ ${s().settings.lastError}` : `Last sync ${ago(s().settings.lastSync)} · syncs every 10 minutes and right after you change an event`}</small>
+            <small class={s().settings.lastError ? "err" : "faint"}>{s().settings.lastError ? `⚠ ${s().settings.lastError}` : `Last sync ${ago(s().settings.lastSync)} — syncs every 10 minutes and right after you change an event`}</small>
             <div style={{ "margin-top": "10px" }}>
               <Show when={cals()} fallback={<p class="faint" style={{ "font-size": "12px" }}>{busy() === "load" ? "Loading your Google calendars…" : ""}</p>}>
                 <For each={cals()!}>
@@ -847,7 +847,7 @@ function GoogleSection(p: { onChange: () => void }) {
                       <label class="check" style={{ margin: 0, "min-width": "0", flex: "1" }}>
                         <input type="checkbox" checked={!!linked(g.id)} onChange={(e) => toggle(g, e.currentTarget.checked)} />
                         <span class="cdot" style={{ background: g.color }} />
-                        <span style={{ overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap" }}>{g.name}{g.readOnly ? " · read-only" : ""}</span>
+                        <span style={{ overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap" }}>{g.name}{g.readOnly ? " — read-only" : ""}</span>
                       </label>
                       <Show when={linked(g.id)}>
                         {(l) => (

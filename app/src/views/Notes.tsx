@@ -194,7 +194,7 @@ export default function Notes() {
     switch (period()) {
       case "year": return { from: `${y}-01-01`, to: `${y}-12-31`, label: y };
       case "month": { const m = a.slice(0, 7); return { from: `${m}-01`, to: addDays(addDays(`${m}-01`, 31).slice(0, 7) + "-01", -1), label: `${MONTHS[parse(a).getMonth()]} ${y}` }; }
-      case "week": { const s = weekStart(a); return { from: s, to: addDays(s, 6), label: `Week ${isoWeek(a)} · ${shortDate(s).replace(/^\w+, /, "")} – ${shortDate(addDays(s, 6)).replace(/^\w+, /, "")}, ${s.slice(0, 4)}` }; }
+      case "week": { const s = weekStart(a); return { from: s, to: addDays(s, 6), label: `Week ${isoWeek(a)} — ${shortDate(s).replace(/^\w+, /, "")} – ${shortDate(addDays(s, 6)).replace(/^\w+, /, "")}, ${s.slice(0, 4)}` }; }
       default: return { label: "" };
     }
   };
@@ -278,7 +278,7 @@ export default function Notes() {
   const newMenu = (ev: MouseEvent) => openMenu(ev, [
     ...(templates() ?? []).map((t) => ({
       label: t.isDefault ? `${t.name} (new notes)` : t.name,
-      icon: t.path ? t.icon || "·" : "▢",
+      icon: t.path ? t.icon || "—" : "▢",
       action: () => newNote("permanent", undefined, t.name),
     })),
     { sep: true, label: "" },
@@ -699,8 +699,8 @@ export default function Notes() {
                   {(r) => (
                     <div role="button" tabindex="0" class="li rel" title={`Lines up with what you wrote here: “${r.now}”`}
                       onClick={() => (r.module === "journal" ? openJournal(r.date) : openNote(r.path))}>
-                      <div class="d">{r.module === "journal" ? "Journal" : "Note"} · {dateWithYear(r.date)}
-                        <Show when={note()!.created && r.date}> · {distance(r.date, note()!.created)}</Show>
+                      <div class="d">{r.module === "journal" ? "Journal" : "Note"} — {dateWithYear(r.date)}
+                        <Show when={note()!.created && r.date}> — {distance(r.date, note()!.created)}</Show>
                         <span class="rel-score">{closeness(r.score)}</span>
                       </div>
                       <Show when={r.title}><div class="t">{r.title}</div></Show>
@@ -728,7 +728,7 @@ export default function Notes() {
               <For each={backlinks()} fallback={<div class="faint" style={{ "font-size": "12px" }}>Nothing links here yet.</div>}>
                 {(b) => (
                   <div role="button" tabindex="0" class="li" onClick={() => openAny(b.path, b.module, b.title)}>
-                    <div class="d"><i class="kdot" style={{ background: kindColor(b.module === "note" ? "permanent" : b.module) }} />{b.module === "journal" ? `Journal · ${b.date}` : b.module}</div>
+                    <div class="d"><i class="kdot" style={{ background: kindColor(b.module === "note" ? "permanent" : b.module) }} />{b.module === "journal" ? `Journal — ${b.date}` : b.module}</div>
                     <div class="t">{b.title || b.date}</div>
                     <div class="x">{b.snippet}</div>
                   </div>
@@ -795,7 +795,7 @@ export default function Notes() {
                 {(t) => (
                   <div class="tpl-row" onContextMenu={(ev) => templateMenu(ev, t)}>
                     <button class="tpl" onClick={() => applyTemplate(t.name)} title={t.path ? `Add "${t.name}" to this note` : "Empty the note"}>
-                      <span class="tpl-ic">{t.path ? t.icon || "·" : "▢"}</span>
+                      <span class="tpl-ic">{t.path ? t.icon || "—" : "▢"}</span>
                       <span class="tpl-nm">{t.name}</span>
                       <Show when={t.isDefault}><span class="tpl-def">new notes</span></Show>
                     </button>
@@ -821,9 +821,9 @@ function NotesHome(p: { onNew: () => void }) {
       <h2>Your second brain</h2>
       <p>Write one idea per note, in your own words, and link it to the notes it relates to. Over time the links matter more than the folders.</p>
       <div class="steps">
-        <div><b>1 · Capture</b>Press <kbd>⌘⇧N</kbd> anywhere to drop a thought in the Inbox.</div>
-        <div><b>2 · Process</b>Turn inbox items into permanent notes, or delete them.</div>
-        <div><b>3 · Connect</b>Type <kbd>[[</kbd> to link notes, journal days and habits.</div>
+        <div><b>1 — Capture</b>Press <kbd>⌘⇧N</kbd> anywhere to drop a thought in the Inbox.</div>
+        <div><b>2 — Process</b>Turn inbox items into permanent notes, or delete them.</div>
+        <div><b>3 — Connect</b>Type <kbd>[[</kbd> to link notes, journal days and habits.</div>
       </div>
       <Show when={random()}>
         {(r) => (

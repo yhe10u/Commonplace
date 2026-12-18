@@ -380,7 +380,7 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
                 <b>{r.title}</b>
                 <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><FieldValue field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
               </div>
-              <span class="gsize" title="Drag to resize · right-click for sizes" onPointerDown={(e) => startResize(e, r.path)} onClick={(e) => e.stopPropagation()} />
+              <span class="gsize" title="Drag to resize — right-click for sizes" onPointerDown={(e) => startResize(e, r.path)} onClick={(e) => e.stopPropagation()} />
             </div>
           );
         }}
@@ -482,7 +482,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
               <For each={p.module.fields}>
                 {(f) => (
                   <>
-                    <span class="pk" title={`${f.type} · key: ${f.key}`}>{f.name}</span>
+                    <span class="pk" title={`${f.type} — key: ${f.key}`}>{f.name}</span>
                     <span class="pv"><FieldEditor field={f} value={r().values[f.key]} onChange={(v) => setValue(f.key, v)} /></span>
                   </>
                 )}

@@ -206,7 +206,7 @@ export default function GraphView() {
           {([k, l]) => <button class={`src ${include().includes(k) ? "" : "off"}`} onClick={() => toggle(k)}>{l}</button>}
         </For>
         <input class="input" style={{ width: "220px" }} placeholder="⌕ Find a page…" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && focusFirst()} />
-        <span class="faint" style={{ "font-size": "12px" }}>{Math.min(shown(), graph()?.nodes.length ?? 0)} of {graph()?.nodes.length ?? 0} pages · {(graph()?.edges ?? []).filter(([a, b]) => edgeShown(a, b)).length} links</span>
+        <span class="faint" style={{ "font-size": "12px" }}>{Math.min(shown(), graph()?.nodes.length ?? 0)} of {graph()?.nodes.length ?? 0} pages — {(graph()?.edges ?? []).filter(([a, b]) => edgeShown(a, b)).length} links</span>
         <Show when={growing() && nowDate()}><span class="gdate">{dateWithYear(nowDate())}</span></Show>
         <button class="btn sm spacer" onClick={grow} title="Watch the map grow from your oldest page to your newest">Replay</button>
         <button class="btn sm" onClick={() => setView({ x: 0, y: 0, k: 1 })}>Recenter</button>
@@ -250,7 +250,7 @@ export default function GraphView() {
           </For>
         </g>
       </svg>
-      <div class="graph-legend gleg"><For each={GRAPH_LEGEND}>{([k, l]) => <span><i style={{ background: kindColor(k) }} />{l}</span>}</For><span><i style={{ background: kindColor("record") }} />Collection</span><span class="faint">· bigger = more links · scroll to zoom, drag to move</span></div>
+      <div class="graph-legend gleg"><For each={GRAPH_LEGEND}>{([k, l]) => <span><i style={{ background: kindColor(k) }} />{l}</span>}</For><span><i style={{ background: kindColor("record") }} />Collection</span><span class="faint">— bigger = more links — scroll to zoom, drag to move</span></div>
       <Show when={graph() && !graph()!.nodes.length}><div class="empty" style={{ position: "absolute", top: "45%", left: 0, right: 0 }}>Nothing to show. Turn on a type above, or link pages with [[…]].</div></Show>
     </div>
   );

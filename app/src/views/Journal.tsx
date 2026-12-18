@@ -152,7 +152,7 @@ export default function Journal() {
     switch (period()) {
       case "year": return { from: `${y}-01-01`, to: `${y}-12-31`, label: y };
       case "month": { const m = a.slice(0, 7); return { from: `${m}-01`, to: addDays(addDays(`${m}-01`, 31).slice(0, 7) + "-01", -1), label: `${MONTHS[parse(a).getMonth()]} ${y}` }; }
-      case "week": { const s = weekStart(a); return { from: s, to: addDays(s, 6), label: `Week ${isoWeek(a)} · ${shortDate(s).replace(/^\w+, /, "")} – ${shortDate(addDays(s, 6)).replace(/^\w+, /, "")}, ${s.slice(0, 4)}` }; }
+      case "week": { const s = weekStart(a); return { from: s, to: addDays(s, 6), label: `Week ${isoWeek(a)} — ${shortDate(s).replace(/^\w+, /, "")} – ${shortDate(addDays(s, 6)).replace(/^\w+, /, "")}, ${s.slice(0, 4)}` }; }
       default: return { label: "" };
     }
   };
@@ -419,7 +419,7 @@ export default function Journal() {
             {(e) => (
               <div class="editor-inner">
                 <div class="jdate">
-                  {longDate(e().date)} · Week {isoWeek(e().date)}
+                  {longDate(e().date)} — Week {isoWeek(e().date)}
                   <Show when={e().date !== today()}><span class="faint" style={{ "text-transform": "none", "letter-spacing": 0, "font-weight": 400 }}>({relative(e().date)})</span></Show>
                   <ReadToggle class="spacer" />
                   <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
@@ -514,7 +514,7 @@ export default function Journal() {
               <For each={related()} fallback={<div class="faint rel-intro">{related.loading ? "Looking…" : "Nothing close yet. Write a little more, or this may be a new thought."}</div>}>
                 {(r) => (
                   <div role="button" tabindex="0" class="li rel" onClick={() => openJournal(r.date)} title={`Lines up with what you wrote here: “${r.now}”`}>
-                    <div class="d">{dateWithYear(r.date)} · {distance(r.date, date())}<span class="rel-score">{closeness(r.score)}</span></div>
+                    <div class="d">{dateWithYear(r.date)} — {distance(r.date, date())}<span class="rel-score">{closeness(r.score)}</span></div>
                     <Show when={r.title}><div class="t">{r.title}</div></Show>
                     <div class="x rel-then">“{r.then}”</div>
                   </div>
@@ -555,7 +555,7 @@ export default function Journal() {
               <For each={otd()}>
                 {(o) => (
                   <div role="button" tabindex="0" class="li" onClick={() => openJournal(o.date)}>
-                    <div class="d">{parse(o.date).getFullYear()} · {MOODS[(o.mood ?? 3) - 1]}</div>
+                    <div class="d">{parse(o.date).getFullYear()} — {MOODS[(o.mood ?? 3) - 1]}</div>
                     <div class="t">{o.title || "Untitled"}</div>
                     <div class="x">{o.excerpt}</div>
                   </div>
@@ -586,7 +586,7 @@ export default function Journal() {
               {(t) => (
                 <div class="tpl-row" onContextMenu={(ev) => templateMenu(ev, t)}>
                   <button class="tpl" onClick={() => applyTemplate(t.name)} title={t.path ? `Add "${t.name}" to this entry` : "Empty the page"}>
-                    <span class="tpl-ic">{t.path ? (t.icon ? <Ico v={t.icon} /> : "·") : "▢"}</span>
+                    <span class="tpl-ic">{t.path ? (t.icon ? <Ico v={t.icon} /> : "—") : "▢"}</span>
                     <span class="tpl-nm">{t.name}</span>
                     <Show when={t.isDefault}><span class="tpl-def">new days</span></Show>
                   </button>

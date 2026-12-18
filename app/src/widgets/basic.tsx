@@ -59,9 +59,9 @@ export function Greeting(_: WidgetProps) {
 export const METRICS: Record<string, string> = {
   journal_streak: "Journal streak",
   habits_today: "Habits today",
-  mood_avg_30: "Average mood · 30 days",
-  energy_avg_30: "Average energy · 30 days",
-  habit_rate_30: "Habit completion · 30 days",
+  mood_avg_30: "Average mood — 30 days",
+  energy_avg_30: "Average energy — 30 days",
+  habit_rate_30: "Habit completion — 30 days",
   perfect_days: "Perfect habit days",
   longest_streak: "Longest habit streak",
   entries_total: "Journal entries",
@@ -76,9 +76,9 @@ export function Scorecard(p: WidgetProps) {
     switch (p.widget.config.metric) {
       case "journal_streak": return { k: "🔥 Journal streak", v: j.streak, u: j.streak === 1 ? "day" : "days", d: j.writtenToday ? `Best: ${j.bestStreak} days` : "Write today to keep it going", go: () => openJournal() };
       case "habits_today": return { k: "◉ Habits today", v: h.todayDone, u: `/${h.todayDue}`, d: h.todayDue && h.todayDone === h.todayDue ? "All done 🎉" : `${h.todayDue - h.todayDone} left`, up: h.todayDone === h.todayDue, go: () => go("habits") };
-      case "mood_avg_30": return { k: "🙂 Mood · 30 days", v: j.moodAvg30 ? j.moodAvg30.toFixed(1) : "–", u: "/5", d: j.moodAvg30 ? MOODS[Math.round(j.moodAvg30) - 1] + " on average" : "Log a mood in the journal", go: () => openJournal() };
-      case "energy_avg_30": return { k: "⚡ Energy · 30 days", v: j.energyAvg30 ? j.energyAvg30.toFixed(1) : "–", u: "/5", d: "From journal entries", go: () => openJournal() };
-      case "habit_rate_30": return { k: "✓ Habit completion · 30d", v: pct(h.rate30), u: "", d: `${h.perfectDays} perfect days this year`, up: (h.rate30 ?? 0) >= 0.7, go: () => go("habits") };
+      case "mood_avg_30": return { k: "🙂 Mood — 30 days", v: j.moodAvg30 ? j.moodAvg30.toFixed(1) : "–", u: "/5", d: j.moodAvg30 ? MOODS[Math.round(j.moodAvg30) - 1] + " on average" : "Log a mood in the journal", go: () => openJournal() };
+      case "energy_avg_30": return { k: "⚡ Energy — 30 days", v: j.energyAvg30 ? j.energyAvg30.toFixed(1) : "–", u: "/5", d: "From journal entries", go: () => openJournal() };
+      case "habit_rate_30": return { k: "✓ Habit completion — 30d", v: pct(h.rate30), u: "", d: `${h.perfectDays} perfect days this year`, up: (h.rate30 ?? 0) >= 0.7, go: () => go("habits") };
       case "perfect_days": return { k: "★ Perfect habit days", v: h.perfectDays, u: "this year", d: "Every due habit done", go: () => go("habits") };
       case "longest_streak": return { k: "🏆 Longest habit streak", v: h.longestStreak, u: "", d: "Best run of any habit", go: () => go("habits") };
       default: return { k: "✎ Journal entries", v: j.entries, u: "", d: `${j.words.toLocaleString()} words written`, go: () => openJournal() };
@@ -160,7 +160,7 @@ export function ChartWidget(p: WidgetProps) {
   return (
     <>
       <div class="w-h">
-        <span class="t">{p.widget.config.title || `Mood & energy · last ${days()} days`}</span>
+        <span class="t">{p.widget.config.title || `Mood & energy — last ${days()} days`}</span>
         <span class="more row" style={{ gap: "12px" }}>
           <span><i style={{ display: "inline-block", width: "8px", height: "8px", "border-radius": "2px", background: "var(--rose)", "margin-right": "5px" }} />Mood</span>
           <span><i style={{ display: "inline-block", width: "8px", height: "8px", "border-radius": "2px", background: "var(--teal)", "margin-right": "5px" }} />Energy</span>
@@ -177,7 +177,7 @@ export function HeatmapWidget(p: WidgetProps) {
   const [days] = createResource(dataVersion, yearHeat);
   return (
     <>
-      <div class="w-h"><span class="t">{p.widget.config.title || "Habit consistency · last 12 months"}</span><span class="more">all habits</span></div>
+      <div class="w-h"><span class="t">{p.widget.config.title || "Habit consistency — last 12 months"}</span><span class="more">all habits</span></div>
       <div class="w-body" style={{ overflow: "hidden" }}>
         <Show when={days()}><Heatmap fit days={days()!} onPick={(d) => openJournal(d)} /></Show>
       </div>

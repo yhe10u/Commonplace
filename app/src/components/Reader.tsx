@@ -70,7 +70,7 @@ export default function Reader(p: { value: string; onFollow: (target: string) =>
     <article class={`reader rd-${readerSize()}`} onClick={click} onDblClick={dbl}>
       <Show when={p.value.trim()} fallback={<p class="rd-empty faint">{p.empty ?? "Nothing written yet."} Press Write, or double-click, to start.</p>}>
         <div ref={box} class="rd-body" />
-        <div class="rd-meta faint">{stats().words} words · {stats().minutes} min read</div>
+        <div class="rd-meta faint">{stats().words} words — {stats().minutes} min read</div>
       </Show>
     </article>
   );

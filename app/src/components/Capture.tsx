@@ -34,7 +34,7 @@ export default function Capture() {
         onKeyDown={(e) => { tabIndent(e); if (e.key === "Enter" && e.metaKey) { e.preventDefault(); save(e.shiftKey); } }}
       />
       <div class="foot">
-        <span class="faint" style={{ "font-size": "12px" }}><kbd>⌘↩</kbd> save · <kbd>⇧⌘↩</kbd> save and open</span>
+        <span class="faint" style={{ "font-size": "12px" }}><kbd>⌘↩</kbd> save — <kbd>⇧⌘↩</kbd> save and open</span>
         <button class="btn spacer" disabled={busy()} onClick={() => save(true)}>Save & open</button>
         <button class="btn pri" disabled={busy()} onClick={() => save()}>Save to inbox</button>
       </div>

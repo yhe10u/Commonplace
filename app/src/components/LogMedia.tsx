@@ -148,7 +148,7 @@ export default function LogMedia(p: { onClose: () => void }) {
               </Show>
               <span class="lk-text">
                 <b>{it().title}{it().year ? <span class="faint"> ({it().year})</span> : ""}</b>
-                <small>{LABEL[it().medium]} · {it().subtitle}</small>
+                <small>{LABEL[it().medium]} — {it().subtitle}</small>
               </span>
             </div>
             <div class="lm-row">

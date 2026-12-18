@@ -98,7 +98,7 @@ export default function Habits() {
                           <span class="hi" style={{ background: `color-mix(in srgb, ${h.color} 18%, transparent)` }}><Ico v={h.icon} /></span>
                           <div style={{ "min-width": 0 }}>
                             <b>{h.name}</b>
-                            <small>{scheduleText(h.schedule)}{h.kind !== "check" ? ` · ${h.target} ${unitLabel(h)}` : ""}{h.schedule.type === "per_week" ? ` · ${stat(h.id)?.weekDone ?? 0}/${h.schedule.times} this week` : ""}</small>
+                            <small>{scheduleText(h.schedule)}{h.kind !== "check" ? ` — ${h.target} ${unitLabel(h)}` : ""}{h.schedule.type === "per_week" ? ` — ${stat(h.id)?.weekDone ?? 0}/${h.schedule.times} this week` : ""}</small>
                           </div>
                         </div>
                       </td>
@@ -113,7 +113,7 @@ export default function Habits() {
                                 class="cell"
                                 classList={{ d: done(h, v()), part: v() > 0 && !done(h, v()), off: isOff(h, d) && v() === 0, fut: future(), t: d === today() }}
                                 style={{ "--hc": h.color }}
-                                title={`${shortDate(d)}${v() ? ` · ${v()} ${unitLabel(h)}` : ""}`}
+                                title={`${shortDate(d)}${v() ? ` — ${v()} ${unitLabel(h)}` : ""}`}
                                 onClick={(e) => !future() && logHabit(e, h, d, v())}
                               >{done(h, v()) ? (h.kind === "check" ? "✓" : v()) : v() > 0 ? v() : ""}</span>
                             </td>
@@ -161,7 +161,7 @@ export default function Habits() {
               </div>
             </div>
             <div class="stats">
-              <div class="stat"><div class="k">Completion · 30d</div><div class="v">{summary()?.rate30 != null ? Math.round(summary()!.rate30! * 100) + "%" : "–"}</div></div>
+              <div class="stat"><div class="k">Completion — 30d</div><div class="v">{summary()?.rate30 != null ? Math.round(summary()!.rate30! * 100) + "%" : "–"}</div></div>
               <div class="stat"><div class="k">Longest streak</div><div class="v">{summary()?.longestStreak ?? 0}</div></div>
               <div class="stat"><div class="k">Perfect days</div><div class="v">{summary()?.perfectDays ?? 0}</div></div>
             </div>

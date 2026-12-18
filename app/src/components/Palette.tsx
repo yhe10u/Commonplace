@@ -73,7 +73,7 @@ export default function Palette() {
     const found = (hits() ?? []).map<Item>((h) => ({
       group: "Search results",
       icon: h.module === "journal" ? "✎" : h.module === "habit" ? "◉" : h.module.startsWith("record:") ? (mods()?.find((m) => `record:${m.id}` === h.module)?.icon ?? "▤") : "◇",
-      label: h.module === "journal" ? `${shortDate(h.date!)}${h.title ? " · " + h.title : ""}` : h.title,
+      label: h.module === "journal" ? `${shortDate(h.date!)}${h.title ? " — " + h.title : ""}` : h.title,
       detail: h.snippet,
       run: () => (h.module === "journal" ? openJournal(h.date!) : h.module === "habit" ? followLink(h.title) : h.module === "note" ? openNote(h.path) : h.module.startsWith("record:") ? openCollection(h.module.slice(7), h.path) : api.reveal(h.path)),
     }));

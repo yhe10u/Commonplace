@@ -218,7 +218,7 @@ export function CustomSettings(p: { config: Record<string, any>; set: (k: string
           {(g) => (
             <label class="check" style={{ margin: "2px 0" }}>
               <input type="checkbox" checked={grants().includes(g.id)} onChange={() => toggle(g.id)} />
-              <b style={{ "font-weight": 500, color: "var(--text)" }}>{g.label}</b> <span class="faint">· {g.detail}</span>
+              <b style={{ "font-weight": 500, color: "var(--text)" }}>{g.label}</b> <span class="faint">— {g.detail}</span>
             </label>
           )}
         </For>

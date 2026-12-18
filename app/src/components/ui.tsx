@@ -128,7 +128,7 @@ export function MiniCalendar(p: { selected?: string; marks?: Set<string>; onPick
       <div class="mcal-h">
         <span class="grow">{monthTitle(month())}</span>
         <button class="icon-btn" onClick={() => shift(-1)}><G c="‹" /></button>
-        <button class="icon-btn" onClick={() => { setMonth(t); p.onMonth?.(t); }} title="This month">•</button>
+        <button class="icon-btn" onClick={() => { setMonth(t); p.onMonth?.(t); }} title="This month">–</button>
         <button class="icon-btn" onClick={() => shift(1)}><G c="›" /></button>
       </div>
       <div class="mcal">
@@ -283,7 +283,7 @@ export function MoodChart(p: { points: ChartPoint[] }) {
             left: `${Math.min(Math.max((hover()! / Math.max(p.points.length - 1, 1)) * 100, 10), 75)}%`,
           }}>
             <b>{shortDate(pt().date)}</b><br />
-            Mood {pt().mood != null ? MOODS[pt().mood! - 1] : "–"} · Energy {pt().energy ?? "–"}/5 · Habits {pt().habits != null ? Math.round(pt().habits! * 100) + "%" : "–"}
+            Mood {pt().mood != null ? MOODS[pt().mood! - 1] : "–"} — Energy {pt().energy ?? "–"}/5 — Habits {pt().habits != null ? Math.round(pt().habits! * 100) + "%" : "–"}
           </div>
         )}
       </Show>

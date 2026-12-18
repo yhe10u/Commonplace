@@ -134,7 +134,7 @@ export default function Settings() {
       <div class={"card fold" + (lookOpen() ? " open" : "")}>
         <button class="fold-h" aria-expanded={lookOpen()} onClick={() => toggleLook()}>
           <h3>Appearance</h3>
-          <span class="fold-sum">{SKINS.find((x) => x.id === skin())?.name}{skinScheme() ? "" : ` · ${themePref() === "system" ? "Auto" : themePref() === "light" ? "Light" : "Dark"}`}</span>
+          <span class="fold-sum">{SKINS.find((x) => x.id === skin())?.name}{skinScheme() ? "" : ` — ${themePref() === "system" ? "Auto" : themePref() === "light" ? "Light" : "Dark"}`}</span>
           <ChevronDown class="fold-chev" size={16} />
         </button>
         <Show when={lookOpen()}>
@@ -196,7 +196,7 @@ export default function Settings() {
                 <div class="row" style={{ gap: "8px", "flex-wrap": "wrap" }}>
                   <button class="btn" onClick={importIcons}><G c="＋" /> Import a folder of icons…</button>
                   <For each={iconPacks()}>
-                    {(p) => <span class="chip">{p.name} · {p.icons.length}<button class="icon-btn" title={`Remove ${p.name}`} onClick={() => removePack(p.name)}><G c="✕" size={12} /></button></span>}
+                    {(p) => <span class="chip">{p.name} — {p.icons.length}<button class="icon-btn" title={`Remove ${p.name}`} onClick={() => removePack(p.name)}><G c="✕" size={12} /></button></span>}
                   </For>
                 </div>
               </div>

@@ -72,7 +72,7 @@ export default function CaptureWindow() {
       <textarea ref={area} value={text()} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={tabIndent}
         placeholder={dest() === "inbox" ? "An idea, a thought, a link…\nFirst line becomes the title." : "What's happening? It's added to today's entry with the time."} />
       <div class="capwin-foot">
-        <Show when={msg()} fallback={<span class="faint"><kbd>⌘↩</kbd> save · <kbd>esc</kbd> close</span>}>
+        <Show when={msg()} fallback={<span class="faint"><kbd>⌘↩</kbd> save — <kbd>esc</kbd> close</span>}>
           <span style={{ color: msg()!.error ? "var(--rose)" : "var(--green)" }}>{msg()!.text}</span>
         </Show>
         <button class="btn pri" disabled={busy()} onClick={save}>Save</button>
