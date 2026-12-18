@@ -216,6 +216,8 @@ export const api = {
   calLayers: () => invoke<CalLayer[]>("calendar_layers"),
   calConfig: () => invoke<CalConfig>("calendar_config"),
   calConfigSave: (config: CalConfig) => invoke<CalConfig>("calendar_config_save", { config }),
+  /** Rename one of your calendars; its events move with it. */
+  calRename: (old: string, name: string) => invoke<CalConfig>("calendar_rename", { old, new: name }),
   calSync: (id?: string) => invoke<SyncResult[]>("calendar_sync", { id }),
   googleStatus: () => invoke<{ settings: GoogleSettings; connected: boolean }>("google_status"),
   googleConnect: (clientId: string, clientSecret: string) => invoke<GoogleSettings>("google_connect", { clientId, clientSecret }),

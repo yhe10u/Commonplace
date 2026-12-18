@@ -532,7 +532,7 @@ export default function Calendar() {
         <Show when={on().day}><DayPane /></Show>
       </div>
       <Show when={editing()}>{(ed) => <EventEditor ev={ed().ev} draft={ed().draft} onClose={() => setEditing(null)} />}</Show>
-      <Show when={showSettings()}><CalendarSettings onClose={() => { setShowSettings(false); refetchLayers(); bump(); }} /></Show>
+      <Show when={showSettings()}><CalendarSettings onClose={() => { setShowSettings(false); setPrefsSignal(loadPrefs()); refetchLayers(); bump(); }} /></Show>
     </section>
   );
 }
@@ -732,7 +732,17 @@ function CalendarSettings(p: { onClose: () => void }) {
               {(cal, i) => (
                 <div class="row" style={{ "margin-bottom": "6px" }}>
                   <button class="cdot big" style={{ background: cal.color }} title="Change color" onClick={() => persist({ ...c(), calendars: c().calendars.map((x, j) => (j === i() ? { ...x, color: cycle(x.color) } : x)) })} />
-                  <input class="input grow" value={cal.name} onChange={(e) => persist({ ...c(), calendars: c().calendars.map((x, j) => (j === i() ? { ...x, name: e.currentTarget.value } : x)) })} />
+                  <input class="input grow" value={cal.name} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} onChange={async (e) => {
+                    const el = e.currentTarget, name = el.value.trim();
+                    if (!name || name === cal.name) { el.value = cal.name; return; }
+                    try {
+                      const before = cal.name;
+                      setCfg(await api.calRename(before, name)); bump();
+                      // a hidden calendar stays hidden under its new name
+                      const p = loadPrefs();
+                      if (p.hidden.includes(`local:${before}`)) localStorage.setItem(PREFS_KEY, JSON.stringify({ ...p, hidden: p.hidden.map((h) => (h === `local:${before}` ? `local:${name}` : h)) })); toast(`Renamed to “${name}”. Its events moved with it.`); }
+                    catch (err) { el.value = cal.name; fail(err); }
+                  }} />
                   <Show when={c().calendars.length > 1}><button class="icon-btn" title="Remove (events keep their files)" onClick={() => persist({ ...c(), calendars: c().calendars.filter((_, j) => j !== i()) })}><G c="✕" /></button></Show>
                 </div>
               )}

@@ -279,6 +279,51 @@ impl Default for Config {
     }
 }
 
+/// Rename one of your calendars and move its events with it: every event file
+/// in that calendar gets the new name, and a linked Google calendar follows.
+/// Returns the saved config and how many event files changed.
+pub fn rename_calendar(v: &Vault, old: &str, new: &str) -> Result<(Config, usize)> {
+    let new = new.trim();
+    if new.is_empty() {
+        bail!("Give the calendar a name");
+    }
+    let mut cfg = config(v);
+    if old == new {
+        return Ok((cfg, 0));
+    }
+    if cfg.calendars.iter().any(|c| c.name != old && c.name.eq_ignore_ascii_case(new)) {
+        bail!("There's already a calendar called “{new}”");
+    }
+    let Some(cal) = cfg.calendars.iter_mut().find(|c| c.name == old) else { bail!("No calendar called “{old}”") };
+    cal.name = new.to_string();
+    let cfg = save_config(v, &cfg)?;
+    let paths: Vec<String> = {
+        let db = v.db();
+        let mut st = db.prepare("SELECT path FROM files WHERE module = 'event'")?;
+        let r = st.query_map([], |r| r.get(0))?.flatten().collect();
+        r
+    };
+    let mut moved = 0;
+    for path in paths {
+        let Some(src) = v.read(&path) else { continue };
+        let mut doc = markdown::parse(&src);
+        if markdown::get_str(&doc.fm, "calendar").as_deref() != Some(old) {
+            continue;
+        }
+        markdown::set(&mut doc.fm, "calendar", markdown::str_val(new));
+        v.write(&path, &markdown::render(&doc))?;
+        moved += 1;
+    }
+    let mut g = crate::google::settings(v);
+    if g.calendars.iter().any(|c| c.local == old) {
+        for c in g.calendars.iter_mut().filter(|c| c.local == old) {
+            c.local = new.to_string();
+        }
+        crate::google::write_settings(v, &g)?;
+    }
+    Ok((cfg, moved))
+}
+
 pub fn config(v: &Vault) -> Config {
     v.read_json("calendars.json").and_then(|j| serde_json::from_value(j).ok()).unwrap_or_default()
 }
@@ -867,6 +912,22 @@ BEGIN:VEVENT\r\nUID:d4\r\nSUMMARY:Cancelled thing\r\nSTATUS:CANCELLED\r\nDTSTART
         assert!(evs[3].all_day);
         assert_eq!(parse_duration("PT1H30M"), Some(Duration::minutes(90)));
         assert_eq!(parse_duration("P1DT2H"), Some(Duration::hours(26)));
+    }
+
+    #[test]
+    fn renaming_a_calendar_moves_its_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        save(&v, &Event { title: "Lecture".into(), date: "2026-12-14".into(), all_day: true, calendar: "Uni".into(), ..Default::default() }).unwrap();
+        save(&v, &Event { title: "Gym".into(), date: "2026-12-14".into(), all_day: true, calendar: "Personal".into(), ..Default::default() }).unwrap();
+        let (cfg, n) = rename_calendar(&v, "Uni", "University").unwrap();
+        assert_eq!(n, 1);
+        assert!(cfg.calendars.iter().any(|c| c.name == "University") && !cfg.calendars.iter().any(|c| c.name == "Uni"));
+        let evs = events(&v, "2026-12-14", "2026-12-14").unwrap();
+        assert_eq!(evs.iter().find(|e| e.title == "Lecture").unwrap().calendar, "University");
+        assert_eq!(evs.iter().find(|e| e.title == "Gym").unwrap().calendar, "Personal");
+        assert!(rename_calendar(&v, "Personal", "university").is_err(), "names stay unique");
+        assert!(rename_calendar(&v, "Personal", "  ").is_err());
     }
 
     #[test]

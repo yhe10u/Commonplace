@@ -104,7 +104,7 @@ pub fn settings(v: &Vault) -> Settings {
     v.read_json("google.json").and_then(|j| serde_json::from_value(j).ok()).unwrap_or_default()
 }
 
-fn write_settings(v: &Vault, s: &Settings) -> Result<()> {
+pub(crate) fn write_settings(v: &Vault, s: &Settings) -> Result<()> {
     v.write_json("google.json", &serde_json::to_value(s)?)
 }
 

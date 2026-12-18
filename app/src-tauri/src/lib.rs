@@ -645,6 +645,11 @@ fn calendar_config_save(state: State<AppState>, config: calendar::Config) -> Res
     calendar::save_config(&*state.vault()?, &config).map_err(err)
 }
 
+#[tauri::command]
+fn calendar_rename(state: State<AppState>, old: String, new: String) -> Res<calendar::Config> {
+    calendar::rename_calendar(&*state.vault()?, &old, &new).map(|(c, _)| c).map_err(err)
+}
+
 /// Downloads subscriptions on a background thread so the window stays responsive.
 #[tauri::command]
 async fn calendar_sync(state: State<'_, AppState>, id: Option<String>) -> Res<Vec<calendar::SyncResult>> {
@@ -1116,6 +1121,7 @@ pub fn run() {
             calendar_layers,
             calendar_config,
             calendar_config_save,
+            calendar_rename,
             calendar_sync,
             google_status,
             google_connect,
