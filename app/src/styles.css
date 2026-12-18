@@ -959,7 +959,7 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .rd-empty { font-style: italic }
 
 /* ---------- quiet counters under page titles ---------- */
-.counts { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .6em; margin-top: 5px; font: 12.5px/1.4 var(--sans); letter-spacing: .015em; color: var(--faint); font-variant-numeric: tabular-nums }
+.counts { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .6em; margin-top: 5px; font: 12.5px/1.4 var(--sans); letter-spacing: .015em; color: color-mix(in srgb, var(--muted) 72%, var(--faint)); font-variant-numeric: tabular-nums }
 .counts b { font-weight: 600; color: var(--muted) }
 .counts i { font-style: normal; opacity: .45 }
 
