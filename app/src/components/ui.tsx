@@ -153,7 +153,7 @@ export function MiniCalendar(p: { selected?: string; marks?: Set<string>; onPick
 }
 
 // ---------- heatmap (weeks as columns, Monday on top) ----------
-export function Heatmap(p: { days: HeatDay[]; color?: string; cell?: number; onPick?: (d: string) => void; label?: (d: HeatDay) => string }) {
+export function Heatmap(p: { days: HeatDay[]; color?: string; cell?: number; fit?: boolean; onPick?: (d: string) => void; label?: (d: HeatDay) => string }) {
   const cell = () => p.cell ?? 11;
   const gap = 2.5;
   const layout = createMemo(() => {
@@ -166,6 +166,43 @@ export function Heatmap(p: { days: HeatDay[]; color?: string; cell?: number; onP
   const fill = (r: number | null) =>
     r == null ? "var(--line)" : r === 0 ? "color-mix(in srgb, var(--line2) 70%, transparent)" :
       `color-mix(in srgb, ${p.color ?? "var(--green)"} ${Math.round(25 + r * 75)}%, transparent)`;
+  // fit: fill the whole box; cells stretch to the space instead of leaving blank room
+  const [box, setBox] = createSignal({ w: 0, h: 0 });
+  let host: HTMLDivElement | undefined;
+  onMount(() => {
+    if (!p.fit || !host) return;
+    const ro = new ResizeObserver(() => setBox({ w: host!.clientWidth, h: host!.clientHeight }));
+    ro.observe(host);
+    onCleanup(() => ro.disconnect());
+  });
+  if (p.fit) {
+    return (
+      <div ref={host} style={{ width: "100%", height: "100%", "min-height": "40px" }}>
+        <Show when={box().w > 0 && layout().weeks > 0}>
+          {(() => {
+            const cw = () => (box().w - gap * (layout().weeks - 1)) / layout().weeks;
+            const ch = () => (box().h - gap * 6) / 7;
+            return (
+              <svg width={box().w} height={box().h} style={{ display: "block" }}>
+                <For each={layout().cells}>
+                  {(c) => (
+                    <rect
+                      x={c.col * (cw() + gap)} y={c.row * (ch() + gap)} width={Math.max(cw(), 2)} height={Math.max(ch(), 2)} rx={Math.min(2.5, cw() / 3, ch() / 3)}
+                      fill={fill(c.d.ratio)}
+                      style={{ cursor: p.onPick ? "pointer" : "default" }}
+                      onClick={() => p.onPick?.(c.d.date)}
+                    >
+                      <title>{p.label ? p.label(c.d) : `${shortDate(c.d.date)}: ${c.d.ratio == null ? "nothing due" : Math.round(c.d.ratio * 100) + "%"}`}</title>
+                    </rect>
+                  )}
+                </For>
+              </svg>
+            );
+          })()}
+        </Show>
+      </div>
+    );
+  }
   return (
     <svg
       viewBox={`0 0 ${layout().weeks * (cell() + gap)} ${7 * (cell() + gap)}`}

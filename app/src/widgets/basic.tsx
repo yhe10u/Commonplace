@@ -179,7 +179,7 @@ export function HeatmapWidget(p: WidgetProps) {
     <>
       <div class="w-h"><span class="t">{p.widget.config.title || "Habit consistency · last 12 months"}</span><span class="more">all habits</span></div>
       <div class="w-body" style={{ overflow: "hidden" }}>
-        <Show when={days()}><Heatmap days={days()!} onPick={(d) => openJournal(d)} /></Show>
+        <Show when={days()}><Heatmap fit days={days()!} onPick={(d) => openJournal(d)} /></Show>
       </div>
       <HeatLegend />
     </>
