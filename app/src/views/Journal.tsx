@@ -2,10 +2,12 @@
 // file's frontmatter; the body is free Markdown with [[links]].
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { Ico } from "../components/Icon";
+import Reader, { ReadToggle, type ReaderApi } from "../components/Reader";
 import { api, type Entry, type EntrySummary, type Related, type Template } from "../lib/api";
 import { addDays, dateWithYear, distance, isoWeek, longDate, MONTHS, MOODS, parse, relative, shortDate, today, weekStart } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, openJournal, route, toast } from "../lib/store";
 import Editor from "../components/Editor";
+import { readerOn, setReaderOn } from "../lib/store";
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
 import TemplateEditor from "../components/TemplateEditor";
@@ -69,6 +71,8 @@ export default function Journal() {
   let dirty = false;
   let timer: number | undefined;
   let editorApi: { insert: (t: string) => void; focus: () => void; reveal: (a: string) => boolean } | undefined;
+  let readerApi: ReaderApi | undefined;
+  const reveal = (a: string) => (readerOn() ? readerApi?.reveal(a) : editorApi?.reveal(a));
 
   // ---------- load & save ----------
   // an unsaved day is only written once it holds something of yours: picking a
@@ -116,7 +120,7 @@ export default function Journal() {
       setEditorKey(`${d}:${Date.now()}`);
       setCalMonth(d);
       const anchor = route().anchor;
-      if (anchor) setTimeout(() => editorApi?.reveal(anchor), 60);
+      if (anchor) setTimeout(() => reveal(anchor), 60);
     } catch (err) { fail(err); }
   };
   createEffect(on(date, (d) => load(d)));
@@ -416,7 +420,8 @@ export default function Journal() {
                 <div class="jdate">
                   {longDate(e().date)} · Week {isoWeek(e().date)}
                   <Show when={e().date !== today()}><span class="faint" style={{ "text-transform": "none", "letter-spacing": 0, "font-weight": 400 }}>({relative(e().date)})</span></Show>
-                  <button class="icon-btn spacer" title="More" onClick={(ev) => openMenu(ev, [
+                  <ReadToggle class="spacer" />
+                  <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
                     { label: "Show file in Finder", icon: "📁", action: () => e().exists ? api.reveal(e().path) : toast("Not saved yet") },
                     { label: "Copy link to this day", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${e().date}]]`) },
                     { sep: true, label: "" },
@@ -454,6 +459,10 @@ export default function Journal() {
                     <button class="btn ghost sm" onClick={() => go("habits", { date: e().date })}>log habits →</button>
                   </span>
                 </div>
+                <Show when={readerOn()}>
+                  <Reader value={e().body} onFollow={followLink} onEdit={() => setReaderOn(false)} ref={(a) => (readerApi = a)} empty="Nothing written for this day." />
+                </Show>
+                <div style={{ display: readerOn() ? "none" : "block" }}>
                 <Editor
                   toolbar
                   value={e().body}
@@ -464,6 +473,7 @@ export default function Journal() {
                   placeholder="Write about your day. Type [[ to link a day or a habit."
                   ref={(a) => (editorApi = a)}
                 />
+                </div>
                 <div class="jfoot">
                   <span>{words()} words</span>
                   <span>{status() === "saving" ? "Saving…" : status() === "unsaved" ? "Editing…" : status() === "saved" ? "✓ Saved" : "Not saved yet: start typing"}</span>

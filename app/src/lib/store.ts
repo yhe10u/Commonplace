@@ -157,3 +157,11 @@ export const setSideMode = (m: SideMode) => { setSideModeSignal(m); localStorage
 /** The formatting bar above the editor in Journal, Notes and collection pages. */
 export const [showToolbar, setShowToolbarSignal] = createSignal(localStorage.getItem("ltms-toolbar") !== "off");
 export const setShowToolbar = (on: boolean) => { setShowToolbarSignal(on); localStorage.setItem("ltms-toolbar", on ? "on" : "off"); };
+
+/** Reader view: notes and journal pages shown as clean, rendered text instead of the editor. */
+export const [readerOn, setReaderOnSignal] = createSignal(localStorage.getItem("ltms-reader") === "on");
+export const setReaderOn = (on: boolean) => { setReaderOnSignal(on); localStorage.setItem("ltms-reader", on ? "on" : "off"); };
+export type ReaderSize = "sm" | "md" | "lg";
+const rs = localStorage.getItem("ltms-reader-size");
+export const [readerSize, setReaderSizeSignal] = createSignal<ReaderSize>(rs === "sm" || rs === "lg" ? rs : "md");
+export const setReaderSize = (s: ReaderSize) => { setReaderSizeSignal(s); localStorage.setItem("ltms-reader-size", s); };

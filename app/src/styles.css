@@ -910,3 +910,50 @@ body.capture-body { background: var(--panel) }
 .icon-style .chip { display: inline-flex; align-items: center; gap: 4px }
 
 .gdate { font-size: 12.5px; color: var(--text); font-variant-numeric: tabular-nums; min-width: 8.5em }
+
+/* ---------- reader view ---------- */
+.rd-toggle { display: inline-flex; align-items: center; gap: 8px }
+.rd-size button { line-height: 1; padding: 3px 8px; font-family: var(--serif) }
+.reader { max-width: 40rem; margin: 18px auto 28px; font-family: var(--serif); color: var(--body); user-select: text; cursor: text }
+.reader.rd-sm { font-size: 16px } .reader.rd-md { font-size: 18.5px } .reader.rd-lg { font-size: 21px }
+.reader { line-height: 1.78 }
+.rd-body > * + * { margin-top: 1.05em }
+.reader h1, .reader h2, .reader h3, .reader h4, .reader h5, .reader h6 { color: var(--text); font-weight: 600; line-height: 1.25; margin-top: 1.7em }
+.reader h1 { font-size: 1.7em } .reader h2 { font-size: 1.38em } .reader h3 { font-size: 1.15em }
+.reader h4, .reader h5, .reader h6 { font-size: 1em; text-transform: uppercase; letter-spacing: .06em; color: var(--muted) }
+.rd-body > h1:first-child, .rd-body > h2:first-child, .rd-body > h3:first-child { margin-top: 0 }
+.reader strong { color: var(--text) }
+.reader a, .reader .wl { color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; text-decoration-thickness: 1px; cursor: pointer }
+.reader a:hover { text-decoration-color: var(--text) }
+.reader .wl { text-decoration-style: dotted; text-decoration-color: var(--muted) }
+.reader mark { background: color-mix(in srgb, var(--amber, #e8a25c) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 2px }
+.reader code { font: 0.86em var(--mono); background: var(--inset); border-radius: 5px; padding: .1em .35em }
+.reader pre { background: var(--inset); border-radius: 10px; padding: 14px 16px; overflow-x: auto; line-height: 1.55 }
+.reader pre code { background: none; padding: 0; font-size: .82em }
+.reader blockquote { font-style: italic; color: var(--muted); background: var(--inset); border-radius: 10px; padding: .75em 1.1em }
+.reader blockquote > * + * { margin-top: .7em }
+.reader hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0 }
+.reader ul, .reader ol { padding-left: 1.5em }
+.reader li + li { margin-top: .3em }
+.reader li > ul, .reader li > ol { margin-top: .3em }
+.reader li.task { list-style: none; margin-left: -1.5em; display: flex; gap: .6em; align-items: baseline }
+.rd-check { width: .8em; height: .8em; border: 1.5px solid var(--line2); border-radius: 3px; flex: none; position: relative; top: .08em }
+.rd-check.done { background: var(--text); border-color: var(--text) }
+.rd-check.done::after { content: ""; position: absolute; left: .2em; top: .02em; width: .22em; height: .42em; border: solid var(--bg); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
+li.task.done > span:last-child { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--line2) }
+.reader img { max-width: 100%; border-radius: 8px }
+.rd-tag { color: var(--muted); font-size: .88em }
+.reader sup.fnref a { text-decoration: none; font-size: .78em; padding: 0 1px }
+.rd-fn { font-size: .86em; color: var(--muted); margin-top: 2.2em }
+.rd-fn hr { margin: 0 0 1em }
+.rd-fn .fnback { text-decoration: none; margin-left: .3em }
+.rd-table { overflow-x: auto }
+.reader table { border-collapse: collapse; font-size: .92em; min-width: 50% }
+.reader th, .reader td { text-align: left; padding: .45em .8em; border-bottom: 1px solid var(--line) }
+.reader th { font: 600 .74em var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--faint) }
+.rd-embed { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: .94em }
+.rd-embed-h { padding: .4em .9em; font: 600 .78em var(--sans); color: var(--muted); background: var(--card2); cursor: pointer; letter-spacing: .03em }
+.rd-embed-b { padding: .7em .95em }
+.rd-embed-b > * + * { margin-top: .7em }
+.rd-meta { margin-top: 2.4em; font: 12px var(--sans) }
+.rd-empty { font-style: italic }

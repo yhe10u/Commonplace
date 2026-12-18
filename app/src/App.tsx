@@ -2,7 +2,7 @@ import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch, type JSX }
 import { Motion } from "solid-motionone";
 import { api } from "./lib/api";
 import {
-  applyTheme, builderFor, captureOpen, fail, logMediaOpen, setLogMediaOpen, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setSideMode, setVault, sideMode, startWatching, vault,
+  applyTheme, builderFor, captureOpen, fail, logMediaOpen, setLogMediaOpen, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setSideMode, setVault, sideMode, startWatching, vault, readerOn, setReaderOn,
 } from "./lib/store";
 import Sidebar from "./components/Sidebar";
 import Palette from "./components/Palette";
@@ -70,6 +70,7 @@ export default function App() {
     }
     if (!vault() || !e.metaKey) return;
     const k = e.key.toLowerCase();
+    if (e.altKey && e.code === "KeyR") { e.preventDefault(); setReaderOn(!readerOn()); return; }
     if (k === "k") { e.preventDefault(); setPaletteOpen(!paletteOpen()); }
     else if (k === "j") { e.preventDefault(); openJournal(); }
     else if (k === "\\") { e.preventDefault(); setSideMode(sideMode() === "open" ? "collapsed" : "open"); }

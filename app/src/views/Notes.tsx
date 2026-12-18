@@ -7,6 +7,8 @@ import {
   bump, dataVersion, externalChange, fail, followLink, openJournal, openHabit, openNote, route, setCaptureOpen, setRoute, toast,
 } from "../lib/store";
 import Editor from "../components/Editor";
+import Reader, { ReadToggle, type ReaderApi } from "../components/Reader";
+import { readerOn, setReaderOn } from "../lib/store";
 import LocalGraph, { GRAPH_LEGEND, kindColor } from "../components/Graph";
 import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
@@ -97,6 +99,8 @@ export default function Notes() {
   let dirty = false;
   let timer: number | undefined;
   let editorApi: { insert: (t: string) => void; reveal: (a: string) => boolean } | undefined;
+  let readerApi: ReaderApi | undefined;
+  const reveal = (a: string) => (readerOn() ? readerApi?.reveal(a) : editorApi?.reveal(a));
 
   // ---------- load & save ----------
   const flush = async () => {
@@ -136,7 +140,7 @@ export default function Notes() {
       setEditorKey(`${path}:${Date.now()}`);
       // arrived through [[Note#^block]] or [[Note#Heading]]: jump there
       const anchor = route().anchor;
-      if (anchor) setTimeout(() => { if (!editorApi?.reveal(anchor)) toast("That paragraph or heading isn't in this note anymore"); }, 60);
+      if (anchor) setTimeout(() => { if (!reveal(anchor)) toast("That paragraph or heading isn't in this note anymore"); }, 60);
     } catch (e) {
       setNote(null);
       fail(e);
@@ -145,7 +149,7 @@ export default function Notes() {
   // reload only when the route points at a different file than the one open
   createEffect(on(() => [route().note, route().anchor] as const, ([p, a]) => {
     if (p !== note()?.path) load(p);
-    else if (a) editorApi?.reveal(a);
+    else if (a) reveal(a);
   }));
   onCleanup(() => { flush(); });
 
@@ -595,7 +599,8 @@ export default function Notes() {
                   <button class="nf-chip" title="Move to another folder" onClick={(e) => moveMenu(e.clientX, e.clientY, n().path)}>
                     <Folder size={13} /> {folderOf(n().path).replace(/\//g, " / ") || "Top level"}
                   </button>
-                  <button class="icon-btn spacer" title="More" onClick={(ev) => openMenu(ev, [
+                  <ReadToggle class="spacer" />
+                  <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
                     { label: "Continue this thought…", icon: "↳", action: continueThought },
                     { label: "Move to folder…", icon: "→", action: () => moveMenu(ev.clientX, ev.clientY, n().path) },
                     { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${n().title}]]`) },
@@ -636,6 +641,10 @@ export default function Notes() {
                     <span class="pv"><input class="tag-input" style={{ width: "100%" }} placeholder="Book, article, video, URL…" value={n().source} onInput={(e) => change({ source: e.currentTarget.value })} /></span>
                   </Show>
                 </div>
+                <Show when={readerOn()}>
+                  <Reader value={n().body} onFollow={followLink} onEdit={() => setReaderOn(false)} ref={(a) => (readerApi = a)} />
+                </Show>
+                <div style={{ display: readerOn() ? "none" : "block" }}>
                 <Editor
                   toolbar
                   value={n().body}
@@ -646,6 +655,7 @@ export default function Notes() {
                   ref={(a) => (editorApi = a)}
                   placeholder="Write one idea in your own words. Type [[ to link another note, a day, or a habit. Right-click a paragraph to copy a link to it; ![[Note]] on its own line shows a note inline."
                 />
+                </div>
                 <div class="jfoot">
                   <span>{words()} words</span>
                   <span>{status()}</span>
