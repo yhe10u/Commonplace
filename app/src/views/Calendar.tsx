@@ -596,7 +596,7 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
   const color = () => cfg()?.calendars.find((c) => c.name === e().calendar)?.color ?? "var(--data, var(--accent))";
 
   return (
-    <Modal title={<><span class="cdot" style={{ background: ro() ? p.ev!.color : color() }} />{ro() ? p.ev!.title : p.ev ? "Edit event" : "New event"}</>} onClose={p.onClose} width={480}>
+    <Modal title={<><span class="cdot" style={{ background: ro() ? p.ev!.color : e().color || color() }} />{ro() ? p.ev!.title : p.ev ? "Edit event" : "New event"}</>} onClose={p.onClose} width={480}>
       <Show when={!ro()} fallback={
         <div class="ro-event">
           <p><b>{shortDate(p.ev!.date)}</b>{p.ev!.endDate ? ` – ${shortDate(p.ev!.endDate)}` : ""} {p.ev!.allDay ? "— all day" : `— ${p.ev!.start} – ${p.ev!.end}`}</p>
@@ -666,6 +666,12 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
             </select>
           </label>
           <label class="field grow" style={{ margin: 0 }}><span>Location</span><input value={e().location ?? ""} placeholder="Optional" onInput={(x) => set({ location: x.currentTarget.value })} /></label>
+        </div>
+        <div class="field"><span>Color</span>
+          <div class="ev-colors">
+            <button class="ev-sw cal" classList={{ on: !e().color }} style={{ "--c": color() }} title={`Same as ${e().calendar || "its calendar"}`} onClick={() => set({ color: "" })}><i />{e().calendar || "Calendar"}</button>
+            <For each={COLORS}>{(c) => <button class="ev-sw" classList={{ on: e().color === c }} style={{ "--c": c }} title={c} aria-label={`Color ${c}`} onClick={() => set({ color: c })}><i /></button>}</For>
+          </div>
         </div>
         <label class="field"><span>Notes</span><textarea class="notes-area" style={{ "min-height": "70px" }} value={e().notes ?? ""} onKeyDown={tabIndent} onInput={(x) => set({ notes: x.currentTarget.value })} placeholder="Markdown. Type [[ in the file to link notes." /></label>
         <div class="foot">

@@ -564,6 +564,10 @@ pub fn save(v: &Vault, e: &Event) -> Result<Event> {
     markdown::set(fm, "repeat", sv(e.repeat.as_deref().unwrap_or("")));
     markdown::set(fm, "calendar", sv(&e.calendar));
     markdown::set(fm, "location", sv(&e.location));
+    // its own colour, or none to follow its calendar's
+    let color = e.color.trim();
+    let ok = color.len() == 7 && color.starts_with('#') && color[1..].chars().all(|c| c.is_ascii_hexdigit());
+    markdown::set(fm, "color", sv(if ok { color } else { "" }));
     if let Some(n) = &e.notes {
         doc.body = n.clone();
     }
@@ -912,6 +916,23 @@ BEGIN:VEVENT\r\nUID:d4\r\nSUMMARY:Cancelled thing\r\nSTATUS:CANCELLED\r\nDTSTART
         assert!(evs[3].all_day);
         assert_eq!(parse_duration("PT1H30M"), Some(Duration::minutes(90)));
         assert_eq!(parse_duration("P1DT2H"), Some(Duration::hours(26)));
+    }
+
+    #[test]
+    fn an_event_can_have_its_own_color() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let e = save(&v, &Event { title: "Exam".into(), date: "2026-12-14".into(), all_day: true, calendar: "Uni".into(), color: "#e87a8f".into(), ..Default::default() }).unwrap();
+        assert_eq!(e.color, "#e87a8f");
+        let evs = events(&v, "2026-12-14", "2026-12-14").unwrap();
+        assert_eq!(evs.iter().find(|x| x.title == "Exam").unwrap().color, "#e87a8f");
+        // clearing it falls back to the calendar's colour; junk is ignored
+        let e = save(&v, &Event { color: "".into(), ..e }).unwrap();
+        assert_eq!(e.color, "");
+        let cal = config(&v).calendars.into_iter().find(|c| c.name == "Uni").unwrap().color;
+        assert_eq!(events(&v, "2026-12-14", "2026-12-14").unwrap().iter().find(|x| x.title == "Exam").unwrap().color, cal);
+        let e = save(&v, &Event { color: "red; x".into(), ..e }).unwrap();
+        assert_eq!(e.color, "");
     }
 
     #[test]

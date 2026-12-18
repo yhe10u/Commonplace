@@ -1122,3 +1122,10 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .w-tl .tv-lab { font-size: 12px }
 .w-tl .tv-track { height: 26px }
 .w-tl .tv-bar { top: 5px; height: 16px; line-height: 14px }
+/* event colour: follow the calendar, or pick one */
+.ev-colors { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.ev-sw { display: inline-flex; align-items: center; gap: 6px; height: 26px; min-width: 26px; padding: 0 5px; border-radius: 8px; border: 1px solid transparent; justify-content: center }
+.ev-sw i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); display: block }
+.ev-sw.cal { border-color: var(--line); padding: 0 9px 0 6px; font-size: 12px; color: var(--muted) }
+.ev-sw:hover { border-color: var(--line2) }
+.ev-sw.on { border-color: var(--text) }
