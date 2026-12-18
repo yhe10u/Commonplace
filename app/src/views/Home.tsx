@@ -1,6 +1,6 @@
 // Home: a 12-column grid of widgets. In edit mode, drag to move, drag the corner
 // to resize, and add or remove widgets. The layout is saved to .ltms/layouts/home.json.
-import { type Component, createEffect, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { type Component, createEffect, createResource, createSignal, For, on, onCleanup, Show, untrack } from "solid-js";
 import { Counts } from "../components/Counts";
 import { Dynamic } from "solid-js/web";
 import { api, type Layout, type Widget } from "../lib/api";
@@ -120,6 +120,52 @@ export default function Home() {
 
   const updateConfig = (id: string, config: Record<string, any>) =>
     commit(layout()!.widgets.map((w) => (w.id === id ? { ...w, config } : w)), true);
+
+  // ---------- smooth moves, resizes and arrivals (FLIP) ----------
+  // Grid placement can't be animated by CSS, so after each layout change we
+  // animate every widget from where it was (or visibly is, if mid-flight) to where it now is.
+  const prevPos = new Map<string, { x: number; y: number; w: number; h: number }>();
+  createEffect(() => {
+    const l = layout();
+    if (!l || !grid) return;
+    const ws = l.widgets.map((w) => ({ id: w.id, x: w.x, y: w.y, w: w.w, h: w.h }));
+    const skip = untrack(dragId);
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const g = grid.getBoundingClientRect();
+    const cw = (g.width - GAP * (COLS - 1)) / COLS + GAP, rh = ROW + GAP;
+    const box = (w: { x: number; y: number; w: number; h: number }) => ({ l: w.x * cw, t: w.y * rh, w: w.w * cw - GAP, h: w.h * rh - GAP });
+    const ease = "cubic-bezier(.2,.8,.2,1)";
+    let n = 0;
+    for (const w of ws) {
+      const el = document.getElementById(w.id);
+      const p = prevPos.get(w.id);
+      if (!el || reduce) continue;
+      if (!p) {
+        el.animate(
+          [{ opacity: 0, transform: "translateY(10px) scale(.97)" }, { opacity: 1, transform: "none" }],
+          { duration: 420, delay: Math.min(n++, 14) * 32, easing: ease, fill: "backwards" },
+        );
+        continue;
+      }
+      if (w.id === skip || (p.x === w.x && p.y === w.y && p.w === w.w && p.h === w.h)) continue;
+      const b = box(w);
+      let a = box(p);
+      if (el.getAnimations().length) {
+        const r = el.getBoundingClientRect();
+        a = { l: r.left - g.left, t: r.top - g.top, w: r.width, h: r.height };
+      }
+      el.getAnimations().forEach((x) => x.cancel());
+      el.animate(
+        [
+          { transform: `translate(${a.l - b.l}px, ${a.t - b.t}px)`, width: `${a.w}px`, height: `${a.h}px` },
+          { transform: "translate(0, 0)", width: `${b.w}px`, height: `${b.h}px` },
+        ],
+        { duration: skip ? 240 : 420, easing: ease },
+      );
+    }
+    prevPos.clear();
+    ws.forEach((w) => prevPos.set(w.id, w));
+  });
 
   // ---------- drag & resize ----------
   const cell = () => {

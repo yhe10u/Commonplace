@@ -980,3 +980,30 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .sc-row .sc-k { display: inline-flex; gap: 3px }
 .sc-row kbd { min-width: 20px; text-align: center; padding: 1px 5px; font: 12px var(--sans); color: var(--muted); background: var(--card2); border-color: var(--line2) }
 .sc-row .sc-note { color: var(--faint); font-size: 12px }
+
+/* ================= motion ================= */
+:root { --ease: cubic-bezier(.2, .8, .2, 1) }
+:where(button, a, input, select, textarea, [role="button"], summary, label) {
+  transition: background-color .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), box-shadow .18s var(--ease), opacity .18s var(--ease), transform .18s var(--ease);
+}
+:where(.btn, .icon-btn, .chip, .seg button, .days-row button, .emoji-row button):active { transform: scale(.97) }
+.view { animation: view-in .32s var(--ease); transition: padding-right .28s var(--ease) }
+@keyframes view-in { from { opacity: 0 } }
+.overlay { animation: fade .2s var(--ease) }
+.modal { animation: pop .26s var(--ease) }
+@keyframes pop { from { opacity: 0; transform: scale(.96) translateY(8px) } }
+.add-panel { animation: slide .32s var(--ease) }
+.rpanel { animation: slide .32s var(--ease) }
+@keyframes slide { from { transform: translateX(36px); opacity: 0 } }
+.ctx, .num-pop, .palette { animation: pop .18s var(--ease) }
+.w { transition: background-color .2s, border-color .2s, color .2s, box-shadow .25s var(--ease), outline-color .2s, opacity .2s }
+.editing .w.dragging { transition: box-shadow .2s var(--ease), opacity .2s }
+.hpv-w { animation: hpv-in .38s var(--ease) backwards }
+.hpv-w:nth-child(2) { animation-delay: .03s } .hpv-w:nth-child(3) { animation-delay: .06s } .hpv-w:nth-child(4) { animation-delay: .09s }
+.hpv-w:nth-child(5) { animation-delay: .12s } .hpv-w:nth-child(6) { animation-delay: .15s } .hpv-w:nth-child(7) { animation-delay: .18s }
+.hpv-w:nth-child(n+8) { animation-delay: .21s }
+@keyframes hpv-in { from { opacity: 0; transform: scale(.94) } }
+.prog i, .hbar .track i { transition: width .5s var(--ease) }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important }
+}
