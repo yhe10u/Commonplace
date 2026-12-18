@@ -314,7 +314,7 @@ export default function Journal() {
   return (
     <section class="view" style={{ "padding-bottom": "0" }}>
       <div class="top">
-        <div><h1>Journal</h1><Counts items={[[stats()?.entries ?? 0, "entry|entries"], [stats()?.words ?? 0, "word|words"]]} /></div>
+        <div><h1>Journal</h1><Counts items={[[stats()?.entries ?? 0, "entry|entries"]]} /></div>
         <div class="acts">
           <div class="jlayout">
             <button class={`btn ${layoutOpen() ? "on" : ""}`} title="Choose what shows on this page" onClick={() => setLayoutOpen(!layoutOpen())}><G c="▥" /> Layout</button>
