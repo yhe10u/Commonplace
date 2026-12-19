@@ -62,6 +62,7 @@ fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool, r
     let was_empty = !crate::vault::is_vault(&path);
     let v = Arc::new(Vault::open(path).map_err(err)?);
     seed::ensure_defaults(&v).map_err(err)?;
+    modules::add_synopsis_field(&v).map_err(err)?;
     if sample && was_empty {
         let today = chrono::Local::now().date_naive();
         seed::sample_data(&v, today).map_err(err)?;
