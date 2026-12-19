@@ -37,6 +37,12 @@ pub struct Note {
     pub updated: i64,
     #[serde(default)]
     pub body: String,
+    /// "" for an ordinary note, "global" when the body is encrypted.
+    #[serde(default)]
+    pub lock: String,
+    /// False when the note is locked and the vault is not unlocked: `body` is empty then.
+    #[serde(default)]
+    pub readable: bool,
 }
 
 fn default_kind() -> String {
@@ -56,6 +62,8 @@ pub struct NoteSummary {
     pub created: String,
     pub excerpt: String,
     pub links_in: i64,
+    /// The body is encrypted: no excerpt, not searchable.
+    pub locked: bool,
 }
 
 fn kind_of(fm: &serde_json::Value) -> String {
@@ -102,7 +110,7 @@ pub fn list(v: &Vault, kind: Option<&str>, tag: Option<&str>) -> Result<Vec<Note
         let created = Some(str_of(&fm, "created")).filter(|c| !c.is_empty()).unwrap_or_else(|| {
             chrono::DateTime::from_timestamp(mtime, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string()).unwrap_or_default()
         });
-        out.push(NoteSummary { path, title, kind: k, seq: str_of(&fm, "seq"), tags, updated: mtime, created, excerpt: markdown::excerpt(&body, 140), links_in: inbound });
+        out.push(NoteSummary { path, title, kind: k, seq: str_of(&fm, "seq"), tags, updated: mtime, created, excerpt: markdown::excerpt(&body, 140), links_in: inbound, locked: !str_of(&fm, "locked").is_empty() });
     }
     Ok(out)
 }
@@ -160,6 +168,8 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
     let doc = markdown::parse(&src);
     let fm = markdown::fm_to_json(&doc.fm);
     let updated = v.db().query_row("SELECT mtime FROM files WHERE path=?1", [path], |r| r.get(0)).unwrap_or(0);
+    let (body, readable) = crate::lock::read_body(&doc);
+    let lock = if crate::seal::Sealed::looks_sealed(&doc.body) { "global".to_string() } else { String::new() };
     Ok(Note {
         id: str_of(&fm, "id"),
         path: path.into(),
@@ -171,11 +181,13 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
         seq: str_of(&fm, "seq"),
         created: str_of(&fm, "created"),
         updated,
-        body: doc.body,
+        body,
+        lock,
+        readable,
     })
 }
 
-fn now_id() -> String {
+pub fn now_id() -> String {
     chrono::Local::now().format("%Y%m%d%H%M%S").to_string()
 }
 
@@ -261,6 +273,11 @@ fn write_note(v: &Vault, rel: &str, n: &Note) -> Result<()> {
         let created = if n.created.is_empty() { chrono::Local::now().format("%Y-%m-%d").to_string() } else { n.created.clone() };
         markdown::set(fm, "created", Value::String(created));
     }
+    if crate::seal::Sealed::looks_sealed(&doc.body) {
+        // a locked note stays locked: the new text is sealed under the same key
+        doc.body = crate::lock::seal_for_save(&doc, &n.body)?;
+        return v.write_unchecked(rel, &markdown::render(&doc));
+    }
     doc.body = n.body.clone();
     v.write(rel, &markdown::render(&doc))
 }
@@ -283,6 +300,9 @@ pub fn create_in(v: &Vault, folder: &str, title: &str, kind: &str, body: &str, s
 pub fn save(v: &Vault, n: &Note) -> Result<Note> {
     if !v.abs(&n.path).exists() {
         bail!("This note no longer exists on disk");
+    }
+    if crate::lock::is_sealed_file(v, &n.path) && !crate::lock::is_unlocked() {
+        bail!("This note is locked. Unlock it first.");
     }
     let old_title = journal::stem(&n.path);
     let new_title = n.title.trim();
@@ -692,6 +712,7 @@ pub fn related(v: &Vault, path: &str) -> Result<Vec<NoteSummary>> {
                 created: str_of(&fm, "created"),
                 excerpt: markdown::excerpt(&body, 100),
                 links_in: 0,
+                locked: !str_of(&fm, "locked").is_empty(),
                 path: p,
             }
         })

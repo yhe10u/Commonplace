@@ -116,6 +116,19 @@ impl Vault {
     /// Write a file atomically (temp file + rename), then index it right away so
     /// the watcher sees an unchanged mtime and does not echo the change back.
     pub fn write(&self, rel: &str, content: &str) -> Result<()> {
+        // a locked note is never overwritten with plain text (by an edit, an import or the Claude server)
+        if rel.ends_with(".md") && !content.contains(crate::seal::ARMOR_BEGIN) {
+            if let Ok(old) = fs::read_to_string(self.abs(rel)) {
+                if old.contains(crate::seal::ARMOR_BEGIN) {
+                    anyhow::bail!("This note is locked. Open it in Commonplace to unlock it.");
+                }
+            }
+        }
+        self.write_unchecked(rel, content)
+    }
+
+    /// `write` without the locked-note guard: for locking and unlocking themselves.
+    pub fn write_unchecked(&self, rel: &str, content: &str) -> Result<()> {
         let abs = self.abs(rel);
         if let Some(dir) = abs.parent() {
             fs::create_dir_all(dir)?;

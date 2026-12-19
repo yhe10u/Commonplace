@@ -19,7 +19,7 @@ pub fn open(db_path: &Path) -> Result<Connection> {
     }
     let conn = Connection::open(db_path)?;
     // WAL + busy timeout: the app and the Claude (MCP) server can use the index at the same time
-    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF; PRAGMA busy_timeout=5000;")?;
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF; PRAGMA busy_timeout=5000;")?;
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version != SCHEMA_VERSION {
         // The index is disposable: on schema change, drop and rebuild.
@@ -168,7 +168,11 @@ fn write_rows(conn: &Connection, rel: &str, module: &str, mtime: i64, content: &
         return Ok(());
     }
 
-    let doc = markdown::parse(content);
+    let mut doc = markdown::parse(content);
+    // a locked note's body is ciphertext: keep it out of search, excerpts, links and word counts
+    if crate::seal::Sealed::looks_sealed(&doc.body) {
+        doc.body = String::new();
+    }
     let id = markdown::get_str(&doc.fm, "id");
     let mut title = markdown::get_str(&doc.fm, "title")
         .or_else(|| markdown::get_str(&doc.fm, "name"))

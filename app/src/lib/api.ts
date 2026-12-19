@@ -60,9 +60,11 @@ export type NoteKind = "fleeting" | "literature" | "permanent" | "moc";
 export interface Note {
   id: string; path: string; title: string; kind: NoteKind; tags: string[]; source: string; cover: string;
   seq: string; created: string; updated: number; body: string;
+  /** "" for an ordinary note, "global" when the body is encrypted; readable is false while locked */
+  lock: string; readable: boolean;
 }
 export interface NoteSummary {
-  path: string; title: string; kind: NoteKind; tags: string[]; seq: string; updated: number; created: string; excerpt: string; linksIn: number;
+  path: string; title: string; kind: NoteKind; tags: string[]; seq: string; updated: number; created: string; excerpt: string; linksIn: number; locked: boolean;
 }
 export interface Mention { path: string; module: string; title: string; snippet: string }
 export interface GraphNode { path: string; title: string; module: string; kind: string; depth: number; date: string }
@@ -193,6 +195,14 @@ export const api = {
   noteFolderDelete: (folder: string) => invoke<void>("note_folder_delete", { folder }).then((r) => { sfx("delete"); return r; }),
   noteMove: (path: string, folder: string) => invoke<string>("note_move", { path, folder }),
   noteSave: (note: Note) => invoke<Note>("note_save", { note }),
+  lockStatus: () => invoke<{ configured: boolean; unlocked: boolean }>("lock_status"),
+  lockSetup: (password: string) => invoke<string>("lock_setup", { password }),
+  lockUnlock: (password: string) => invoke<void>("lock_unlock", { password }),
+  lockUnlockRecovery: (phrase: string) => invoke<void>("lock_unlock_recovery", { phrase }),
+  lockLock: () => invoke<void>("lock_lock"),
+  lockChangePassword: (old: string | null, newPassword: string) => invoke<void>("lock_change_password", { old, new: newPassword }),
+  noteLock: (path: string) => invoke<Note>("note_lock", { path }),
+  noteRemoveLock: (path: string) => invoke<Note>("note_remove_lock", { path }),
   noteDelete: (path: string) => invoke<void>("note_delete", { path }).then((r) => { sfx("delete"); return r; }),
   noteUnlinked: (path: string) => invoke<Mention[]>("note_unlinked", { path }),
   noteLinkMention: (src: string, title: string) => invoke<boolean>("note_link_mention", { src, title }),

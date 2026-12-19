@@ -15,6 +15,8 @@ import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
 import { RecordCover } from "../components/RecordCover";
+import { ensureUnlocked, lockInfo, LockedNote, lockNow } from "../components/LockUI";
+import { Lock } from "lucide-solid";
 import { G } from "../components/Icon";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "lucide-solid";
 import { startPointerDrag } from "../lib/drag";
@@ -155,6 +157,23 @@ export default function Notes() {
     else if (a) reveal(a);
   }));
   onCleanup(() => { flush(); });
+  // about to lock: save what's typed first; after a lock or unlock: show the note as it now is
+  const beforeLock = (e: Event) => (e as CustomEvent<Promise<unknown>[]>).detail.push(flush());
+  window.addEventListener("cp-before-lock", beforeLock);
+  onCleanup(() => window.removeEventListener("cp-before-lock", beforeLock));
+  createEffect(on(() => lockInfo().unlocked, () => { const p = note()?.path; if (p) load(p); }, { defer: true }));
+  const lockThis = async () => {
+    const n = note();
+    if (!n || !(await ensureUnlocked())) return;
+    await flush();
+    try { const locked = await api.noteLock(n.path); setNote(locked); bump(); toast("Locked. Its text is now encrypted."); } catch (e) { fail(e); }
+  };
+  const removeLock = async () => {
+    const n = note();
+    if (!n || !(await ensureUnlocked())) return;
+    if (!(await ask({ title: "Remove the lock?", message: `“${n.title}” becomes an ordinary note again: its text is stored unencrypted, and shows up in search and for Claude.`, ok: "Remove lock", danger: true }))) return;
+    try { const plain = await api.noteRemoveLock(n.path); setNote(plain); setEditorKey(`${n.path}:${Date.now()}`); bump(); } catch (e) { fail(e); }
+  };
 
   const commitTitle = async () => {
     const n = note();
@@ -411,8 +430,8 @@ export default function Notes() {
         <Show when={p.n.seq}><span class="seq">{p.n.seq}</span></Show>
         <Show when={p.n.linksIn}><span class="spacer" title="Linked from"><G c="↙" /> {p.n.linksIn}</span></Show>
       </div>
-      <div class="t">{p.n.title}</div>
-      <div class="x">{p.n.excerpt || <span class="faint">Empty</span>}</div>
+      <div class="t">{p.n.locked && <span class="lk-badge"><Lock size={12} /></span>}{p.n.title}</div>
+      <div class="x">{p.n.locked ? <span class="faint">Locked</span> : p.n.excerpt || <span class="faint">Empty</span>}</div>
     </div>
   );
   const FolderNode = (p: { t: Tree }) => {
@@ -585,8 +604,8 @@ export default function Notes() {
                   <div class="d"><i class="kdot" style={{ background: kindColor(h.kind) }} />{dateWithYear(h.created)}
                     <Show when={h.seq}><span class="seq">{h.seq}</span></Show>
                   </div>
-                  <div class="t">{h.title}</div>
-                  <div class="x">{h.excerpt ? hl(h.excerpt) : <span class="faint">Empty</span>}</div>
+                  <div class="t">{h.locked && <span class="lk-badge"><Lock size={12} /></span>}{h.title}</div>
+                  <div class="x">{h.locked ? <span class="faint">Locked</span> : h.excerpt ? hl(h.excerpt) : <span class="faint">Empty</span>}</div>
                 </div>
               )}
             </For>
@@ -614,6 +633,10 @@ export default function Notes() {
                   <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
                     { label: "Continue this thought…", icon: "↳", action: continueThought },
                     { label: "Move to folder…", icon: "→", action: () => moveMenu(ev.clientX, ev.clientY, n().path) },
+                    n().lock
+                      ? { label: "Remove lock…", icon: "🔓", action: removeLock }
+                      : { label: "Lock this note…", icon: "🔒", action: lockThis },
+                    ...(lockInfo().unlocked ? [{ label: "Lock all notes now", icon: "🔒", action: lockNow }] : []),
                     { label: n().cover ? "Change cover…" : "Add cover…", icon: "🖼", action: addCover },
                     ...(n().cover ? [{ label: "Remove cover", icon: "✕", action: () => change({ cover: "" }, true) }] : []),
                     { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${n().title}]]`) },
@@ -633,6 +656,8 @@ export default function Notes() {
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } if (e.key === "Escape") { setTitleDraft(n().title); e.currentTarget.blur(); } }}
                   placeholder="Title (one idea)"
                 />
+                <Show when={n().lock && !n().readable}><LockedNote /></Show>
+                <Show when={!(n().lock && !n().readable)}>
                 <Show when={n().kind === "fleeting"}>
                   <div class="process">
                     <span><G c="📥" /> In your inbox.</span>
@@ -678,6 +703,7 @@ export default function Notes() {
                   <span class="faint" title="Permanent id">id {n().id}</span>
                   <a class="spacer" onClick={() => api.reveal(n().path)} title="Show in Finder">{n().path}</a>
                 </div>
+                </Show>
               </div>
             )}
           </Show>
