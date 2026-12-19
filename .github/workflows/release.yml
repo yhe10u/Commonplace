@@ -1,0 +1,82 @@
+# Builds the Mac installer and publishes it.
+#
+# - Push a tag like v0.2.0 and this builds Commonplace_0.2.0_aarch64.dmg and
+#   attaches it to the v0.2.0 release (creating the release if needed).
+#   The tag must match the version in app/src-tauri/tauri.conf.json.
+# - Or run it by hand from the Actions tab ("Run workflow") to build the
+#   installer without publishing anything; it is kept as a download on the run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          app=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$app" != "$tag" ]; then
+            echo "::error::Tag v$tag doesn't match the app version $app in tauri.conf.json. Bump the version first."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri -> target
+
+      - run: npm ci
+
+      - name: Build the installer
+        run: npx tauri build --bundles dmg
+
+      - name: Check the installer
+        run: |
+          dmg=$(ls src-tauri/target/release/bundle/dmg/*.dmg)
+          hdiutil verify "$dmg"
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
+          codesign --verify --deep --strict "$mnt/Commonplace.app"
+          hdiutil detach "$mnt"
+          shasum -a 256 "$dmg" | tee "$dmg.sha256"
+          echo "DMG=$dmg" >> "$GITHUB_ENV"
+
+      - name: Keep the installer on this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: Commonplace-mac
+          path: |
+            app/src-tauri/target/release/bundle/dmg/*.dmg
+            app/src-tauri/target/release/bundle/dmg/*.sha256
+
+      - name: Publish to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$DMG" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$DMG" --title "Commonplace ${GITHUB_REF_NAME#v}" --generate-notes
+          fi

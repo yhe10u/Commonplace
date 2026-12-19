@@ -1,5 +1,7 @@
 # Commonplace
 
+[![Test](https://github.com/yhe10u/Commonplace/actions/workflows/test.yml/badge.svg)](https://github.com/yhe10u/Commonplace/actions/workflows/test.yml)
+
 A local-first commonplace book for macOS: a journal, habit tracker, Zettelkasten notes, Notion-style collections, a calendar with a to-do list, and a Home page of widgets you arrange yourself.
 
 Everything you write is a plain Markdown file in a folder you choose. No account, no cloud, no lock-in: open the same folder in any editor and it still makes sense.
@@ -29,6 +31,19 @@ npm run tauri build -- --bundles dmg   # build the installer
 ```
 
 More detail, including where your data lives and how the code is laid out: [app/README.md](app/README.md).
+
+## Releasing
+
+Every push is tested automatically (GitHub Actions). To publish a new version:
+
+```bash
+cd app
+npm run version:set 0.2.0       # updates package.json, tauri.conf.json and Cargo.toml
+git commit -am "Version 0.2.0"
+git tag v0.2.0 && git push && git push origin v0.2.0
+```
+
+Pushing the tag builds the installer on GitHub and attaches it to the v0.2.0 release.
 
 ## License
 
