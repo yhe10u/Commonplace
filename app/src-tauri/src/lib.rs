@@ -3,6 +3,7 @@ mod backup;
 mod calendar;
 mod demo;
 mod desktop;
+mod folders;
 mod google;
 mod habits;
 mod icons;
@@ -611,8 +612,38 @@ fn record_get(state: State<AppState>, path: String) -> Res<modules::Record> {
 }
 
 #[tauri::command]
-fn record_create(state: State<AppState>, module: String, title: String, values: Option<serde_json::Map<String, Json>>) -> Res<modules::Record> {
-    modules::record_create(&*state.vault()?, &module, &title, &values.unwrap_or_default()).map_err(err)
+fn record_create(state: State<AppState>, module: String, title: String, values: Option<serde_json::Map<String, Json>>, folder: Option<String>) -> Res<modules::Record> {
+    modules::record_create_in(&*state.vault()?, &module, &title, &values.unwrap_or_default(), &folder.unwrap_or_default()).map_err(err)
+}
+
+#[tauri::command]
+fn record_folders(state: State<AppState>, module: String) -> Res<Vec<String>> {
+    modules::record_folders(&*state.vault()?, &module).map_err(err)
+}
+
+#[tauri::command]
+fn record_folder_create(state: State<AppState>, module: String, folder: String) -> Res<String> {
+    modules::record_folder_create(&*state.vault()?, &module, &folder).map_err(err)
+}
+
+#[tauri::command]
+fn record_folder_rename(state: State<AppState>, module: String, folder: String, name: String) -> Res<String> {
+    modules::record_folder_rename(&*state.vault()?, &module, &folder, &name).map_err(err)
+}
+
+#[tauri::command]
+fn record_folder_move(state: State<AppState>, module: String, folder: String, into: String) -> Res<String> {
+    modules::record_folder_move(&*state.vault()?, &module, &folder, &into).map_err(err)
+}
+
+#[tauri::command]
+fn record_folder_delete(state: State<AppState>, module: String, folder: String) -> Res<()> {
+    modules::record_folder_delete(&*state.vault()?, &module, &folder).map_err(err)
+}
+
+#[tauri::command]
+fn record_move(state: State<AppState>, path: String, folder: String) -> Res<modules::Record> {
+    modules::record_move(&*state.vault()?, &path, &folder).map_err(err)
 }
 
 #[tauri::command]
@@ -1120,6 +1151,12 @@ pub fn run() {
             note_create,
             note_folders,
             note_folder_create,
+            record_folders,
+            record_folder_create,
+            record_folder_rename,
+            record_folder_move,
+            record_folder_delete,
+            record_move,
             note_folder_rename,
             note_folder_delete,
             note_move,

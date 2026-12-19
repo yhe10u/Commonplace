@@ -20,7 +20,13 @@ export const FIELD_TYPES: { type: Field["type"]; label: string; icon: string; hi
 export const OPTION_COLORS = ["#9b9aa2", "#7aa7e8", "#7cc79a", "#e8a25c", "#e87a8f", "#a98ae8", "#5cc8c0", "#e2b93b"];
 export const isChoice = (f?: Field) => !!f && (f.type === "select" || f.type === "status" || f.type === "multi_select");
 
-export const fieldOf = (m: Module | undefined, key?: string) => m?.fields.find((f) => f.key === key);
+/** Where a record sits inside its collection's folder: the built-in "Folder" field. */
+export const FOLDER_KEY = "@folder";
+export const FOLDER_FIELD: Field = { key: FOLDER_KEY, name: "Folder", type: "text" };
+/** "Fiction/Fantasy" for Books/Fiction/Fantasy/Dune.md; "" for the top level. */
+export const folderOf = (r: RecordData) => r.path.split("/").slice(1, -1).join("/");
+
+export const fieldOf = (m: Module | undefined, key?: string) => (key === FOLDER_KEY ? FOLDER_FIELD : m?.fields.find((f) => f.key === key));
 export const optionColor = (f: Field | undefined, value: string) =>
   f?.options?.find((o) => o.value === value)?.color || "#9b9aa2";
 
@@ -32,7 +38,7 @@ export const asText = (v: any): string =>
 export const linkTitles = (v: any): string[] =>
   (Array.isArray(v) ? v : v ? [v] : []).map((x) => String(x).replace(/^\[\[|\]\]$/g, "").split("|")[0]).filter(Boolean);
 
-export const valueOf = (r: RecordData, key: string) => (key === "title" ? r.title : key === "updated" ? r.updated : r.values[key]);
+export const valueOf = (r: RecordData, key: string) => (key === "title" ? r.title : key === "updated" ? r.updated : key === FOLDER_KEY ? folderOf(r) : r.values[key]);
 
 export function matches(r: RecordData, f: Filter): boolean {
   const v = valueOf(r, f.field);
@@ -92,6 +98,11 @@ export const totalLabel = (how: TotalKind) => SHORT[how];
 export function rowGroups(m: Module, view: View, records: RecordData[]): { label: string; color?: string; items: RecordData[] }[] {
   const f = fieldOf(m, view.groupBy);
   if (!f) return [{ label: "", items: records }];
+  if (f.key === FOLDER_KEY) {
+    const by = new Map<string, RecordData[]>();
+    for (const r of records) by.set(folderOf(r), [...(by.get(folderOf(r)) ?? []), r]);
+    return [...by.entries()].sort(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : a.toLowerCase().localeCompare(b.toLowerCase()))).map(([k, items]) => ({ label: k || "Top level", items }));
+  }
   if (f.type === "date") {
     const by = new Map<string, RecordData[]>();
     for (const r of records) {

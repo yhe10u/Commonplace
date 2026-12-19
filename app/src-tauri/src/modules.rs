@@ -274,9 +274,10 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
         if !["table", "board", "gallery", "list", "calendar", "timeline", "chart"].contains(&view.kind.as_str()) {
             view.kind = "table".into();
         }
-        view.fields.retain(|k| keys.contains(k));
-        view.filters.retain(|f| keys.contains(&f.field));
-        let valid = |k: &Option<String>| k.as_ref().filter(|k| keys.contains(k) || k.as_str() == "title" || k.as_str() == "updated").cloned();
+        // "@folder" is a built-in field (where a record sits inside the collection's folder)
+        view.fields.retain(|k| keys.contains(k) || k == "@folder");
+        view.filters.retain(|f| keys.contains(&f.field) || f.field == "@folder");
+        let valid = |k: &Option<String>| k.as_ref().filter(|k| keys.contains(k) || ["title", "updated", "@folder"].contains(&k.as_str())).cloned();
         view.group_by = valid(&view.group_by);
         view.sort_by = valid(&view.sort_by);
         view.cover = valid(&view.cover);
@@ -450,10 +451,17 @@ fn write_values(v: &Vault, rel: &str, values: &Map<String, Json>, body: Option<&
 }
 
 pub fn record_create(v: &Vault, id: &str, title: &str, values: &Map<String, Json>) -> Result<Record> {
+    record_create_in(v, id, title, values, "")
+}
+
+/// Create a record inside a sub-folder of the collection ("" for the top level).
+pub fn record_create_in(v: &Vault, id: &str, title: &str, values: &Map<String, Json>, folder: &str) -> Result<Record> {
     let m = get(v, id)?;
     let title = title.trim();
     let title = if title.is_empty() { format!("New {}", m.name.trim_end_matches('s')) } else { title.to_string() };
-    let rel = free_path(v, &m.folder, &title, None);
+    let sub = crate::folders::clean(folder)?;
+    let dir = if sub.is_empty() { m.folder.clone() } else { format!("{}/{sub}", m.folder) };
+    let rel = free_path(v, &dir, &title, None);
     let body = journal::render_template(&m.template, chrono::Local::now().date_naive());
     let mut values = values.clone();
     // the file name can't hold characters like ":" — keep the real title in frontmatter
@@ -510,6 +518,88 @@ fn follow_sizes(v: &Vault, id: &str, old: &str, new: Option<&str>) {
     }
 }
 
+/// Like `follow_sizes`, for everything inside a folder that was moved, renamed or removed.
+fn follow_sizes_prefix(v: &Vault, id: &str, old: &str, new: Option<&str>) {
+    let Ok(mut m) = get(v, id) else { return };
+    let prefix = format!("{old}/");
+    let mut changed = false;
+    for view in m.views.iter_mut() {
+        let hit: Vec<String> = view.sizes.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
+        for k in hit {
+            changed = true;
+            let size = view.sizes.remove(&k).unwrap();
+            if let Some(n) = new {
+                view.sizes.insert(format!("{n}/{}", &k[prefix.len()..]), size);
+            }
+        }
+    }
+    if changed {
+        let _ = save(v, &m);
+    }
+}
+
+/// Every folder inside a collection's folder, empty ones included.
+pub fn record_folders(v: &Vault, id: &str) -> Result<Vec<String>> {
+    crate::folders::list(v, &get(v, id)?.folder)
+}
+
+pub fn record_folder_create(v: &Vault, id: &str, folder: &str) -> Result<String> {
+    crate::folders::create(v, &get(v, id)?.folder, folder)
+}
+
+pub fn record_folder_rename(v: &Vault, id: &str, folder: &str, name: &str) -> Result<String> {
+    let base = get(v, id)?.folder;
+    let to = crate::folders::rename(v, &base, folder, name)?;
+    follow_sizes_prefix(v, id, &format!("{base}/{}", crate::folders::clean(folder)?), Some(&format!("{base}/{to}")));
+    Ok(to)
+}
+
+/// Move a folder under another one ("" for the top level).
+pub fn record_folder_move(v: &Vault, id: &str, folder: &str, into: &str) -> Result<String> {
+    let base = get(v, id)?.folder;
+    let to = crate::folders::move_folder(v, &base, folder, into)?;
+    follow_sizes_prefix(v, id, &format!("{base}/{}", crate::folders::clean(folder)?), Some(&format!("{base}/{to}")));
+    Ok(to)
+}
+
+/// Delete a folder; its records move up a level first.
+pub fn record_folder_delete(v: &Vault, id: &str, folder: &str) -> Result<()> {
+    let base = get(v, id)?.folder;
+    let f = crate::folders::clean(folder)?;
+    crate::folders::delete(v, &base, &f)?;
+    let parent = f.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
+    let (from, to) = (format!("{base}/{f}"), if parent.is_empty() { base.clone() } else { format!("{base}/{parent}") });
+    // sizes of the records that moved up one level
+    let Ok(mut m) = get(v, id) else { return Ok(()) };
+    let prefix = format!("{from}/");
+    let mut changed = false;
+    for view in m.views.iter_mut() {
+        let hit: Vec<String> = view.sizes.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
+        for k in hit {
+            changed = true;
+            let size = view.sizes.remove(&k).unwrap();
+            // a record directly in the folder lands in the parent; one in a sub-folder keeps its sub-folder
+            view.sizes.insert(format!("{to}/{}", &k[prefix.len()..]), size);
+        }
+    }
+    if changed {
+        let _ = save(v, &m);
+    }
+    Ok(())
+}
+
+/// Move a record into a folder ("" for the collection's top level).
+pub fn record_move(v: &Vault, path: &str, folder: &str) -> Result<Record> {
+    let rec = record_get(v, path)?;
+    let base = get(v, &rec.module)?.folder;
+    let to = crate::folders::move_file(v, &base, path, folder)
+        .map_err(|e| if e.to_string().contains("already in that folder") { anyhow!("A record with that name is already in that folder") } else { e })?;
+    if to != path {
+        follow_sizes(v, &rec.module, path, Some(&to));
+    }
+    record_get(v, &to)
+}
+
 pub fn record_delete(v: &Vault, path: &str) -> Result<()> {
     let id = record_get(v, path).map(|r| r.module).unwrap_or_default();
     v.remove_to_trash(path)?;
@@ -523,6 +613,50 @@ pub fn record_delete(v: &Vault, path: &str) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn records_live_in_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let mut m: Module = serde_json::from_value(json!({"name": "Books", "icon": "📚", "fields": [], "views": [{"id": "g", "name": "Shelf", "type": "gallery", "fields": [], "groupBy": "@folder", "sortBy": "@folder", "filters": [{"field": "@folder", "op": "contains", "value": "Fic"}]}]})).unwrap();
+        m = save(&v, &m).unwrap();
+        assert_eq!(m.views[0].group_by.as_deref(), Some("@folder"), "folder is a valid group/sort/filter key");
+        assert_eq!(m.views[0].filters.len(), 1);
+        assert_eq!(record_folder_create(&v, &m.id, "Fiction").unwrap(), "Fiction");
+        assert_eq!(record_folder_create(&v, &m.id, "Fiction/Fantasy").unwrap(), "Fiction/Fantasy");
+        assert!(record_folder_create(&v, &m.id, "build").is_err(), "names the indexer skips are refused");
+        assert!(record_folder_create(&v, &m.id, "../x").is_err());
+        assert_eq!(record_folders(&v, &m.id).unwrap(), vec!["Fiction", "Fiction/Fantasy"]);
+        // create inside a folder, move, and keep the gallery size
+        let hobbit = record_create_in(&v, &m.id, "The Hobbit", &Map::new(), "Fiction").unwrap();
+        assert_eq!(hobbit.path, "Books/Fiction/The Hobbit.md");
+        let dune = record_create(&v, &m.id, "Dune", &Map::new()).unwrap();
+        m.views[0].sizes.insert(dune.path.clone(), [2, 4]);
+        save(&v, &m).unwrap();
+        let moved = record_move(&v, &dune.path, "Fiction/Fantasy").unwrap();
+        assert_eq!(moved.path, "Books/Fiction/Fantasy/Dune.md");
+        assert_eq!(get(&v, &m.id).unwrap().views[0].sizes.get(&moved.path), Some(&[2, 4]), "size moves with the record");
+        assert_eq!(records(&v, &m.id).unwrap().len(), 2);
+        // a same-named record in the target folder is refused, not overwritten
+        let dune2 = record_create(&v, &m.id, "Dune", &Map::new()).unwrap();
+        assert!(record_move(&v, &dune2.path, "Fiction/Fantasy").is_err());
+        // renaming and moving a folder keeps records and sizes
+        assert_eq!(record_folder_rename(&v, &m.id, "Fiction", "Novels").unwrap(), "Novels");
+        let sizes = &get(&v, &m.id).unwrap().views[0].sizes;
+        assert_eq!(sizes.get("Books/Novels/Fantasy/Dune.md"), Some(&[2, 4]));
+        assert!(record_folder_move(&v, &m.id, "Novels", "Novels/Fantasy").is_err(), "not into itself");
+        assert_eq!(record_folder_move(&v, &m.id, "Novels/Fantasy", "").unwrap(), "Fantasy");
+        assert_eq!(get(&v, &m.id).unwrap().views[0].sizes.get("Books/Fantasy/Dune.md"), Some(&[2, 4]));
+        // deleting a folder whose record would clash with one above is refused, and nothing moves
+        assert!(record_folder_delete(&v, &m.id, "Fantasy").is_err());
+        assert!(v.abs("Books/Fantasy/Dune.md").exists() && v.abs("Books/Dune.md").exists());
+        // once the clash is gone, deleting moves the records up
+        record_save(&v, &Record { title: "Dune (second copy)".into(), ..record_get(&v, "Books/Dune.md").unwrap() }).unwrap();
+        record_folder_delete(&v, &m.id, "Fantasy").unwrap();
+        assert!(!v.abs("Books/Fantasy").exists());
+        assert_eq!(records(&v, &m.id).unwrap().len(), 3, "no record lost");
+        assert!(v.abs("Books/Dune.md").exists());
+    }
 
     #[test]
     fn gallery_card_sizes_follow_renames_and_deletes() {
