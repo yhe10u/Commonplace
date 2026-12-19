@@ -15,7 +15,7 @@ Everything you write is a plain Markdown file in a folder you choose. No account
 
 ## Download
 
-Download the latest `.dmg` from the [releases page](https://github.com/yhe10u/ltms/releases). It runs on Apple-silicon Macs with macOS 11 or later.
+Download the latest `.dmg` from the [releases page](https://github.com/yhe10u/Commonplace/releases). It runs on Apple-silicon Macs with macOS 11 or later.
 
 ## Build it yourself
 
