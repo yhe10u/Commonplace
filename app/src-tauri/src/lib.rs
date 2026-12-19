@@ -568,8 +568,41 @@ fn note_lock(state: State<AppState>, path: String) -> Res<notes::Note> {
 #[tauri::command]
 fn note_remove_lock(state: State<AppState>, path: String) -> Res<notes::Note> {
     let v = state.vault()?;
-    lock::unlock_note_for_good(&v, &path).map_err(err)?;
+    lock::remove_lock(&v, &path).map_err(err)?;
     notes::get(&v, &path).map_err(err)
+}
+
+#[derive(Serialize)]
+struct SoloLocked {
+    note: notes::Note,
+    /// The note's own recovery key, if one was asked for. Show it once.
+    phrase: Option<String>,
+}
+
+#[tauri::command]
+fn note_lock_solo(state: State<AppState>, path: String, password: String, recovery: bool) -> Res<SoloLocked> {
+    let v = state.vault()?;
+    let phrase = lock::lock_note_solo(&v, &path, &password, recovery, seal::Kdf::STRONG).map_err(err)?;
+    Ok(SoloLocked { note: notes::get(&v, &path).map_err(err)?, phrase })
+}
+
+#[tauri::command]
+fn note_unlock_solo(state: State<AppState>, path: String, password: String) -> Res<notes::Note> {
+    let v = state.vault()?;
+    lock::unlock_solo(&v, &path, &password).map_err(err)?;
+    notes::get(&v, &path).map_err(err)
+}
+
+#[tauri::command]
+fn note_unlock_solo_recovery(state: State<AppState>, path: String, phrase: String) -> Res<notes::Note> {
+    let v = state.vault()?;
+    lock::unlock_solo_recovery(&v, &path, &phrase).map_err(err)?;
+    notes::get(&v, &path).map_err(err)
+}
+
+#[tauri::command]
+fn note_change_solo_password(state: State<AppState>, path: String, old: Option<String>, new: String) -> Res<()> {
+    lock::change_solo_password(&*state.vault()?, &path, old.as_deref(), &new, seal::Kdf::STRONG).map_err(err)
 }
 
 #[tauri::command]
@@ -1222,6 +1255,10 @@ pub fn run() {
             lock_change_password,
             note_lock,
             note_remove_lock,
+            note_lock_solo,
+            note_unlock_solo,
+            note_unlock_solo_recovery,
+            note_change_solo_password,
             note_delete,
             note_unlinked,
             note_link_mention,

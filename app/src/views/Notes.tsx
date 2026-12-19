@@ -15,7 +15,7 @@ import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
 import { RecordCover } from "../components/RecordCover";
-import { ensureUnlocked, lockInfo, LockedNote, lockNow } from "../components/LockUI";
+import { ChangeSoloDialog, ensureUnlocked, lockInfo, LockedNote, lockNow, requestSoloLock } from "../components/LockUI";
 import { Lock } from "lucide-solid";
 import { G } from "../components/Icon";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "lucide-solid";
@@ -161,16 +161,25 @@ export default function Notes() {
   const beforeLock = (e: Event) => (e as CustomEvent<Promise<unknown>[]>).detail.push(flush());
   window.addEventListener("cp-before-lock", beforeLock);
   onCleanup(() => window.removeEventListener("cp-before-lock", beforeLock));
-  createEffect(on(() => lockInfo().unlocked, () => { const p = note()?.path; if (p) load(p); }, { defer: true }));
+  createEffect(on(() => `${lockInfo().unlocked}:${lockInfo().soloOpen}`, () => { const p = note()?.path; if (p) load(p); }, { defer: true }));
+  const [changingPw, setChangingPw] = createSignal(false);
   const lockThis = async () => {
     const n = note();
     if (!n || !(await ensureUnlocked())) return;
     await flush();
     try { const locked = await api.noteLock(n.path); setNote(locked); bump(); toast("Locked. Its text is now encrypted."); } catch (e) { fail(e); }
   };
+  const lockSolo = async () => {
+    const n = note();
+    if (!n) return;
+    await flush();
+    const locked = await requestSoloLock(n.path);
+    if (locked) { setNote(locked); bump(); toast("Locked with its own password."); }
+  };
   const removeLock = async () => {
     const n = note();
-    if (!n || !(await ensureUnlocked())) return;
+    if (!n) return;
+    if (n.lock === "solo" ? !n.readable : !(await ensureUnlocked())) return n.lock === "solo" ? toast("Unlock this note first, then remove its lock.") : undefined;
     if (!(await ask({ title: "Remove the lock?", message: `“${n.title}” becomes an ordinary note again: its text is stored unencrypted, and shows up in search and for Claude.`, ok: "Remove lock", danger: true }))) return;
     try { const plain = await api.noteRemoveLock(n.path); setNote(plain); setEditorKey(`${n.path}:${Date.now()}`); bump(); } catch (e) { fail(e); }
   };
@@ -635,8 +644,10 @@ export default function Notes() {
                     { label: "Move to folder…", icon: "→", action: () => moveMenu(ev.clientX, ev.clientY, n().path) },
                     n().lock
                       ? { label: "Remove lock…", icon: "🔓", action: removeLock }
-                      : { label: "Lock this note…", icon: "🔒", action: lockThis },
-                    ...(lockInfo().unlocked ? [{ label: "Lock all notes now", icon: "🔒", action: lockNow }] : []),
+                      : { label: "Lock with the global password…", icon: "🔒", action: lockThis },
+                    ...(n().lock === "solo" ? [{ label: "Change this note's password…", icon: "🔑", action: () => setChangingPw(true) }] : []),
+                    ...(!n().lock ? [{ label: "Lock with its own password…", icon: "🔑", action: lockSolo }] : []),
+                    ...(lockInfo().unlocked || lockInfo().soloOpen > 0 ? [{ label: "Lock all notes now", icon: "🔒", action: lockNow }] : []),
                     { label: n().cover ? "Change cover…" : "Add cover…", icon: "🖼", action: addCover },
                     ...(n().cover ? [{ label: "Remove cover", icon: "✕", action: () => change({ cover: "" }, true) }] : []),
                     { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${n().title}]]`) },
@@ -656,7 +667,8 @@ export default function Notes() {
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } if (e.key === "Escape") { setTitleDraft(n().title); e.currentTarget.blur(); } }}
                   placeholder="Title (one idea)"
                 />
-                <Show when={n().lock && !n().readable}><LockedNote /></Show>
+                <Show when={n().lock && !n().readable}><LockedNote note={n()} onUnlocked={() => load(n().path)} /></Show>
+                <Show when={changingPw()}><ChangeSoloDialog path={n().path} onClose={() => setChangingPw(false)} /></Show>
                 <Show when={!(n().lock && !n().readable)}>
                 <Show when={n().kind === "fleeting"}>
                   <div class="process">

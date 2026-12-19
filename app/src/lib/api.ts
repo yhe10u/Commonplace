@@ -61,7 +61,7 @@ export interface Note {
   id: string; path: string; title: string; kind: NoteKind; tags: string[]; source: string; cover: string;
   seq: string; created: string; updated: number; body: string;
   /** "" for an ordinary note, "global" when the body is encrypted; readable is false while locked */
-  lock: string; readable: boolean;
+  lock: string; readable: boolean; recovery: boolean;
 }
 export interface NoteSummary {
   path: string; title: string; kind: NoteKind; tags: string[]; seq: string; updated: number; created: string; excerpt: string; linksIn: number; locked: boolean;
@@ -195,13 +195,17 @@ export const api = {
   noteFolderDelete: (folder: string) => invoke<void>("note_folder_delete", { folder }).then((r) => { sfx("delete"); return r; }),
   noteMove: (path: string, folder: string) => invoke<string>("note_move", { path, folder }),
   noteSave: (note: Note) => invoke<Note>("note_save", { note }),
-  lockStatus: () => invoke<{ configured: boolean; unlocked: boolean }>("lock_status"),
+  lockStatus: () => invoke<{ configured: boolean; unlocked: boolean; soloOpen: number }>("lock_status"),
   lockSetup: (password: string) => invoke<string>("lock_setup", { password }),
   lockUnlock: (password: string) => invoke<void>("lock_unlock", { password }),
   lockUnlockRecovery: (phrase: string) => invoke<void>("lock_unlock_recovery", { phrase }),
   lockLock: () => invoke<void>("lock_lock"),
   lockChangePassword: (old: string | null, newPassword: string) => invoke<void>("lock_change_password", { old, new: newPassword }),
   noteLock: (path: string) => invoke<Note>("note_lock", { path }),
+  noteLockSolo: (path: string, password: string, recovery: boolean) => invoke<{ note: Note; phrase: string | null }>("note_lock_solo", { path, password, recovery }),
+  noteUnlockSolo: (path: string, password: string) => invoke<Note>("note_unlock_solo", { path, password }),
+  noteUnlockSoloRecovery: (path: string, phrase: string) => invoke<Note>("note_unlock_solo_recovery", { path, phrase }),
+  noteChangeSoloPassword: (path: string, old: string | null, newPassword: string) => invoke<void>("note_change_solo_password", { path, old, new: newPassword }),
   noteRemoveLock: (path: string) => invoke<Note>("note_remove_lock", { path }),
   noteDelete: (path: string) => invoke<void>("note_delete", { path }).then((r) => { sfx("delete"); return r; }),
   noteUnlinked: (path: string) => invoke<Mention[]>("note_unlinked", { path }),

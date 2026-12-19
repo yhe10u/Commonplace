@@ -2,11 +2,11 @@
 // The keys themselves live in the Rust side; this file only asks for passwords and shows state.
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Lock, LockOpen } from "lucide-solid";
-import { api } from "../lib/api";
+import { api, type Note } from "../lib/api";
 import { bump, fail, toast } from "../lib/store";
 import { Modal } from "./ui";
 
-export const [lockInfo, setLockInfo] = createSignal({ configured: false, unlocked: false });
+export const [lockInfo, setLockInfo] = createSignal({ configured: false, unlocked: false, soloOpen: 0 });
 export const refreshLock = async () => { try { setLockInfo(await api.lockStatus()); } catch { /* no vault yet */ } };
 
 const AUTO_KEY = "cp-autolock";
@@ -34,7 +34,7 @@ export function useAutoLock() {
     refreshLock();
     events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
     const t = window.setInterval(() => {
-      if (lockInfo().unlocked && Date.now() - last > autoLockMinutes() * 60_000) lockNow();
+      if ((lockInfo().unlocked || lockInfo().soloOpen > 0) && Date.now() - last > autoLockMinutes() * 60_000) lockNow();
     }, 5000);
     onCleanup(() => { clearInterval(t); events.forEach((e) => window.removeEventListener(e, touch)); });
   });
@@ -42,10 +42,10 @@ export function useAutoLock() {
 
 // ---------- dialogs, asked for from anywhere ----------
 
-type Dlg = { kind: "setup" | "unlock" | "change" | "recovered"; done: (ok: boolean) => void } | null;
+type Dlg = { kind: "setup" | "unlock" | "change" | "solo"; path?: string; done: (r: any) => void } | null;
 const [dlg, setDlg] = createSignal<Dlg>(null);
 const open = (kind: NonNullable<Dlg>["kind"]) => new Promise<boolean>((done) => setDlg({ kind, done }));
-const close = (ok: boolean) => { const d = dlg(); setDlg(null); d?.done(ok); };
+const close = (r: any) => { const d = dlg(); setDlg(null); d?.done(r); };
 
 /** Make sure locked notes are set up and unlocked; resolves false if the user backs out. */
 export async function ensureUnlocked(): Promise<boolean> {
@@ -58,6 +58,8 @@ export async function ensureUnlocked(): Promise<boolean> {
 export const requestSetup = () => open("setup");
 export const requestUnlock = () => open("unlock");
 export const requestChangePassword = () => open("change");
+/** Ask for a password of its own for one note and lock it. Resolves with the locked note, or null if the user backs out. */
+export const requestSoloLock = (path: string) => new Promise<Note | null>((done) => setDlg({ kind: "solo", path, done }));
 
 export function LockHost() {
   return (
@@ -71,6 +73,7 @@ export function LockHost() {
             </Modal>
           </Show>
           <Show when={d().kind === "change"}><ChangeDialog onDone={() => close(true)} onClose={() => close(false)} /></Show>
+          <Show when={d().kind === "solo"}><SoloLockDialog path={d().path!} onDone={(n) => close(n)} onClose={() => close(null)} /></Show>
         </>
       )}
     </Show>
@@ -92,17 +95,12 @@ function SetupDialog(p: { onDone: () => void; onClose: () => void }) {
     setBusy(true); setErr("");
     try { setPhrase(await api.lockSetup(pw())); await refreshLock(); } catch (e) { setErr(String(e)); } finally { setBusy(false); }
   };
-  const words = () => (phrase() ?? "").split(" ");
   return (
     <Modal title={phrase() ? "Your recovery key" : "Set up locked notes"} onClose={() => { if (!phrase()) p.onClose(); }} width={520}>
       <Show when={!phrase()} fallback={
         <>
           <p style={{ "margin-top": 0 }}>If you forget your password, these 24 words are the only way back in. Commonplace can't recover them for you, and neither can anyone else.</p>
-          <div class="lk-words"><For each={words()}>{(w, i) => <span><i>{i() + 1}</i>{w}</span>}</For></div>
-          <div class="acts" style={{ "margin-top": "10px" }}>
-            <button class="btn sm" onClick={() => { navigator.clipboard.writeText(phrase()!); toast("Copied. Paste it somewhere safe, then clear your clipboard."); }}>Copy</button>
-            <span class="faint" style={{ "font-size": "12px" }}>Write it down or keep it in another password manager.</span>
-          </div>
+          <PhraseBox phrase={phrase()!} />
           <label class="check" style={{ "margin-top": "14px" }}><input type="checkbox" checked={saved()} onChange={(e) => setSaved(e.currentTarget.checked)} /> I have saved my recovery key somewhere safe</label>
           <div class="acts" style={{ "justify-content": "flex-end", "margin-top": "12px" }}>
             <button class="btn pri" disabled={!saved()} onClick={() => { setPhrase(null); p.onDone(); }}>Done</button>
@@ -123,31 +121,98 @@ function SetupDialog(p: { onDone: () => void; onClose: () => void }) {
   );
 }
 
+function PhraseBox(p: { phrase: string }) {
+  return (
+    <>
+      <div class="lk-words"><For each={p.phrase.split(" ")}>{(w, i) => <span><i>{i() + 1}</i>{w}</span>}</For></div>
+      <div class="acts" style={{ "margin-top": "10px" }}>
+        <button class="btn sm" onClick={() => { navigator.clipboard.writeText(p.phrase); toast("Copied. Paste it somewhere safe, then clear your clipboard."); }}>Copy</button>
+        <span class="faint" style={{ "font-size": "12px" }}>Write it down or keep it in another password manager.</span>
+      </div>
+    </>
+  );
+}
+
+// ---------- a note with its own password ----------
+
+function SoloLockDialog(p: { path: string; onDone: (n: Note) => void; onClose: () => void }) {
+  const [pw, setPw] = createSignal("");
+  const [pw2, setPw2] = createSignal("");
+  const [rec, setRec] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [err, setErr] = createSignal("");
+  const [done, setDone] = createSignal<{ note: Note; phrase: string } | null>(null);
+  const [saved, setSaved] = createSignal(false);
+  const submit = async () => {
+    if (pw().length < 8) return setErr("Use at least 8 characters. A few random words make a strong password.");
+    if (pw() !== pw2()) return setErr("The two passwords don't match.");
+    setBusy(true); setErr("");
+    try {
+      const r = await api.noteLockSolo(p.path, pw(), rec());
+      await refreshLock();
+      if (r.phrase) setDone({ note: r.note, phrase: r.phrase }); else p.onDone(r.note);
+    } catch (e) { setErr(String(e).replace(/^Error: /, "")); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={done() ? "This note's recovery key" : "Lock with its own password"} onClose={() => { if (!done()) p.onClose(); }} width={500}>
+      <Show when={!done()} fallback={
+        <>
+          <p style={{ "margin-top": 0 }}>If you forget this note's password, these 24 words are the only way to open it. They work for this note only.</p>
+          <PhraseBox phrase={done()!.phrase} />
+          <label class="check" style={{ "margin-top": "14px" }}><input type="checkbox" checked={saved()} onChange={(e) => setSaved(e.currentTarget.checked)} /> I have saved this recovery key somewhere safe</label>
+          <div class="acts" style={{ "justify-content": "flex-end", "margin-top": "12px" }}><button class="btn pri" disabled={!saved()} onClick={() => p.onDone(done()!.note)}>Done</button></div>
+        </>
+      }>
+        <p style={{ "margin-top": 0 }}>This password opens only this note. It has nothing to do with your global password: forgetting one never affects the other.</p>
+        <div class="field"><label>Password for this note</label><input class="input" type="password" value={pw()} onInput={(e) => setPw(e.currentTarget.value)} ref={(el) => queueMicrotask(() => el.focus())} /></div>
+        <div class="field"><label>Repeat it</label><input class="input" type="password" value={pw2()} onInput={(e) => setPw2(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && submit()} /></div>
+        <label class="check"><input type="checkbox" checked={rec()} onChange={(e) => setRec(e.currentTarget.checked)} /> Also make a recovery key for this note</label>
+        <Show when={!rec()}><p class="faint" style={{ "font-size": "12px", margin: "4px 0 0" }}>Without one, a forgotten password means this note's text is gone for good.</p></Show>
+        <Show when={err()}><div class="lk-err">{err()}</div></Show>
+        <div class="acts" style={{ "justify-content": "flex-end", "margin-top": "12px" }}>
+          <button class="btn" onClick={p.onClose}>Cancel</button>
+          <button class="btn pri" disabled={busy()} onClick={submit}>{busy() ? "Locking…" : "Lock note"}</button>
+        </div>
+      </Show>
+    </Modal>
+  );
+}
+
 // ---------- unlock ----------
 
-export function UnlockForm(p: { onUnlocked: () => void }) {
+/** Unlock the vault (global password), or one note with its own password when `solo` is given. */
+export function UnlockForm(p: { onUnlocked: (n?: Note) => void; solo?: { path: string; recovery: boolean } }) {
   const [pw, setPw] = createSignal("");
   const [phrase, setPhrase] = createSignal("");
   const [recover, setRecover] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [err, setErr] = createSignal("");
-  const [reset, setReset] = createSignal(false);
+  const [reset, setReset] = createSignal<Note | null | "global">(null);
   const go = async () => {
     setBusy(true); setErr("");
     try {
-      if (recover()) { await api.lockUnlockRecovery(phrase()); await refreshLock(); setReset(true); }
-      else { await api.lockUnlock(pw()); await refreshLock(); bump(); p.onUnlocked(); }
+      if (recover()) {
+        if (p.solo) setReset(await api.noteUnlockSoloRecovery(p.solo.path, phrase()));
+        else { await api.lockUnlockRecovery(phrase()); setReset("global"); }
+        await refreshLock();
+      } else if (p.solo) {
+        const n = await api.noteUnlockSolo(p.solo.path, pw());
+        await refreshLock(); bump(); p.onUnlocked(n);
+      } else { await api.lockUnlock(pw()); await refreshLock(); bump(); p.onUnlocked(); }
     } catch (e) { setErr(String(e).replace(/^Error: /, "")); } finally { setBusy(false); }
   };
+  const finish = () => { const r = reset(); bump(); p.onUnlocked(r && r !== "global" ? r : undefined); };
+  const canRecover = () => !p.solo || p.solo.recovery;
   return (
     <>
       <Show when={!reset()} fallback={
-        <ChangeForm needOld={false} intro="You're in. Choose a new password for locked notes."
-          onDone={() => { bump(); p.onUnlocked(); }} onSkip={() => { bump(); p.onUnlocked(); }} />
+        <ChangeForm needOld={false} intro="You're in. Choose a new password."
+          submit={(_o, n) => (p.solo ? api.noteChangeSoloPassword(p.solo.path, null, n) : api.lockChangePassword(null, n))}
+          onDone={finish} onSkip={finish} />
       }>
         <Show when={!recover()} fallback={
           <>
-            <p style={{ "margin-top": 0 }}>Type your 24-word recovery key, in order.</p>
+            <p style={{ "margin-top": 0 }}>Type the 24-word recovery key, in order.</p>
             <textarea class="input" rows={4} value={phrase()} onInput={(e) => setPhrase(e.currentTarget.value)} placeholder="word1 word2 word3 …" ref={(el) => queueMicrotask(() => el.focus())} />
           </>
         }>
@@ -156,7 +221,9 @@ export function UnlockForm(p: { onUnlocked: () => void }) {
         </Show>
         <Show when={err()}><div class="lk-err">{err()}</div></Show>
         <div class="acts" style={{ "justify-content": "space-between", "margin-top": "12px" }}>
-          <button class="btn ghost sm" onClick={() => { setRecover(!recover()); setErr(""); }}>{recover() ? "Use my password" : "Forgot password?"}</button>
+          <Show when={canRecover()} fallback={<span class="faint" style={{ "font-size": "12px", "max-width": "200px" }}>This note has no recovery key.</span>}>
+            <button class="btn ghost sm" onClick={() => { setRecover(!recover()); setErr(""); }}>{recover() ? "Use my password" : "Forgot password?"}</button>
+          </Show>
           <button class="btn pri" disabled={busy()} onClick={go}>{busy() ? "Unlocking…" : recover() ? "Unlock with recovery key" : "Unlock"}</button>
         </div>
       </Show>
@@ -165,20 +232,25 @@ export function UnlockForm(p: { onUnlocked: () => void }) {
 }
 
 /** Shown in place of a locked note's text. */
-export function LockedNote() {
+export function LockedNote(p: { note: Note; onUnlocked: () => void }) {
+  const solo = () => p.note.lock === "solo";
   return (
     <div class="lk-note">
       <Lock size={22} />
       <h3>This note is locked</h3>
-      <p class="faint">Its text is encrypted. Unlock to read and edit it. Locks again after {autoLockMinutes()} minutes without use.</p>
-      <div class="lk-form"><UnlockForm onUnlocked={() => {}} /></div>
+      <p class="faint">
+        {solo() ? "Its text is encrypted with a password of its own." : "Its text is encrypted with your locked-notes password."} Locks again after {autoLockMinutes()} minutes without use.
+      </p>
+      <div class="lk-form">
+        <UnlockForm solo={solo() ? { path: p.note.path, recovery: p.note.recovery } : undefined} onUnlocked={p.onUnlocked} />
+      </div>
     </div>
   );
 }
 
 // ---------- change password ----------
 
-function ChangeForm(p: { needOld: boolean; intro?: string; onDone: () => void; onSkip?: () => void }) {
+function ChangeForm(p: { needOld: boolean; intro?: string; submit?: (old: string | null, pw: string) => Promise<void>; onDone: () => void; onSkip?: () => void }) {
   const [old, setOld] = createSignal("");
   const [pw, setPw] = createSignal("");
   const [pw2, setPw2] = createSignal("");
@@ -188,8 +260,12 @@ function ChangeForm(p: { needOld: boolean; intro?: string; onDone: () => void; o
     if (pw().length < 8) return setErr("Use at least 8 characters.");
     if (pw() !== pw2()) return setErr("The two passwords don't match.");
     setBusy(true); setErr("");
-    try { await api.lockChangePassword(p.needOld ? old() : null, pw()); toast("Password changed. Your recovery key still works."); p.onDone(); }
-    catch (e) { setErr(String(e).replace(/^Error: /, "")); } finally { setBusy(false); }
+    try {
+      const o = p.needOld ? old() : null;
+      await (p.submit ? p.submit(o, pw()) : api.lockChangePassword(o, pw()));
+      toast("Password changed. The recovery key still works.");
+      p.onDone();
+    } catch (e) { setErr(String(e).replace(/^Error: /, "")); } finally { setBusy(false); }
   };
   return (
     <>
@@ -210,6 +286,15 @@ function ChangeDialog(p: { onDone: () => void; onClose: () => void }) {
   return <Modal title="Change locked-notes password" onClose={p.onClose} width={420}><ChangeForm needOld onDone={p.onDone} /></Modal>;
 }
 
+/** Change the password of one note that has its own. */
+export function ChangeSoloDialog(p: { path: string; onClose: () => void }) {
+  return (
+    <Modal title="Change this note's password" onClose={p.onClose} width={420}>
+      <ChangeForm needOld submit={(o, n) => api.noteChangeSoloPassword(p.path, o, n)} onDone={p.onClose} />
+    </Modal>
+  );
+}
+
 // ---------- Settings card ----------
 
 export function LockSettings() {
@@ -218,7 +303,7 @@ export function LockSettings() {
     <div class="card" style={{ padding: "16px 18px" }}>
       <h3 style={{ margin: "0 0 4px" }}>Locked notes</h3>
       <p class="faint" style={{ margin: "0 0 12px", "font-size": "12.5px" }}>
-        Lock a note from its ⋯ menu. Its text is encrypted with your password; the title and tags stay readable. Locked notes are left out of search, the graph and what Claude can read.
+        Lock a note from its ⋯ menu, with this password or one of its own. The text is encrypted; the title and tags stay readable. Locked notes are left out of search, the graph and what Claude can read.
       </p>
       <Show when={lockInfo().configured} fallback={<button class="btn pri" onClick={async () => { if (await requestSetup()) toast("Locked notes are ready. Lock a note from its ⋯ menu."); }}><Lock size={14} /> Set up locked notes</button>}>
         <div class="acts" style={{ "flex-wrap": "wrap" }}>
