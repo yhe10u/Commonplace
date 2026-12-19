@@ -17,7 +17,7 @@
 }
 :root[data-theme="light"] {
   --bg: #f3f9f8; --panel: #e6f2f1; --card: #ffffff; --card2: #eef6f5; --line: #d3e6e4; --line2: #b9d7d4;
-  --text: #132f2e; --muted: #4c7270; --faint: #86a5a3;
+  --text: #132f2e; --muted: #4c7270; --faint: #5f7d7b;
   --accent: #178a88; --accent-ink: #fff; --accent-soft: rgba(23, 138, 136, .12);
   --pink: #c0569a; --pink-soft: rgba(192, 86, 154, .12);
   --green: #3f9e66; --blue: #3f74c4; --rose: #c0569a; --violet: #7a5cc4; --teal: #178a88;
