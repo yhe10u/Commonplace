@@ -1210,3 +1210,9 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .bf-bar { height: 6px; border-radius: 3px; background: var(--hover, rgba(128,128,128,.18)); overflow: hidden }
 .bf-bar > div { height: 100%; background: var(--data, var(--accent)); transition: width .3s ease }
 .src.add.on { border-style: solid; color: var(--text) }
+/* Notes header: keep each control on one line; the row wraps as a whole when the editor is narrow */
+.jdate { flex-wrap: wrap; row-gap: 6px }
+.jdate > * { flex: none }
+.jdate .kind-seg button, .jdate .nf-chip, .jdate .seg button { white-space: nowrap }
+.jdate .seg.sm { flex-wrap: nowrap }
+.jdate .rd-toggle { flex-wrap: nowrap }
