@@ -296,6 +296,10 @@ impl Sealed {
         Ok((Sealed { v: 1, lock: Lock::Solo { password: PasswordWrap::new(password, &note, NOTE_KEY, id, kdf)?, recovery: rec }, n, c }, phrase))
     }
 
+    pub fn has_recovery(&self) -> bool {
+        matches!(self.lock, Lock::Solo { recovery: Some(_), .. })
+    }
+
     pub fn is_global(&self) -> bool {
         matches!(self.lock, Lock::Global { .. })
     }

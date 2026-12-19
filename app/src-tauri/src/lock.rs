@@ -15,6 +15,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 static MASTER: Mutex<Option<Key>> = Mutex::new(None);
+/// Keys of unlocked solo notes for this session, by note id.
+static SOLO: Mutex<Vec<(String, Key)>> = Mutex::new(Vec::new());
 static FAILS: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
 
 const KEYS_FILE: &str = "keys.json";
@@ -25,6 +27,8 @@ pub const MIN_PASSWORD: usize = 8;
 pub struct Status {
     pub configured: bool,
     pub unlocked: bool,
+    /// How many notes with their own password are open right now.
+    pub solo_open: usize,
 }
 
 fn master() -> Option<Key> {
@@ -44,7 +48,7 @@ fn save_keystore(v: &Vault, ks: &Keystore) -> Result<()> {
 }
 
 pub fn status(v: &Vault) -> Status {
-    Status { configured: keystore(v).is_some(), unlocked: master().is_some() }
+    Status { configured: keystore(v).is_some(), unlocked: master().is_some(), solo_open: SOLO.lock().unwrap_or_else(|e| e.into_inner()).len() }
 }
 
 pub fn is_unlocked() -> bool {
@@ -54,6 +58,21 @@ pub fn is_unlocked() -> bool {
 /// Forget the master key (zeroed as it is dropped). Open notes stay on screen until the app reloads them.
 pub fn lock() {
     set_master(None);
+    SOLO.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+fn solo_get(id: &str) -> Option<Key> {
+    SOLO.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(i, _)| i == id).map(|(_, k)| k.clone())
+}
+
+fn solo_put(id: &str, key: Key) {
+    let mut s = SOLO.lock().unwrap_or_else(|e| e.into_inner());
+    s.retain(|(i, _)| i != id);
+    s.push((id.to_string(), key));
+}
+
+fn solo_drop(id: &str) {
+    SOLO.lock().unwrap_or_else(|e| e.into_inner()).retain(|(i, _)| i != id);
 }
 
 /// Slow down guessing after repeated wrong passwords (the stretching already costs a moment per try).
@@ -184,38 +203,147 @@ pub fn lock_note(v: &Vault, rel: &str) -> Result<()> {
     Ok(())
 }
 
-/// Decrypt a note for good: it becomes an ordinary note again.
-pub fn unlock_note_for_good(v: &Vault, rel: &str) -> Result<()> {
-    let key = master().ok_or_else(|| anyhow!("Unlock locked notes first"))?;
+/// The key that opens this sealed note right now, if the session has it.
+fn session_key(s: &Sealed, id: &str) -> Option<Key> {
+    if s.is_global() { master().and_then(|m| s.note_key_global(&m, id).ok()) } else { solo_get(id) }
+}
+
+/// Decrypt a note for good: it becomes an ordinary note again. Needs the note to be unlocked.
+pub fn remove_lock(v: &Vault, rel: &str) -> Result<()> {
     let src = v.read(rel).ok_or_else(|| anyhow!("Note not found"))?;
     let mut doc = markdown::parse(&src);
     let sealed = Sealed::from_armor(&doc.body)?;
     let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
-    doc.body = String::from_utf8(sealed.open_global(&key, &id)?).map_err(|_| anyhow!("damaged locked data"))?;
+    let key = session_key(&sealed, &id).ok_or_else(|| anyhow!("Unlock this note first"))?;
+    doc.body = String::from_utf8(sealed.open_with(&key, &id)?).map_err(|_| anyhow!("damaged locked data"))?;
     markdown::set(&mut doc.fm, "locked", Value::Null);
-    v.write_unchecked(rel, &markdown::render(&doc))
+    v.write_unchecked(rel, &markdown::render(&doc))?;
+    solo_drop(&id);
+    Ok(())
 }
 
-/// A note's text for reading: decrypted when the vault is unlocked. The bool says whether it could be read.
+/// A note's text for reading: decrypted when its key is available. The bool says whether it could be read.
 pub fn read_body(doc: &markdown::Doc) -> (String, bool) {
     if !Sealed::looks_sealed(&doc.body) {
         return (doc.body.clone(), true);
     }
     let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
-    let opened = master().and_then(|k| Sealed::from_armor(&doc.body).ok().and_then(|s| s.open_global(&k, &id).ok()));
+    let opened = Sealed::from_armor(&doc.body).ok().and_then(|s| session_key(&s, &id).and_then(|k| s.open_with(&k, &id).ok()));
     match opened.and_then(|b| String::from_utf8(b).ok()) {
         Some(text) => (text, true),
         None => (String::new(), false),
     }
 }
 
+/// "global" or "solo" for a sealed note, and whether it has its own recovery key.
+pub fn describe(doc: &markdown::Doc) -> (String, bool) {
+    match Sealed::from_armor(&doc.body) {
+        Ok(s) => (if s.is_global() { "global" } else { "solo" }.to_string(), s.has_recovery()),
+        Err(_) => (String::new(), false),
+    }
+}
+
+/// Can this note be saved right now? (Plain notes always can.)
+pub fn can_write(v: &Vault, rel: &str) -> bool {
+    let Some(src) = v.read(rel) else { return true };
+    let doc = markdown::parse(&src);
+    if !Sealed::looks_sealed(&doc.body) {
+        return true;
+    }
+    let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
+    Sealed::from_armor(&doc.body).ok().and_then(|s| session_key(&s, &id)).is_some()
+}
+
 /// The file text to store when a locked note is saved: new content under the same lock.
 pub fn seal_for_save(existing: &markdown::Doc, new_body: &str) -> Result<String> {
-    let key = master().ok_or_else(|| anyhow!("This note is locked. Unlock it first."))?;
     let id = markdown::get_str(&existing.fm, "id").unwrap_or_default();
     let old = Sealed::from_armor(&existing.body)?;
-    let note_key = old.note_key_global(&key, &id)?;
-    old.reseal(&note_key, &id, new_body.as_bytes())?.to_armor()
+    let key = session_key(&old, &id).ok_or_else(|| anyhow!("This note is locked. Unlock it first."))?;
+    old.reseal(&key, &id, new_body.as_bytes())?.to_armor()
+}
+
+// ----- notes with their own password -----
+
+/// Lock a note with a password of its own. Returns a recovery phrase (shown once) if one was asked for.
+/// The note stays open for the session, so you can keep writing.
+pub fn lock_note_solo(v: &Vault, rel: &str, password: &str, recovery: bool, kdf: Kdf) -> Result<Option<String>> {
+    check_password(password)?;
+    let src = v.read(rel).ok_or_else(|| anyhow!("Note not found"))?;
+    let mut doc = markdown::parse(&src);
+    if Sealed::looks_sealed(&doc.body) {
+        bail!("This note is already locked");
+    }
+    let id = note_id(&mut doc);
+    let (sealed, phrase) = Sealed::solo(password, &id, doc.body.as_bytes(), recovery, kdf)?;
+    let key = sealed.note_key_solo(password, &id)?;
+    doc.body = sealed.to_armor()?;
+    markdown::set(&mut doc.fm, "locked", Value::String("solo".into()));
+    v.write_unchecked(rel, &markdown::render(&doc))?;
+    solo_put(&id, key);
+    scrub_index(v);
+    Ok(phrase)
+}
+
+fn solo_sealed(v: &Vault, rel: &str) -> Result<(markdown::Doc, Sealed, String)> {
+    let src = v.read(rel).ok_or_else(|| anyhow!("Note not found"))?;
+    let doc = markdown::parse(&src);
+    let sealed = Sealed::from_armor(&doc.body)?;
+    if sealed.is_global() {
+        bail!("This note uses the global password");
+    }
+    let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
+    Ok((doc, sealed, id))
+}
+
+pub fn unlock_solo(v: &Vault, rel: &str, password: &str) -> Result<()> {
+    let (_doc, sealed, id) = solo_sealed(v, rel)?;
+    throttle();
+    match sealed.note_key_solo(password, &id) {
+        Ok(k) => {
+            succeeded();
+            solo_put(&id, k);
+            Ok(())
+        }
+        Err(_) => {
+            failed();
+            bail!("That password isn't right")
+        }
+    }
+}
+
+pub fn unlock_solo_recovery(v: &Vault, rel: &str, phrase: &str) -> Result<()> {
+    let (_doc, sealed, id) = solo_sealed(v, rel)?;
+    throttle();
+    match sealed.note_key_recovery(phrase, &id) {
+        Ok(k) => {
+            succeeded();
+            solo_put(&id, k);
+            Ok(())
+        }
+        Err(e) => {
+            failed();
+            Err(e)
+        }
+    }
+}
+
+/// New password for one note. With `old`, it is checked; right after a recovery unlock pass None.
+pub fn change_solo_password(v: &Vault, rel: &str, old: Option<&str>, new: &str, kdf: Kdf) -> Result<()> {
+    check_password(new)?;
+    let (mut doc, mut sealed, id) = solo_sealed(v, rel)?;
+    let key = match old {
+        Some(o) => {
+            throttle();
+            sealed.note_key_solo(o, &id).map_err(|_| { failed(); anyhow!("The current password isn't right") })?
+        }
+        None => solo_get(&id).ok_or_else(|| anyhow!("Unlock this note first"))?,
+    };
+    succeeded();
+    sealed.change_solo_password(&key, &id, new, kdf)?;
+    doc.body = sealed.to_armor()?;
+    v.write_unchecked(rel, &markdown::render(&doc))?;
+    solo_put(&id, key);
+    Ok(())
 }
 
 /// Overwrite freed index pages and drop the write-ahead log, so a note's old plaintext does not linger in index.db.
@@ -228,6 +356,9 @@ fn scrub_index(v: &Vault) {
 mod tests {
     use super::*;
 
+    /// The unlocked keys are process-wide, so these tests take turns.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
     fn vault() -> (tempfile::TempDir, Vault) {
         let dir = tempfile::tempdir().unwrap();
         let v = Vault::open(dir.path()).unwrap();
@@ -236,6 +367,7 @@ mod tests {
 
     #[test]
     fn locking_a_note_hides_it_from_files_search_and_the_index() {
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let (_d, v) = vault();
         lock();
         let n = crate::notes::create(&v, "Wifi codes", "permanent", "The router password is swordfish-42.", "").unwrap();
@@ -283,9 +415,78 @@ mod tests {
         unlock(&v, "another passphrase!").unwrap();
 
         // remove the lock for good
-        unlock_note_for_good(&v, &n.path).unwrap();
+        remove_lock(&v, &n.path).unwrap();
         assert!(v.read(&n.path).unwrap().contains("swordfish-43"));
         assert!(!crate::notes::get(&v, &n.path).unwrap().lock.is_empty() == false);
+        lock();
+    }
+
+    #[test]
+    fn a_note_with_its_own_password_is_independent_of_the_global_lock() {
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (_d, v) = vault();
+        lock();
+        let n = crate::notes::create(&v, "Safe combo", "permanent", "Left 12, right 7, left 31.", "").unwrap();
+        let other = crate::notes::create(&v, "Door code", "permanent", "Door code is 4821.", "").unwrap();
+        setup(&v, "the global password", Kdf::FAST).unwrap();
+        assert!(lock_note_solo(&v, &n.path, "tiny", false, Kdf::FAST).is_err());
+        let phrase = lock_note_solo(&v, &n.path, "only this note", true, Kdf::FAST).unwrap().unwrap();
+        lock_note(&v, &other.path).unwrap();
+
+        // no plaintext anywhere; flagged as solo, with a recovery key
+        assert!(!v.read(&n.path).unwrap().contains("Left 12"));
+        let got = crate::notes::get(&v, &n.path).unwrap();
+        assert_eq!((got.lock.as_str(), got.readable, got.recovery), ("solo", true, true), "stays open after locking");
+        assert!(got.body.contains("Left 12"));
+        assert_eq!(status(&v).solo_open, 1);
+
+        // editing keeps it sealed
+        let mut e = got.clone();
+        e.body = "Left 13, right 7.".into();
+        crate::notes::save(&v, &e).unwrap();
+        assert!(!v.read(&n.path).unwrap().contains("Left 13"));
+
+        // locking everything closes both kinds; the global password does NOT open the solo note
+        lock();
+        assert_eq!(status(&v).solo_open, 0);
+        unlock(&v, "the global password").unwrap();
+        assert!(crate::notes::get(&v, &other.path).unwrap().readable, "global note opens");
+        let shut = crate::notes::get(&v, &n.path).unwrap();
+        assert!(!shut.readable && shut.lock == "solo", "solo note stays shut");
+        assert!(crate::notes::save(&v, &e).is_err());
+        assert!(unlock_solo(&v, &n.path, "the global password").is_err());
+        assert!(unlock_solo(&v, &other.path, "x").is_err(), "a global note has no solo password");
+        unlock_solo(&v, &n.path, "only this note").unwrap();
+        assert!(crate::notes::get(&v, &n.path).unwrap().body.contains("Left 13"));
+
+        // forgot the password: the recovery key opens it, then a new password is set
+        lock();
+        assert!(unlock_solo_recovery(&v, &n.path, "abandon abandon abandon").is_err());
+        unlock_solo_recovery(&v, &n.path, &phrase).unwrap();
+        change_solo_password(&v, &n.path, None, "a brand new one", Kdf::FAST).unwrap();
+        lock();
+        assert!(unlock_solo(&v, &n.path, "only this note").is_err());
+        unlock_solo(&v, &n.path, "a brand new one").unwrap();
+        // changing with the old password
+        change_solo_password(&v, &n.path, Some("a brand new one"), "and another", Kdf::FAST).unwrap();
+        assert!(change_solo_password(&v, &n.path, Some("wrong"), "whatever long", Kdf::FAST).is_err());
+        // the recovery key still works after password changes
+        lock();
+        unlock_solo_recovery(&v, &n.path, &phrase).unwrap();
+
+        // no recovery requested: there is none
+        let m = crate::notes::create(&v, "No recovery", "permanent", "text", "").unwrap();
+        lock_note_solo(&v, &m.path, "password one", false, Kdf::FAST).unwrap();
+        assert!(!crate::notes::get(&v, &m.path).unwrap().recovery);
+        lock();
+        assert!(unlock_solo_recovery(&v, &m.path, &phrase).is_err());
+
+        // removing a solo lock needs it open, then the note is plain again
+        assert!(remove_lock(&v, &n.path).is_err(), "cannot remove a lock while the note is shut");
+        unlock_solo(&v, &n.path, "and another").unwrap();
+        remove_lock(&v, &n.path).unwrap();
+        assert!(v.read(&n.path).unwrap().contains("Left 13"));
+        assert_eq!(crate::notes::get(&v, &n.path).unwrap().lock, "");
         lock();
     }
 }

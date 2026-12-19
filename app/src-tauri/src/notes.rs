@@ -43,6 +43,9 @@ pub struct Note {
     /// False when the note is locked and the vault is not unlocked: `body` is empty then.
     #[serde(default)]
     pub readable: bool,
+    /// A locked note with its own recovery key.
+    #[serde(default)]
+    pub recovery: bool,
 }
 
 fn default_kind() -> String {
@@ -169,7 +172,7 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
     let fm = markdown::fm_to_json(&doc.fm);
     let updated = v.db().query_row("SELECT mtime FROM files WHERE path=?1", [path], |r| r.get(0)).unwrap_or(0);
     let (body, readable) = crate::lock::read_body(&doc);
-    let lock = if crate::seal::Sealed::looks_sealed(&doc.body) { "global".to_string() } else { String::new() };
+    let (lock, recovery) = crate::lock::describe(&doc);
     Ok(Note {
         id: str_of(&fm, "id"),
         path: path.into(),
@@ -184,6 +187,7 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
         body,
         lock,
         readable,
+        recovery,
     })
 }
 
@@ -301,7 +305,7 @@ pub fn save(v: &Vault, n: &Note) -> Result<Note> {
     if !v.abs(&n.path).exists() {
         bail!("This note no longer exists on disk");
     }
-    if crate::lock::is_sealed_file(v, &n.path) && !crate::lock::is_unlocked() {
+    if !crate::lock::can_write(v, &n.path) {
         bail!("This note is locked. Unlock it first.");
     }
     let old_title = journal::stem(&n.path);
