@@ -2,6 +2,7 @@
 // and a side panel to edit one record. Everything here is driven by the
 // collection's manifest, so new fields and views appear without code.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, Show } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
 import { Counts } from "../components/Counts";
 import { Ico } from "../components/Icon";
 import { api, type Field, type Module, type RecordData, type TotalKind, type View } from "../lib/api";
@@ -21,7 +22,21 @@ import { G } from "../components/Icon";
 export default function Collection() {
   const id = () => route().module ?? "";
   const [mod, { mutate: setMod, refetch: refetchMod }] = createResource(() => [id(), dataVersion()] as const, async ([m]) => (await api.modules()).find((x) => x.id === m) ?? null);
-  const [records, { mutate: setRecords }] = createResource(() => [id(), dataVersion()] as const, ([m]) => api.records(m));
+  // Records live in a store that is updated in place: a row keeps its elements (and the pointer
+  // stays on the button you are clicking) while values change underneath it.
+  const [list, setList] = createStore<RecordData[]>([]);
+  const [ready, setReady] = createSignal(false);
+  /** Edits shown but not yet confirmed on disk, per record path. A refresh that arrives meanwhile must not undo them. */
+  const overlay = new Map<string, Record<string, any>>();
+  createResource(() => [id(), dataVersion()] as const, async ([m]) => {
+    const rs = await api.records(m);
+    if (m !== id()) return 0; // the collection changed while this was loading
+    setList(reconcile(rs.map((r) => (overlay.has(r.path) ? { ...r, values: { ...r.values, ...overlay.get(r.path) } } : r)), { key: "path", merge: true }));
+    setReady(true);
+    return rs.length;
+  });
+  createEffect(on(id, () => { setReady(false); setList([]); overlay.clear(); }, { defer: true }));
+  const records = () => (ready() ? list : undefined);
   const [search, setSearch] = createSignal("");
   /** Folders inside this collection (empty ones too) and the one the Shelf is showing. */
   const [folders] = createResource(() => [id(), dataVersion()] as const, ([m]) => api.recordFolders(m).catch(() => [] as string[]));
@@ -63,11 +78,42 @@ export default function Collection() {
     });
   };
 
-  /** Update one value: shown immediately, written to the file right after. */
-  const setValue = async (r: RecordData, key: string, value: any) => {
-    setRecords((rs) => rs?.map((x) => (x.path === r.path ? { ...x, values: { ...x.values, [key]: value } } : x)));
-    try { await api.recordSave({ ...r, values: { ...r.values, [key]: value }, body: null }); bump(); } catch (e) { fail(e); }
+  /** Update one value: shown at once; saved a moment later, with every change since, in order. */
+  const dirty = new Set<string>();
+  let flushTimer: number | undefined, saving = false;
+  const flush = async () => {
+    clearTimeout(flushTimer);
+    if (saving) return; // the running flush picks up anything new before it ends
+    saving = true;
+    let wrote = false;
+    try {
+      while (dirty.size) {
+        const path = dirty.values().next().value as string;
+        dirty.delete(path);
+        const patch = { ...overlay.get(path) };
+        const r = list.find((x) => x.path === path);
+        if (!r || !Object.keys(patch).length) { overlay.delete(path); continue; }
+        try {
+          await api.recordSave({ ...r, values: { ...r.values, ...patch }, body: null });
+          wrote = true;
+        } catch (e) { fail(e); }
+        // forget what was just saved, but keep anything changed again while saving
+        const now = overlay.get(path) ?? {};
+        for (const k of Object.keys(patch)) if (now[k] === patch[k]) delete now[k];
+        if (Object.keys(now).length) overlay.set(path, now); else overlay.delete(path);
+      }
+    } finally { saving = false; }
+    if (wrote) bump();
   };
+  const setValue = (r: RecordData, key: string, value: any) => {
+    overlay.set(r.path, { ...overlay.get(r.path), [key]: value });
+    dirty.add(r.path);
+    setList((x) => x.path === r.path, "values", key, value);
+    clearTimeout(flushTimer);
+    flushTimer = window.setTimeout(flush, 250);
+  };
+  // leaving the collection, or opening a record, must not lose edits still waiting
+  onCleanup(() => { void flush(); });
   const create = async (title: string, values: Record<string, any> = {}, folder = "") => {
     try {
       const r = await api.recordCreate(id(), title, values, folder);
@@ -75,7 +121,7 @@ export default function Collection() {
       return r;
     } catch (e) { fail(e); }
   };
-  const openRecord = (path: string) => setRoute({ ...route(), record: path });
+  const openRecord = (path: string) => { void flush(); setRoute({ ...route(), record: path }); };
   const [looking, setLooking] = createSignal<{ record?: RecordData } | null>(null);
   /** "New": with a lookup source, search the catalogue first. */
   const addNew = async () => {
@@ -546,34 +592,46 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
   // values changed elsewhere in the app (e.g. filled by Look up) → refresh fields, keep typed notes
   createEffect(on(dataVersion, async () => {
     const r = rec();
-    if (!r) return;
-    try { const fresh = await api.recordGet(r.path); setRec((cur) => (cur ? { ...cur, values: fresh.values } : cur)); } catch {}
+    if (!r || valueTimer !== undefined || pendingSaves > 0) return; // our own edits are still on their way: they are newer than disk
+    try {
+      const fresh = await api.recordGet(r.path);
+      if (valueTimer !== undefined || pendingSaves > 0) return; // an edit began while reading
+      setRec((cur) => (cur ? { ...cur, values: fresh.values } : cur));
+    } catch {}
   }, { defer: true }));
 
   /** Saves run one after another so a value change and a body change never race. */
+  let pendingSaves = 0;
   const save = (patch: Partial<RecordData>) => {
+    pendingSaves++;
     queue = queue.then(async () => {
       const r = rec();
-      if (!r) return;
+      if (!r) { pendingSaves--; return; }
       setStatus("Saving…");
       try {
-        const saved = await api.recordSave({ ...r, ...patch });
-        setRec((cur) => (cur ? { ...cur, path: saved.path, title: saved.title, values: patch.values ?? cur.values } : cur));
+        // the values sent are the latest on screen, not the ones from when this save was asked for
+        const saved = await api.recordSave({ ...r, ...patch, ...(patch.values ? { values: r.values } : {}) });
+        // keep what is on screen (it may be newer than this save); take only the new name and path
+        setRec((cur) => (cur ? { ...cur, path: saved.path, title: saved.title } : cur));
         if (saved.path !== r.path) setRoute({ ...route(), record: saved.path });
         setStatus("✓ Saved");
-        bump();
       } catch (e) { setStatus("Not saved"); fail(e); }
+      pendingSaves--;
+      if (pendingSaves === 0) bump();
     });
     return queue;
   };
+  /** Field changes show at once and are saved together a moment later, so rapid clicks (+1 +1 +1) are not dropped or reordered. */
+  let valueTimer: number | undefined;
   const setValue = (k: string, v: any) => {
     const r = rec();
     if (!r) return;
-    const values = { ...r.values, [k]: v };
-    setRec({ ...r, values });
-    save({ values, body: null });
+    setRec({ ...r, values: { ...r.values, [k]: v } });
+    clearTimeout(valueTimer);
+    valueTimer = window.setTimeout(() => { valueTimer = undefined; save({ values: {}, body: null }); }, 250);
   };
   const flushBody = () => {
+    if (valueTimer !== undefined) { clearTimeout(valueTimer); valueTimer = undefined; save({ values: {}, body: null }); }
     clearTimeout(bodyTimer);
     if (!bodyDirty) return;
     bodyDirty = false;

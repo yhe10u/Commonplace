@@ -56,14 +56,11 @@ export function FieldEditor(p: { field: Field; value: any; onChange: (v: any) =>
       );
     case "number":
       return (
-        <span class="fe-numwrap" classList={{ pct: /%/.test(f().name) }}>
-          <input class="fe-input num" type="number" value={p.value ?? ""} placeholder="Empty"
-            onChange={(e) => p.onChange(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+        <NumberInput value={p.value} pct={/%/.test(f().name)} onChange={p.onChange}>
           <Show when={/%/.test(f().name) && p.value != null}>
             <span class="fe-bar"><i style={{ width: `${Math.max(0, Math.min(100, Number(p.value) || 0))}%` }} /></span>
           </Show>
-        </span>
+        </NumberInput>
       );
     case "date":
       return <DateEditor value={p.value} onChange={p.onChange} compact={p.compact} />;
@@ -191,5 +188,32 @@ function UrlPreview(p: { field: Field; value: string }) {
     }>
       <img class="thumb lg" src={imageSrc(p.value)} alt="" onError={() => setBad(p.value)} />
     </Show>
+  );
+}
+
+/** A number you can step with − and + (one change per click, however fast) or type into.
+ *  Typing is committed after a short pause; Enter or leaving the box commits at once. */
+function NumberInput(p: { value: any; pct: boolean; onChange: (v: any) => void; children?: JSX.Element }) {
+  let timer: number | undefined;
+  let box!: HTMLInputElement;
+  const num = () => (p.value === null || p.value === undefined || p.value === "" ? null : Number(p.value));
+  const commit = (raw: string) => { clearTimeout(timer); timer = undefined; const n = raw.trim() === "" ? null : Number(raw); if (n === null || !Number.isNaN(n)) p.onChange(n); };
+  const step = (d: number) => {
+    // from what the box shows now, so a fast run of clicks adds up even before the page catches up
+    const cur = box.value.trim() === "" ? 0 : Number(box.value) || 0;
+    const next = Math.round((cur + d) * 1e6) / 1e6;
+    box.value = String(next);
+    commit(box.value);
+  };
+  return (
+    <span class="fe-numwrap" classList={{ pct: p.pct }}>
+      <button class="fe-step" tabindex="-1" title="Subtract 1" aria-label="Subtract 1" onMouseDown={(e) => e.preventDefault()} onClick={() => step(-1)}>−</button>
+      <input ref={box} class="fe-input num" type="number" value={num() ?? ""} placeholder="Empty"
+        onInput={(e) => { clearTimeout(timer); const v = e.currentTarget.value; timer = window.setTimeout(() => commit(v), 350); }}
+        onChange={(e) => commit(e.currentTarget.value)}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+      <button class="fe-step" tabindex="-1" title="Add 1" aria-label="Add 1" onMouseDown={(e) => e.preventDefault()} onClick={() => step(1)}>+</button>
+      {p.children}
+    </span>
   );
 }
