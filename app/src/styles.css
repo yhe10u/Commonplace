@@ -1245,3 +1245,12 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .lg-meter i { display: block; height: 100%; background: var(--data, var(--accent)); transition: width .2s }
 .lg-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px }
 .lk-prefs { display: grid; gap: 6px; margin-top: 12px; font-size: 12.5px }
+/* record panel: side (default), centered window, or full screen */
+.rp-back { position: fixed; inset: 0; z-index: 34; background: rgba(0, 0, 0, .35); animation: fade .15s }
+.rpanel.rp-center { top: 5vh; bottom: 5vh; left: 0; right: 0; margin: 0 auto; width: min(780px, 92vw); border: 1px solid var(--line2); border-radius: 14px; animation: rp-pop .2s var(--ease, ease) }
+.rpanel.rp-full { inset: 0; width: auto; border: 0; padding: 44px max(26px, calc((100vw - 880px) / 2)) 40px; animation: rp-pop .2s var(--ease, ease) }
+.rp-modes { margin-right: 4px }
+.rp-modes button { padding: 3px 7px; display: inline-flex }
+@keyframes rp-pop { from { opacity: 0; transform: scale(.98) } to { opacity: 1; transform: none } }
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+[data-skin="xp"] .rpanel.rp-center, [data-skin="xp"] .rpanel.rp-full { border: 3px solid #0a46b6 }

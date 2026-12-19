@@ -19,6 +19,7 @@ import { ViewEditor } from "./Builder";
 import { startPointerDrag } from "../lib/drag";
 import LookupDialog, { BulkFillDialog, providerName } from "../components/Lookup";
 import { G } from "../components/Icon";
+import { AppWindow, Maximize2, PanelRight } from "lucide-solid";
 
 export default function Collection() {
   const id = () => route().module ?? "";
@@ -572,6 +573,10 @@ function Gallery(p: {
 export const VIEW_ICONS: Record<string, string> = { table: "☰", board: "▥", gallery: "▦", list: "≡", calendar: "▣", timeline: "▭", chart: "◔" };
 const VIEW_NAMES: Record<string, string> = { table: "Table", board: "Board", gallery: "Gallery", list: "List", calendar: "Calendar", timeline: "Timeline", chart: "Chart" };
 
+type OpenMode = "side" | "center" | "full";
+const [openMode, setOpenModeSignal] = createSignal<OpenMode>((["side", "center", "full"].includes(localStorage.getItem("cp-open-mode") ?? "") ? localStorage.getItem("cp-open-mode") : "side") as OpenMode);
+const setOpenMode = (m: OpenMode) => { localStorage.setItem("cp-open-mode", m); setOpenModeSignal(m); };
+
 function RecordPanel(p: { module: Module; path: string; onClose: () => void; onLookup: (r: RecordData) => void }) {
   const [folderList] = createResource(() => [p.module.id, dataVersion()] as const, ([m]) => api.recordFolders(m).catch(() => [] as string[]));
   const [rec, setRec] = createSignal<RecordData | null>(null);
@@ -655,7 +660,9 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
   const [backlinks] = createResource(() => (rec() ? `${rec()!.path}|${dataVersion()}` : null), (k) => api.backlinks(k.split("|")[0]));
 
   return (
-    <div class="rpanel">
+    <>
+    <Show when={openMode() !== "side"}><div class="rp-back" onClick={() => { flushBody(); p.onClose(); }} /></Show>
+    <div class={`rpanel rp-${openMode()}`}>
       <Show when={rec()}>
         {(r) => (
           <>
@@ -663,6 +670,11 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
               <span class="faint"><Ico v={p.module.icon} /> {p.module.name}</span>
               <span class="faint" style={{ "margin-left": "auto", "font-size": "11.5px" }}>{status()}</span>
               <Show when={p.module.lookup}><button class="btn sm" onClick={() => { flushBody(); p.onLookup(r()); }} title={`Fill fields from ${providerName(p.module.lookup!.provider)?.source}`}><G c="⟳" /> Look up</button></Show>
+              <span class="seg sm rp-modes" title="Where records open">
+                <button class={openMode() === "side" ? "on" : ""} title="Side panel" onClick={() => setOpenMode("side")}><PanelRight size={14} /></button>
+                <button class={openMode() === "center" ? "on" : ""} title="Centered window" onClick={() => setOpenMode("center")}><AppWindow size={14} /></button>
+                <button class={openMode() === "full" ? "on" : ""} title="Full screen" onClick={() => setOpenMode("full")}><Maximize2 size={14} /></button>
+              </span>
               <button class="icon-btn" onClick={(e) => openMenu(e, [
                 { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${r().title}]]`) },
                 { label: "Show file in Finder", icon: "📁", action: () => api.reveal(r().path) },
@@ -711,6 +723,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
         )}
       </Show>
     </div>
+    </>
   );
 }
 
