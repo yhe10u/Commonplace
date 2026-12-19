@@ -15,7 +15,7 @@ import { tabIndent } from "../lib/tabIndent";
 import { TasksPane } from "../components/TasksPane";
 
 type Pane = "year" | "month" | "week" | "day";
-interface Prefs { on: Record<Pane, boolean>; tasks?: boolean; hidden: string[]; yearColor: "habits" | "mood" | "events"; saved: { name: string; panes: Pane[] }[] }
+interface Prefs { on: Record<Pane, boolean>; tasks?: boolean; collections?: boolean; hidden: string[]; yearColor: "habits" | "mood" | "events"; saved: { name: string; panes: Pane[] }[] }
 const PRESETS: { name: string; panes: Pane[] }[] = [
   { name: "Everything", panes: ["year", "month", "week", "day"] },
   { name: "Planning", panes: ["year", "month"] },
@@ -72,7 +72,7 @@ export default function Calendar() {
     const rows: { key: string; label: string; icon?: string; items: CalLayer[] }[] = [
       { key: "calendars", label: "Calendars", items: all.filter((l) => l.kind !== "record") },
     ];
-    for (const l of all.filter((x) => x.kind === "record")) {
+    for (const l of showCollections() ? all.filter((x) => x.kind === "record") : []) {
       const key = l.group ?? l.name;
       const row = rows.find((r) => r.key === key);
       if (row) row.items.push(l); else rows.push({ key, label: key, icon: l.icon, items: [l] });
@@ -86,7 +86,8 @@ export default function Calendar() {
   const [habitHeat] = createResource(() => [range().from, range().to, dataVersion()] as const, ([f, t]) => api.habitHeatmap(f, t));
   const [moods] = createResource(() => (on().year && prefs().yearColor === "mood" ? [`${sel().slice(0, 4)}-01-01`, dataVersion()] as const : null),
     ([y]) => api.journalRange(y, `${y.slice(0, 4)}-12-31`));
-  const visible = createMemo(() => (events() ?? []).filter((e) => !prefs().hidden.includes(e.layer)));
+  const showCollections = () => prefs().collections !== false;
+  const visible = createMemo(() => (events() ?? []).filter((e) => !prefs().hidden.includes(e.layer) && (showCollections() || !e.layer.startsWith("record:"))));
   /** date → events on that day (multi-day events appear on each day) */
   const byDate = createMemo(() => {
     const m = new Map<string, CalEvent[]>();
@@ -550,6 +551,11 @@ export default function Calendar() {
               </For>
               <Show when={g.key === "calendars"}>
                 <button class="src add" title="Add a calendar of your own" onClick={async () => { if (await newCalendar()) refetchLayers(); }}><G c="＋" /> Calendar</button>
+                <Show when={(layers() ?? []).some((l) => l.kind === "record")}>
+                  <button class={`src add ${showCollections() ? "on" : ""}`} title="Show dates from your collections (books started, projects due…) in the calendar" onClick={() => setPrefs({ ...prefs(), collections: !showCollections() })}>
+                    <G c={showCollections() ? "✓" : "＋"} /> Collections
+                  </button>
+                </Show>
                 <span class="linked">Panes linked to {shortDate(sel())}</span>
               </Show>
             </div>
