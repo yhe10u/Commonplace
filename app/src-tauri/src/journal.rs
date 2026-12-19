@@ -112,7 +112,7 @@ pub fn save(v: &Vault, e: &Entry) -> Result<Entry> {
     doc.body = e.body.clone();
     v.write(&rel, &markdown::render(&doc))?;
     if !old_title.is_empty() && !e.title.trim().is_empty() && old_title != e.title.trim() {
-        v.rewrite_links(&old_title, e.title.trim())?;
+        v.rewrite_links(&old_title, e.title.trim(), &rel)?;
     }
     get(v, &e.date)
 }

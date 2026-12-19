@@ -185,6 +185,26 @@ pub fn rewrite_links(body: &str, old: &str, new: &str) -> Option<String> {
     changed.then(|| out.into_owned())
 }
 
+/// Rewrite `[[old]]` links inside frontmatter values (relation fields, lists,
+/// nested maps). Returns true if anything changed.
+pub fn rewrite_links_in_fm(fm: &mut Mapping, old: &str, new: &str) -> bool {
+    fn walk(v: &mut serde_yaml::Value, old: &str, new: &str) -> bool {
+        match v {
+            serde_yaml::Value::String(s) => match rewrite_links(s, old, new) {
+                Some(t) => {
+                    *s = t;
+                    true
+                }
+                None => false,
+            },
+            serde_yaml::Value::Sequence(seq) => seq.iter_mut().fold(false, |acc, x| walk(x, old, new) | acc),
+            serde_yaml::Value::Mapping(m) => m.iter_mut().fold(false, |acc, (_, x)| walk(x, old, new) | acc),
+            _ => false,
+        }
+    }
+    fm.iter_mut().fold(false, |acc, (_, v)| walk(v, old, new) | acc)
+}
+
 pub fn word_count(body: &str) -> i64 {
     body.split_whitespace()
         .filter(|w| w.chars().any(|c| c.is_alphanumeric()))
