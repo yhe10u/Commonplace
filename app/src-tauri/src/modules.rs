@@ -6,7 +6,7 @@
 //! the body is free Markdown. Relation fields store `[[Title]]` links, so they
 //! show up as backlinks and in the graph like any other link.
 //!
-//! The format is documented in docs/MODULES.md so it can be written by hand or by Claude.
+//! The format is plain JSON, so it can be written by hand or by Claude.
 
 use crate::{index::Registry, index::RESERVED_FOLDERS, journal, markdown, vault::Vault};
 use anyhow::{anyhow, bail, Result};
