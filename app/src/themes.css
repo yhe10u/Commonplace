@@ -5,13 +5,13 @@
 /* ================= Minimal: hairlines, no boxes, lots of air ================= */
 :root[data-skin="minimal"] {
   --bg: #0f0f10; --panel: #0f0f10; --card: #0f0f10; --card2: #18181a; --line: #262628; --line2: #333336;
-  --text: #e9e9e6; --muted: #8d8d8a; --faint: #5f5f5d; --body: #dddcd8;
+  --text: #e9e9e6; --muted: #8d8d8a; --faint: #70706d; --body: #dddcd8;
   --accent: #e9e9e6; --accent-ink: #0f0f10; --accent-soft: rgba(233, 233, 230, .08);
   --hero: #0f0f10; --inset: transparent; --radius: 0px; --shadow-sm: none; --shadow: 0 20px 60px rgba(0, 0, 0, .6);
 }
 :root[data-skin="minimal"][data-theme="light"] {
   --bg: #fbfbf9; --panel: #fbfbf9; --card: #fbfbf9; --card2: #f2f2ef; --line: #e6e6e1; --line2: #d6d6d0;
-  --text: #1d1d1b; --muted: #77776f; --faint: #a6a69e; --body: #2a2a27;
+  --text: #1d1d1b; --muted: #72726a; --faint: #808079; --body: #2a2a27;
   --accent: #1d1d1b; --accent-ink: #fbfbf9; --accent-soft: rgba(29, 29, 27, .06);
   --hero: #fbfbf9; --inset: transparent; --shadow: 0 20px 60px rgba(0, 0, 0, .1);
 }
@@ -29,7 +29,7 @@
 /* ================= Paper: cream notebook, ruled lines, ink ================= */
 :root[data-skin="paper"] {
   --bg: #f3ead7; --panel: #e9dec4; --card: #f8f1e1; --card2: #efe5cf; --line: #dccfb2; --line2: #cbbb98;
-  --text: #3b2f22; --muted: #7a6650; --faint: #a6927a; --body: #3b2f22;
+  --text: #3b2f22; --muted: #715e4a; --faint: #7b6a57; --body: #3b2f22;
   --accent: #9a5b2a; --accent-ink: #fff8ec; --accent-soft: rgba(154, 91, 42, .12);
   --green: #5f8a3a; --blue: #3f6a9c; --rose: #a8483f; --violet: #6f5596; --teal: #3d8077;
   --hero: #f8ecd3; --inset: rgba(255, 250, 238, .7); --radius: 4px;
@@ -46,14 +46,15 @@
 
 /* ================= Windows XP (Luna) ================= */
 :root[data-skin="xp"] {
-  --bg: #ece9d8; --panel: #6c8fd8; --card: #ffffff; --card2: #f4f3ea; --line: #7f9db9; --line2: #7f9db9;
-  --text: #000000; --muted: #444444; --faint: #6f6f6f; --body: #111111;
+  --bg: #ece9d8; --panel: #ece9d8; --card: #ffffff; --card2: #f4f3ea; --line: #7f9db9; --line2: #7f9db9;
+  --text: #000000; --muted: #444444; --faint: #666666; --body: #111111;
   --accent: #2c6be0; --accent-ink: #ffffff; --accent-soft: rgba(49, 106, 197, .14);
   --green: #3c9e3c; --blue: #2c6be0; --rose: #d1452b; --violet: #6b4fb5; --teal: #2a8f8f;
   --hero: #ffffff; --inset: #ffffff; --radius: 3px;
   --shadow-sm: 1px 1px 0 rgba(0, 0, 0, .08); --shadow: 4px 4px 0 rgba(0, 0, 0, .25);
   --sans: Tahoma, Verdana, "Lucida Grande", sans-serif;
 }
+[data-skin="xp"] .rpanel { border-left: 3px solid #0a46b6 }
 [data-skin="xp"] .side { background: linear-gradient(180deg, #7aa1e6 0%, #6383d6 100%); border-right: 1px solid #3a5fb8; color: #fff }
 [data-skin="xp"] .nav a, [data-skin="xp"] .nav-h, [data-skin="xp"] .vault-badge small, [data-skin="xp"] .nav .cnt { color: #fff }
 [data-skin="xp"] .nav a:hover { background: rgba(255, 255, 255, .18); color: #fff; text-decoration: underline }
@@ -78,7 +79,7 @@
 /* ================= Aqua (early Mac OS X) ================= */
 :root[data-skin="aqua"] {
   --bg: #ececec; --panel: #dde4ec; --card: #ffffff; --card2: #f3f3f3; --line: #b9b9b9; --line2: #9a9a9a;
-  --text: #111111; --muted: #4b4b4b; --faint: #7d7d7d; --body: #111111;
+  --text: #111111; --muted: #4b4b4b; --faint: #707070; --body: #111111;
   --accent: #3d8bf0; --accent-ink: #ffffff; --accent-soft: rgba(61, 139, 240, .15);
   --green: #2fa84f; --blue: #3d8bf0; --rose: #e0443e; --violet: #7d5bd6; --teal: #1d9e9a;
   --hero: #ffffff; --inset: #ffffff; --radius: 6px;
@@ -125,7 +126,7 @@
 /* ================= Terminal ================= */
 :root[data-skin="terminal"] {
   --bg: #0b0f0c; --panel: #0b0f0c; --card: #0e1410; --card2: #131c16; --line: #1f3324; --line2: #2b4a33;
-  --text: #7ce38b; --muted: #4f9a5c; --faint: #3a6e44; --body: #b9f5c2;
+  --text: #7ce38b; --muted: #4f9a5c; --faint: #437e4e; --body: #b9f5c2;
   --accent: #7ce38b; --accent-ink: #0b0f0c; --accent-soft: rgba(124, 227, 139, .1);
   --green: #7ce38b; --blue: #6fd3e8; --rose: #ff6b6b; --violet: #c6a3ff; --teal: #5be0c4;
   --hero: #0e1410; --inset: rgba(0, 0, 0, .3); --radius: 0px; --shadow-sm: none; --shadow: 0 0 0 1px #2b4a33;
@@ -215,3 +216,5 @@
 .pv-cap { display: flex; flex-direction: column; gap: 2px; margin-top: 7px; font-size: 12px; height: 36px }
 .pv-cap span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .pv-cap .faint { font-size: 11.5px }
+[data-skin="xp"] .capture-btn { background: rgba(255, 255, 255, .22); color: #fff }
+[data-skin="xp"] .capture-btn kbd { color: #fff; border-color: rgba(255, 255, 255, .6) }
