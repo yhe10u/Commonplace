@@ -4,7 +4,7 @@
 import { createEffect, createMemo, createResource, createSignal, For, on, onMount, Show } from "solid-js";
 import { Counts } from "../components/Counts";
 import { Ico } from "../components/Icon";
-import { api, type CalConfig, type CalEvent, type GoogleCal, type GoogleSettings, type HeatDay, type LinkedCal } from "../lib/api";
+import { api, type CalConfig, type CalEvent, type CalLayer, type GoogleCal, type GoogleSettings, type HeatDay, type LinkedCal } from "../lib/api";
 import { addDays, DAYS, isoWeek, MONTHS, MOODS, monthGrid, parse, shortDate, today, wd, weekStart, ymd } from "../lib/dates";
 import { bump, dataVersion, fail, followLink, openCollection, openJournal, route, setRoute, toast } from "../lib/store";
 import { Modal, openMenu } from "../components/ui";
@@ -66,6 +66,23 @@ export default function Calendar() {
   });
   const [events] = createResource(() => [range().from, range().to, dataVersion()] as const, ([f, t]) => api.calEvents(f, t));
   const [layers, { refetch: refetchLayers }] = createResource(dataVersion, () => api.calLayers());
+  /** Layers in tidy rows: your calendars first, then one row per collection with a date field. */
+  const layerGroups = () => {
+    const all = layers() ?? [];
+    const rows: { key: string; label: string; icon?: string; items: CalLayer[] }[] = [
+      { key: "calendars", label: "Calendars", items: all.filter((l) => l.kind !== "record") },
+    ];
+    for (const l of all.filter((x) => x.kind === "record")) {
+      const key = l.group ?? l.name;
+      const row = rows.find((r) => r.key === key);
+      if (row) row.items.push(l); else rows.push({ key, label: key, icon: l.icon, items: [l] });
+    }
+    return rows;
+  };
+  const setGroup = (items: CalLayer[], show: boolean) => {
+    const ids = items.map((l) => l.id);
+    setPrefs({ ...prefs(), hidden: show ? prefs().hidden.filter((x) => !ids.includes(x)) : [...new Set([...prefs().hidden, ...ids])] });
+  };
   const [habitHeat] = createResource(() => [range().from, range().to, dataVersion()] as const, ([f, t]) => api.habitHeatmap(f, t));
   const [moods] = createResource(() => (on().year && prefs().yearColor === "mood" ? [`${sel().slice(0, 4)}-01-01`, dataVersion()] as const : null),
     ([y]) => api.journalRange(y, `${y.slice(0, 4)}-12-31`));
@@ -516,18 +533,28 @@ export default function Calendar() {
         </div>
       </div>
       <div class="csrc">
-        <span>Layers</span>
-        <For each={layers()}>
-          {(l) => (
-            <span class={`src ${prefs().hidden.includes(l.id) ? "off" : ""}`} style={{ "--c": l.color || "var(--muted)" }}
-              onClick={() => setPrefs({ ...prefs(), hidden: prefs().hidden.includes(l.id) ? prefs().hidden.filter((x) => x !== l.id) : [...prefs().hidden, l.id] })}
-              onContextMenu={(e) => openMenu(e, [{ label: `Show only ${l.name}`, icon: "◉", action: () => setPrefs({ ...prefs(), hidden: (layers() ?? []).map((x) => x.id).filter((x) => x !== l.id) }) }, { label: "Show all", icon: "☰", action: () => setPrefs({ ...prefs(), hidden: [] }) }])}>
-              <i />{l.name}
-            </span>
+        <For each={layerGroups()}>
+          {(g) => (
+            <div class="csrc-row">
+              <button class="csrc-h" title="Hide or show all of these" onClick={() => setGroup(g.items, g.items.every((l) => prefs().hidden.includes(l.id)))}>
+                <Show when={g.icon}><Ico v={g.icon!} /></Show>{g.label}
+              </button>
+              <For each={g.items}>
+                {(l) => (
+                  <span class={`src ${prefs().hidden.includes(l.id) ? "off" : ""}`} style={{ "--c": l.color || "var(--muted)" }}
+                    onClick={() => setPrefs({ ...prefs(), hidden: prefs().hidden.includes(l.id) ? prefs().hidden.filter((x) => x !== l.id) : [...prefs().hidden, l.id] })}
+                    onContextMenu={(e) => openMenu(e, [{ label: `Show only ${l.name}`, icon: "◉", action: () => setPrefs({ ...prefs(), hidden: (layers() ?? []).map((x) => x.id).filter((x) => x !== l.id) }) }, { label: "Show all", icon: "☰", action: () => setPrefs({ ...prefs(), hidden: [] }) }])}>
+                    <i />{l.sub ?? l.name}
+                  </span>
+                )}
+              </For>
+              <Show when={g.key === "calendars"}>
+                <button class="src add" title="Add a calendar of your own" onClick={async () => { if (await newCalendar()) refetchLayers(); }}><G c="＋" /> Calendar</button>
+                <span class="linked">Panes linked to {shortDate(sel())}</span>
+              </Show>
+            </div>
           )}
         </For>
-        <button class="src add" title="Add a calendar of your own" onClick={async () => { if (await newCalendar()) refetchLayers(); }}><G c="＋" /> Calendar</button>
-        <span class="linked">Panes linked to {shortDate(sel())}</span>
       </div>
       <div class="cgrid" style={{ "grid-template-columns": grid().template }}>
         <Show when={on().year}><YearPane /></Show>

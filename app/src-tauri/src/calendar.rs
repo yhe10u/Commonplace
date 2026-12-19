@@ -457,12 +457,12 @@ fn vault_events(v: &Vault, from: NaiveDate, to: NaiveDate) -> Result<Vec<Event>>
                 out.push(Event {
                     id: format!("{}#{}", r.path, f.key),
                     layer: format!("record:{}:{}", m.id, f.key),
-                    title: format!("{} {}", m.icon, r.title),
+                    title: format!("{} {}", icon_text(&m.icon), r.title).trim().to_string(),
                     date: ymd(d),
                     all_day: true,
                     color: if m.color.is_empty() { "#7cc79a".into() } else { m.color.clone() },
                     path: Some(r.path.clone()),
-                    calendar: format!("{} · {}", m.name, f.name),
+                    calendar: format!("{} — {}", m.name, f.name),
                     read_only: true,
                     ..Default::default()
                 });
@@ -859,6 +859,11 @@ pub fn sync(v: &Vault, only: Option<&str>) -> Result<Vec<SyncResult>> {
     Ok(results)
 }
 
+/// A collection's icon as text for event titles: an emoji stays, an app icon name ("cp:books") is dropped.
+fn icon_text(icon: &str) -> &str {
+    if icon.contains(':') || icon.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') { "" } else { icon }
+}
+
 /// Layers the calendar can show, for the layer toggles.
 pub fn layers(v: &Vault) -> Result<serde_json::Value> {
     let cfg = config(v);
@@ -871,7 +876,7 @@ pub fn layers(v: &Vault) -> Result<serde_json::Value> {
     }
     for m in modules::list(v)? {
         for f in m.fields.iter().filter(|f| f.kind == "date") {
-            out.push(json!({"id": format!("record:{}:{}", m.id, f.key), "name": format!("{} {} · {}", m.icon, m.name, f.name), "color": m.color, "kind": "record"}));
+            out.push(json!({"id": format!("record:{}:{}", m.id, f.key), "name": format!("{} — {}", m.name, f.name), "group": m.name, "sub": f.name, "icon": m.icon, "color": m.color, "kind": "record"}));
         }
     }
     Ok(serde_json::Value::Array(out))
