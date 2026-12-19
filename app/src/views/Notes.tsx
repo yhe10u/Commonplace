@@ -17,7 +17,7 @@ import { ask, askText } from "../components/Dialog";
 import { RecordCover } from "../components/RecordCover";
 import { LoginForm } from "../components/LoginForm";
 import { composeLogin, emptyLogin, parseLogin } from "../lib/logins";
-import { ChangeSoloDialog, ensureUnlocked, lockInfo, LockedNote, lockNow, requestSoloLock } from "../components/LockUI";
+import { ChangeSoloDialog, ensureUnlocked, hideTitles, lockInfo, LockedNote, lockNow, requestSoloLock } from "../components/LockUI";
 import { Lock } from "lucide-solid";
 import { G } from "../components/Icon";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "lucide-solid";
@@ -171,21 +171,21 @@ export default function Notes() {
     const n = note();
     if (!n || !(await ensureUnlocked())) return;
     await flush();
-    try { const locked = await api.noteLock(n.path); setNote(locked); bump(); toast("Locked. Its text is now encrypted."); } catch (e) { fail(e); }
+    try { const locked = await api.noteLock(n.path, hideTitles()); setNote(locked); setRoute({ ...route(), note: locked.path }); bump(); toast("Locked. Its text is now encrypted."); } catch (e) { fail(e); }
   };
   const lockSolo = async () => {
     const n = note();
     if (!n) return;
     await flush();
     const locked = await requestSoloLock(n.path);
-    if (locked) { setNote(locked); bump(); toast("Locked with its own password."); }
+    if (locked) { setNote(locked); setRoute({ ...route(), note: locked.path }); bump(); toast("Locked with its own password."); }
   };
   const removeLock = async () => {
     const n = note();
     if (!n) return;
     if (n.lock === "solo" ? !n.readable : !(await ensureUnlocked())) return n.lock === "solo" ? toast("Unlock this note first, then remove its lock.") : undefined;
     if (!(await ask({ title: "Remove the lock?", message: `“${n.title}” becomes an ordinary note again: its text is stored unencrypted, and shows up in search and for Claude.`, ok: "Remove lock", danger: true }))) return;
-    try { const plain = await api.noteRemoveLock(n.path); setNote(plain); setEditorKey(`${n.path}:${Date.now()}`); bump(); } catch (e) { fail(e); }
+    try { const plain = await api.noteRemoveLock(n.path); setNote(plain); setRoute({ ...route(), note: plain.path }); setEditorKey(`${plain.path}:${Date.now()}`); setTitleDraft(plain.title); bump(); } catch (e) { fail(e); }
   };
 
   const commitTitle = async () => {
@@ -199,7 +199,7 @@ export default function Notes() {
       setTitleDraft(saved.title);
       setRoute({ ...route(), note: saved.path });
       bump();
-      if (saved.path !== n.path) toast(`Renamed. Links to “${n.title}” were updated.`);
+      if (saved.path !== n.path) toast(`Renamed. Links to “${n.title}” were updated${(list() ?? []).some((x) => x.locked) ? ", except inside locked notes that are closed" : ""}.`);
     } catch (e) { fail(e); setTitleDraft(n.title); }
   };
 
@@ -313,7 +313,7 @@ export default function Notes() {
   const newLogin = async () => {
     if (!(await ensureUnlocked())) return;
     try {
-      const n = await api.loginCreate("New login", emptyLogin(), "");
+      const n = await api.loginCreate("New login", emptyLogin(), "", hideTitles());
       bump();
       openNote(n.path);
       setTimeout(() => { const el = document.querySelector<HTMLInputElement>(".title-input"); el?.focus(); el?.select(); }, 120);
@@ -685,6 +685,7 @@ export default function Notes() {
                 </Show>
                 <input
                   class="title-input"
+                  readOnly={!!n().lock && !n().readable}
                   value={titleDraft()}
                   onInput={(e) => setTitleDraft(e.currentTarget.value)}
                   onBlur={commitTitle}

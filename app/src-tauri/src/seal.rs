@@ -265,9 +265,16 @@ pub struct Sealed {
     pub lock: Lock,
     n: String,
     c: String,
+    /// The note's title, sealed with the note key, when the title is hidden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    t: Option<Wrapped>,
 }
 
 const NOTE_KEY: &str = "note-key";
+
+fn title_aad(id: &str) -> Vec<u8> {
+    format!("commonplace/v1/title/{id}").into_bytes()
+}
 
 fn body_aad(id: &str) -> Vec<u8> {
     format!("commonplace/v1/body/{id}").into_bytes()
@@ -283,7 +290,7 @@ impl Sealed {
     pub fn global(master: &Key, id: &str, plaintext: &[u8]) -> Result<Sealed> {
         let note = Key::random()?;
         let (n, c) = seal_with(&note, id, plaintext)?;
-        Ok(Sealed { v: 1, lock: Lock::Global { key: wrap(master, &note, NOTE_KEY, id)? }, n, c })
+        Ok(Sealed { v: 1, lock: Lock::Global { key: wrap(master, &note, NOTE_KEY, id)? }, n, c, t: None })
     }
 
     /// Seal with the note's own password. With `recovery`, also returns a recovery phrase to show once.
@@ -296,7 +303,7 @@ impl Sealed {
         } else {
             (None, None)
         };
-        Ok((Sealed { v: 1, lock: Lock::Solo { password: PasswordWrap::new(password, &note, NOTE_KEY, id, kdf)?, recovery: rec }, n, c }, phrase))
+        Ok((Sealed { v: 1, lock: Lock::Solo { password: PasswordWrap::new(password, &note, NOTE_KEY, id, kdf)?, recovery: rec }, n, c, t: None }, phrase))
     }
 
     pub fn has_recovery(&self) -> bool {
@@ -348,10 +355,25 @@ impl Sealed {
         self.open_body(note, id)
     }
 
+    /// Hide the note's title inside the encrypted data (replaces any earlier one).
+    pub fn set_title(&mut self, note: &Key, id: &str, title: &str) -> Result<()> {
+        let (n, c) = encrypt(note, title.as_bytes(), &title_aad(id))?;
+        self.t = Some(Wrapped { n: B64.encode(n), c: B64.encode(c) });
+        Ok(())
+    }
+
+    /// The hidden title, if this note has one.
+    pub fn open_title(&self, note: &Key, id: &str) -> Result<Option<String>> {
+        let Some(w) = &self.t else { return Ok(None) };
+        let n = B64.decode(&w.n).map_err(|_| anyhow!("damaged locked data"))?;
+        let c = B64.decode(&w.c).map_err(|_| anyhow!("damaged locked data"))?;
+        Ok(Some(String::from_utf8(decrypt(note, &n, &c, &title_aad(id))?).map_err(|_| anyhow!("damaged locked data"))?))
+    }
+
     /// Save new content under the same lock: new nonce, same note key, same wrap.
     pub fn reseal(&self, note: &Key, id: &str, plaintext: &[u8]) -> Result<Sealed> {
         let (n, c) = seal_with(note, id, plaintext)?;
-        Ok(Sealed { v: self.v, lock: self.lock.clone(), n, c })
+        Ok(Sealed { v: self.v, lock: self.lock.clone(), n, c, t: self.t.clone() })
     }
 
     /// Give a solo note a new password. Needs the note key (already unlocked).

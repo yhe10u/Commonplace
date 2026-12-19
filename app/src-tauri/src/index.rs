@@ -182,6 +182,10 @@ fn write_rows(conn: &Connection, rel: &str, module: &str, mtime: i64, content: &
     if module == "note" || module == "event" || module.starts_with("record:") {
         // a note's title is its file name (Obsidian-compatible) unless frontmatter says otherwise
         title = markdown::get_str(&doc.fm, "title").unwrap_or_else(|| stem.clone());
+        // a hidden title never reaches the index (the file name is just an id)
+        if markdown::get_bool(&doc.fm, "hide_title") == Some(true) {
+            title = "Locked note".into();
+        }
     }
 
     match module {

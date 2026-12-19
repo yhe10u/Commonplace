@@ -236,8 +236,72 @@ pub fn is_sealed_file(v: &Vault, rel: &str) -> bool {
     v.read(rel).is_some_and(|s| Sealed::looks_sealed(&markdown::parse(&s).body))
 }
 
-/// Encrypt a note's body under the global lock.
-pub fn lock_note(v: &Vault, rel: &str) -> Result<()> {
+const HIDDEN_TITLE: &str = "Locked note";
+
+pub fn is_hidden(doc: &markdown::Doc) -> bool {
+    markdown::get_bool(&doc.fm, "hide_title") == Some(true)
+}
+
+pub fn is_hidden_file(v: &Vault, rel: &str) -> bool {
+    v.read(rel).is_some_and(|s| is_hidden(&markdown::parse(&s)))
+}
+
+/// The file name a note with a hidden title gets: just its id, in the same folder.
+fn hidden_rel(rel: &str, id: &str) -> String {
+    let dir = rel.rsplit_once('/').map(|x| x.0).unwrap_or("Notes");
+    format!("{dir}/lk-{}.md", markdown::safe_filename(id))
+}
+
+/// For a locked note with a hidden title: the real title when its key is open, else a placeholder.
+pub fn title_of(doc: &markdown::Doc) -> Option<String> {
+    if !is_hidden(doc) || !Sealed::looks_sealed(&doc.body) {
+        return None;
+    }
+    let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
+    let real = Sealed::from_armor(&doc.body).ok().and_then(|s| session_key(&s, &id).and_then(|k| s.open_title(&k, &id).ok().flatten()));
+    Some(real.unwrap_or_else(|| HIDDEN_TITLE.to_string()))
+}
+
+/// The real title of a hidden-title note, only when its key is open.
+pub fn readable_title(v: &Vault, rel: &str) -> Option<String> {
+    let doc = markdown::parse(&v.read(rel)?);
+    title_of(&doc).filter(|t| t != HIDDEN_TITLE)
+}
+
+/// Seal a new title inside a hidden-title note (the caller has already checked the key is open).
+pub fn set_hidden_title(v: &Vault, rel: &str, title: &str) -> Result<()> {
+    if title.is_empty() {
+        return Ok(());
+    }
+    let src = v.read(rel).ok_or_else(|| anyhow!("Note not found"))?;
+    let doc = markdown::parse(&src);
+    let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
+    let mut sealed = Sealed::from_armor(&doc.body)?;
+    let key = session_key(&sealed, &id).ok_or_else(|| anyhow!("This note is locked. Unlock it first."))?;
+    if sealed.open_title(&key, &id)?.as_deref() == Some(title) {
+        return Ok(());
+    }
+    sealed.set_title(&key, &id, title)?;
+    let mut doc = doc;
+    doc.body = sealed.to_armor()?;
+    v.write_unchecked(rel, &markdown::render(&doc))
+}
+
+/// Hide the title: seal it inside the note and rename the file to the note's id. Returns the new path.
+fn hide_title(v: &Vault, rel: &str, doc: &mut markdown::Doc, sealed: &mut Sealed, key: &Key, id: &str) -> Result<String> {
+    sealed.set_title(key, id, &crate::journal::stem(rel))?;
+    doc.body = sealed.to_armor()?;
+    markdown::set(&mut doc.fm, "hide_title", Value::Bool(true));
+    v.write_unchecked(rel, &markdown::render(doc))?;
+    let new = hidden_rel(rel, id);
+    if new != rel {
+        v.rename(rel, &new)?;
+    }
+    Ok(new)
+}
+
+/// Encrypt a note's body under the global lock. Returns the note's path (it changes when the title is hidden).
+pub fn lock_note(v: &Vault, rel: &str, hide: bool) -> Result<String> {
     let key = master().ok_or_else(|| anyhow!("Unlock locked notes first"))?;
     let src = v.read(rel).ok_or_else(|| anyhow!("Note not found"))?;
     let mut doc = markdown::parse(&src);
@@ -245,12 +309,18 @@ pub fn lock_note(v: &Vault, rel: &str) -> Result<()> {
         bail!("This note is already locked");
     }
     let id = note_id(&mut doc);
-    let sealed = Sealed::global(&key, &id, doc.body.as_bytes())?;
+    let mut sealed = Sealed::global(&key, &id, doc.body.as_bytes())?;
     doc.body = sealed.to_armor()?;
     markdown::set(&mut doc.fm, "locked", Value::String("global".into()));
-    v.write_unchecked(rel, &markdown::render(&doc))?;
-    scrub_index(v);
-    Ok(())
+    let path = if hide {
+        let nk = sealed.note_key_global(&key, &id)?;
+        hide_title(v, rel, &mut doc, &mut sealed, &nk, &id)?
+    } else {
+        v.write_unchecked(rel, &markdown::render(&doc))?;
+        rel.to_string()
+    };
+    scrub_index(v, &[rel, &path]);
+    Ok(path)
 }
 
 /// The key that opens this sealed note right now, if the session has it.
@@ -259,17 +329,55 @@ fn session_key(s: &Sealed, id: &str) -> Option<Key> {
 }
 
 /// Decrypt a note for good: it becomes an ordinary note again. Needs the note to be unlocked.
-pub fn remove_lock(v: &Vault, rel: &str) -> Result<()> {
+pub fn remove_lock(v: &Vault, rel: &str) -> Result<String> {
     let src = v.read(rel).ok_or_else(|| anyhow!("Note not found"))?;
     let mut doc = markdown::parse(&src);
     let sealed = Sealed::from_armor(&doc.body)?;
     let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
     let key = session_key(&sealed, &id).ok_or_else(|| anyhow!("Unlock this note first"))?;
     doc.body = String::from_utf8(sealed.open_with(&key, &id)?).map_err(|_| anyhow!("damaged locked data"))?;
+    let title = if is_hidden(&doc) { sealed.open_title(&key, &id)? } else { None };
     markdown::set(&mut doc.fm, "locked", Value::Null);
+    markdown::set(&mut doc.fm, "hide_title", Value::Null);
     v.write_unchecked(rel, &markdown::render(&doc))?;
     solo_drop(&id);
-    Ok(())
+    // a hidden title comes back as the file name
+    match title.filter(|t| !t.trim().is_empty()) {
+        Some(t) => {
+            let new = crate::notes::free_path(v, &t, Some(rel), &crate::notes::folder_of(rel));
+            if new != rel {
+                v.rename(rel, &new)?;
+            }
+            Ok(new)
+        }
+        None => Ok(rel.to_string()),
+    }
+}
+
+/// After a note is renamed, update `[[old]]` links inside locked notes whose key is open.
+/// Closed notes can't be read, so their links keep the old name until they are opened and the note renamed again.
+pub fn rewrite_open_links(v: &Vault, old: &str, new: &str, renamed: &str) -> Result<usize> {
+    let paths: Vec<String> = {
+        let db = v.db();
+        let mut st = db.prepare("SELECT path FROM files WHERE module = 'note' AND json_extract(fm, '$.locked') IS NOT NULL AND path != ?1")?;
+        let rows = st.query_map([renamed], |r| r.get::<_, String>(0))?.flatten().collect();
+        rows
+    };
+    let mut n = 0;
+    for rel in paths {
+        let Some(src) = v.read(&rel) else { continue };
+        let mut doc = markdown::parse(&src);
+        let Ok(sealed) = Sealed::from_armor(&doc.body) else { continue };
+        let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
+        let Some(key) = session_key(&sealed, &id) else { continue };
+        let Some(text) = sealed.open_with(&key, &id).ok().and_then(|b| String::from_utf8(b).ok()) else { continue };
+        if let Some(changed) = markdown::rewrite_links(&text, old, new) {
+            doc.body = sealed.reseal(&key, &id, changed.as_bytes())?.to_armor()?;
+            v.write_unchecked(&rel, &markdown::render(&doc))?;
+            n += 1;
+        }
+    }
+    Ok(n)
 }
 
 /// A note's text for reading: decrypted when its key is available. The bool says whether it could be read.
@@ -320,7 +428,8 @@ pub fn seal_for_save(existing: &markdown::Doc, new_body: &str) -> Result<String>
 
 /// Lock a note with a password of its own. Returns a recovery phrase (shown once) if one was asked for.
 /// The note stays open for the session, so you can keep writing.
-pub fn lock_note_solo(v: &Vault, rel: &str, password: &str, recovery: bool, kdf: Kdf) -> Result<Option<String>> {
+/// Returns the note's new path (it changes when the title is hidden) and the recovery phrase, if asked for.
+pub fn lock_note_solo(v: &Vault, rel: &str, password: &str, recovery: bool, hide: bool, kdf: Kdf) -> Result<(String, Option<String>)> {
     check_password(password)?;
     let src = v.read(rel).ok_or_else(|| anyhow!("Note not found"))?;
     let mut doc = markdown::parse(&src);
@@ -328,14 +437,19 @@ pub fn lock_note_solo(v: &Vault, rel: &str, password: &str, recovery: bool, kdf:
         bail!("This note is already locked");
     }
     let id = note_id(&mut doc);
-    let (sealed, phrase) = Sealed::solo(password, &id, doc.body.as_bytes(), recovery, kdf)?;
+    let (mut sealed, phrase) = Sealed::solo(password, &id, doc.body.as_bytes(), recovery, kdf)?;
     let key = sealed.note_key_solo(password, &id)?;
     doc.body = sealed.to_armor()?;
     markdown::set(&mut doc.fm, "locked", Value::String("solo".into()));
-    v.write_unchecked(rel, &markdown::render(&doc))?;
+    let path = if hide {
+        hide_title(v, rel, &mut doc, &mut sealed, &key, &id)?
+    } else {
+        v.write_unchecked(rel, &markdown::render(&doc))?;
+        rel.to_string()
+    };
     solo_put(&id, key);
-    scrub_index(v);
-    Ok(phrase)
+    scrub_index(v, &[rel, &path]);
+    Ok((path, phrase))
 }
 
 fn solo_sealed(v: &Vault, rel: &str) -> Result<(markdown::Doc, Sealed, String)> {
@@ -423,9 +537,13 @@ pub fn change_solo_password(v: &Vault, rel: &str, old: Option<&str>, new: &str, 
     Ok(())
 }
 
-/// Overwrite freed index pages and drop the write-ahead log, so a note's old plaintext does not linger in index.db.
-fn scrub_index(v: &Vault) {
+/// Remove everything the index knew about a note's old plaintext: the "Thought this before" passages
+/// (stored as text) under any of its paths, then the write-ahead log, so nothing lingers in index.db.
+fn scrub_index(v: &Vault, paths: &[&str]) {
     let db = v.db();
+    for p in paths {
+        let _ = db.execute("DELETE FROM ideas WHERE path = ?1", [p]); // the table only exists once that feature is on
+    }
     let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
 }
 
@@ -455,7 +573,7 @@ mod tests {
         assert!(setup(&v, "short", Kdf::FAST).is_err(), "too short");
         let phrase = setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
         assert_eq!(phrase.split_whitespace().count(), 24);
-        lock_note(&v, &n.path).unwrap();
+        lock_note(&v, &n.path, false).unwrap();
 
         // on disk: no plaintext, but title and type are still readable
         let raw = v.read(&n.path).unwrap();
@@ -510,9 +628,9 @@ mod tests {
         let n = crate::notes::create(&v, "Safe combo", "permanent", "Left 12, right 7, left 31.", "").unwrap();
         let other = crate::notes::create(&v, "Door code", "permanent", "Door code is 4821.", "").unwrap();
         setup(&v, "the global password", Kdf::FAST).unwrap();
-        assert!(lock_note_solo(&v, &n.path, "tiny", false, Kdf::FAST).is_err());
-        let phrase = lock_note_solo(&v, &n.path, "only this note", true, Kdf::FAST).unwrap().unwrap();
-        lock_note(&v, &other.path).unwrap();
+        assert!(lock_note_solo(&v, &n.path, "tiny", false, false, Kdf::FAST).is_err());
+        let phrase = lock_note_solo(&v, &n.path, "only this note", true, false, Kdf::FAST).unwrap().1.unwrap();
+        lock_note(&v, &other.path, false).unwrap();
 
         // no plaintext anywhere; flagged as solo, with a recovery key
         assert!(!v.read(&n.path).unwrap().contains("Left 12"));
@@ -557,7 +675,7 @@ mod tests {
 
         // no recovery requested: there is none
         let m = crate::notes::create(&v, "No recovery", "permanent", "text", "").unwrap();
-        lock_note_solo(&v, &m.path, "password one", false, Kdf::FAST).unwrap();
+        lock_note_solo(&v, &m.path, "password one", false, false, Kdf::FAST).unwrap();
         assert!(!crate::notes::get(&v, &m.path).unwrap().recovery);
         lock();
         assert!(unlock_solo_recovery(&v, &m.path, &phrase).is_err());
@@ -568,6 +686,94 @@ mod tests {
         remove_lock(&v, &n.path).unwrap();
         assert!(v.read(&n.path).unwrap().contains("Left 13"));
         assert_eq!(crate::notes::get(&v, &n.path).unwrap().lock, "");
+        lock();
+    }
+
+    #[test]
+    fn a_hidden_title_is_nowhere_on_disk_or_in_the_index() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        let n = crate::notes::create(&v, "Therapy session notes", "permanent", "Talked about my mother.", "").unwrap();
+        setup(&v, "the global password", Kdf::FAST).unwrap();
+        let path = lock_note(&v, &n.path, true).unwrap();
+
+        // the file is named by id; neither its name nor its contents nor the index say what it is
+        assert!(path.starts_with("Notes/lk-") && path != n.path);
+        assert!(!v.abs(&n.path).exists());
+        let raw = v.read(&path).unwrap();
+        assert!(!raw.contains("Therapy") && !raw.contains("mother"));
+        let idx_title: String = v.db().query_row("SELECT title FROM files WHERE path=?1", [&path], |r| r.get(0)).unwrap();
+        let fts_hits: i64 = v.db().query_row("SELECT count(*) FROM fts WHERE fts MATCH 'therapy'", [], |r| r.get(0)).unwrap();
+        assert_eq!((idx_title.as_str(), fts_hits), ("Locked note", 0));
+
+        // open: the real title shows, in the note and in lists; rename keeps the file name
+        let got = crate::notes::get(&v, &path).unwrap();
+        assert_eq!(got.title, "Therapy session notes");
+        assert_eq!(crate::notes::list(&v, None, None).unwrap()[0].title, "Therapy session notes");
+        let mut edit = got.clone();
+        edit.title = "Weekly check-in".into();
+        edit.body = "Changed my mind.".into();
+        let saved = crate::notes::save(&v, &edit).unwrap();
+        assert_eq!((saved.path.as_str(), saved.title.as_str()), (path.as_str(), "Weekly check-in"));
+        assert!(!v.read(&path).unwrap().contains("check-in"));
+
+        // closed: only the placeholder, and the note can't be saved
+        lock();
+        assert_eq!(crate::notes::get(&v, &path).unwrap().title, "Locked note");
+        assert_eq!(crate::notes::list(&v, None, None).unwrap()[0].title, "Locked note");
+        unlock(&v, "the global password").unwrap();
+
+        // removing the lock brings the title back as the file name
+        let back = remove_lock(&v, &path).unwrap();
+        assert_eq!(back, "Notes/Weekly check-in.md");
+        let plain = crate::notes::get(&v, &back).unwrap();
+        assert_eq!((plain.title.as_str(), plain.lock.as_str()), ("Weekly check-in", ""));
+        assert!(plain.body.contains("Changed my mind"));
+        lock();
+    }
+
+    #[test]
+    fn renaming_a_note_updates_links_in_open_locked_notes_only() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        let target = crate::notes::create(&v, "Old name", "permanent", "t", "").unwrap();
+        let open = crate::notes::create(&v, "Open secret", "permanent", "See [[Old name]] for more.", "").unwrap();
+        let shut = crate::notes::create(&v, "Shut secret", "permanent", "Also [[Old name]].", "").unwrap();
+        setup(&v, "the global password", Kdf::FAST).unwrap();
+        lock_note(&v, &open.path, false).unwrap();
+        lock_note_solo(&v, &shut.path, "only this note", false, false, Kdf::FAST).unwrap();
+        // close the solo note, keep the global one open
+        lock();
+        unlock(&v, "the global password").unwrap();
+
+        let mut t = crate::notes::get(&v, &target.path).unwrap();
+        t.title = "New name".into();
+        crate::notes::save(&v, &t).unwrap();
+
+        assert!(crate::notes::get(&v, &open.path).unwrap().body.contains("[[New name]]"), "open locked note updated");
+        unlock_solo(&v, &shut.path, "only this note").unwrap();
+        assert!(crate::notes::get(&v, &shut.path).unwrap().body.contains("[[Old name]]"), "closed note keeps the old link");
+        lock();
+    }
+
+    #[test]
+    fn locked_notes_contribute_nothing_to_meaning_search() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        let n = crate::notes::create(&v, "Diary", "permanent", "I am afraid of the dentist and I never told anyone about it.", "").unwrap();
+        // "Thought this before" keeps passages of ordinary notes as plain text in the index
+        v.db().execute_batch("CREATE TABLE IF NOT EXISTS ideas(path TEXT, module TEXT, date TEXT, n INTEGER, text TEXT, hash TEXT, vec BLOB)").unwrap();
+        v.db().execute("INSERT INTO ideas VALUES (?1, 'note', '', 0, 'I am afraid of the dentist', 'h', x'')", [&n.path]).unwrap();
+        setup(&v, "the global password", Kdf::FAST).unwrap();
+        let path = lock_note(&v, &n.path, true).unwrap();
+        let left: i64 = v.db().query_row("SELECT count(*) FROM ideas WHERE text LIKE '%dentist%'", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "stored passages are removed the moment a note is locked");
+        // and nothing is left to read for meaning later: the indexed body is empty
+        let body: String = v.db().query_row("SELECT body FROM files WHERE path=?1", [&path], |r| r.get(0)).unwrap();
+        assert!(crate::ideas::passages(&body).is_empty());
         lock();
     }
 }
