@@ -1209,3 +1209,4 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .lv-f .cf-syn { -webkit-line-clamp: 2 }
 .bf-bar { height: 6px; border-radius: 3px; background: var(--hover, rgba(128,128,128,.18)); overflow: hidden }
 .bf-bar > div { height: 100%; background: var(--data, var(--accent)); transition: width .3s ease }
+.src.add.on { border-style: solid; color: var(--text) }
