@@ -871,7 +871,7 @@ function GoogleSection(p: { onChange: () => void }) {
                   <li><b>Clients → Create client</b>: type <b>Desktop app</b>, name “Commonplace”. Copy the <b>Client ID</b> and <b>Client secret</b> here.</li>
                   <li>Press <b>Sign in with Google</b>. Google warns the app isn't verified (it's your own): <b>Advanced → Go to Commonplace</b>, then allow calendar access.</li>
                 </ol>
-                <p>The client secret and the sign-in are stored in your Mac's Keychain, not in the vault. Full guide: docs/GOOGLE.md.</p>
+                <p>The client secret and the sign-in are stored in your Mac's Keychain, not in the vault.</p>
               </details>
             </>
           }>
