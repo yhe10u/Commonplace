@@ -17,10 +17,10 @@ app/Tasks.md
 
 # --- installers and local downloads (published as GitHub releases instead) ---
 dist/
-site/downloads/
 *.dmg
 
 # --- local-only files ---
+site/
 .claude/
 *.bundle
 generated-images/
