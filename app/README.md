@@ -2,8 +2,6 @@
 
 A local-first journal, habit tracker and second brain (Zettelkasten) for macOS. Built with Tauri 2 (Rust) and SolidJS. The app is about 7.6 MB.
 
-See [../docs/PLAN.md](../docs/PLAN.md) for the plan, [../docs/MODULES.md](../docs/MODULES.md) for the collection format, and [../docs/CLAUDE.md](../docs/CLAUDE.md) for connecting Claude.
-
 ## Run it
 
 ```bash

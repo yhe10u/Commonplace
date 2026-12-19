@@ -26,7 +26,7 @@ brand/
 *.bundle
 generated-images/
 mockups/
-docs/PLAN.md
+docs/
 .env
 .env.*
 *.pem
