@@ -6,7 +6,7 @@ import { fmtTotal, isChoice, rowGroups, total, totalLabel } from "../lib/collect
 import { addDays, today } from "../lib/dates";
 import { renderMarkdown } from "../lib/reader";
 import { Counts } from "./Counts";
-import { FieldValue } from "./Fields";
+import { CardField, FieldValue } from "./Fields";
 import { G, Ico } from "./Icon";
 import { CalendarView, ChartView, ListView, TimelineView } from "../views/CollectionViews";
 
@@ -125,7 +125,7 @@ export function ViewBody(p: { m: Module; view: View; rows: RecordData[] }) {
                   <For each={c.items}>
                     {(r) => (
                       <div class="cp-bcard"><b>{r.title}</b>
-                        <For each={cols().slice(0, 2)}>{(f) => <Show when={r.values[f.key] != null}><span class="cp-bf"><FieldValue field={f} value={r.values[f.key]} /></span></Show>}</For>
+                        <For each={cols().slice(0, 2)}>{(f) => <Show when={r.values[f.key] != null}><span class="cp-bf"><CardField field={f} value={r.values[f.key]} /></span></Show>}</For>
                       </div>
                     )}
                   </For>
@@ -143,7 +143,7 @@ export function ViewBody(p: { m: Module; view: View; rows: RecordData[] }) {
               <div class="cp-gcard">
                 <div class="cp-cover"><Ico v={m().icon} /></div>
                 <b>{r.title}</b>
-                <For each={cols().slice(0, 2)}>{(f) => <Show when={r.values[f.key] != null}><span class="cp-bf"><FieldValue field={f} value={r.values[f.key]} /></span></Show>}</For>
+                <For each={cols().slice(0, 2)}>{(f) => <Show when={r.values[f.key] != null}><span class="cp-bf"><CardField field={f} value={r.values[f.key]} /></span></Show>}</For>
               </div>
             )}
           </For>

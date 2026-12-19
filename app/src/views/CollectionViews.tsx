@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js"
 import { type Module, type RecordData, type View } from "../lib/api";
 import { asText, fieldOf, fmtTotal, isChoice, optionColor, OPTION_COLORS, rowGroups, valueOf, viewFields } from "../lib/collections";
 import { addDays, DAYS, monthGrid, monthTitle, parse, shortDate, today, ymd } from "../lib/dates";
-import { FieldValue, Pill } from "../components/Fields";
+import { CardField, Pill } from "../components/Fields";
 import { G } from "../components/Icon";
 
 type P = { module: Module; view: View; records: RecordData[]; open: (path: string) => void };
@@ -35,7 +35,7 @@ export function ListView(p: P) {
                 <div class="lv-row" role="button" tabindex="0" onClick={() => p.open(r.path)} onKeyDown={(e) => e.key === "Enter" && p.open(r.path)}>
                   <span class="lv-dot" style={{ background: recColor(p.module, p.view, r) }} />
                   <b class="lv-t">{r.title}</b>
-                  <span class="lv-f"><For each={cols()}>{(f) => <Show when={r.values[f.key] != null && r.values[f.key] !== ""}><span><FieldValue field={f} value={r.values[f.key]} /></span></Show>}</For></span>
+                  <span class="lv-f"><For each={cols()}>{(f) => <Show when={r.values[f.key] != null && r.values[f.key] !== ""}><span><CardField field={f} value={r.values[f.key]} /></span></Show>}</For></span>
                 </div>
               )}
             </For>
