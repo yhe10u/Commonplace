@@ -1254,3 +1254,10 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 @keyframes rp-pop { from { opacity: 0; transform: scale(.98) } to { opacity: 1; transform: none } }
 @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
 [data-skin="xp"] .rpanel.rp-center, [data-skin="xp"] .rpanel.rp-full { border: 3px solid #0a46b6 }
+/* notes and journal entries as a centered window or full screen */
+.editor-col.ov-off { display: none }
+.editor-col.ov { position: fixed; z-index: 35; background: var(--panel); box-shadow: var(--shadow); animation: rp-pop .2s var(--ease, ease) }
+.editor-col.ov-center { top: 5vh; bottom: 5vh; left: 0; right: 0; margin: 0 auto; width: min(820px, 92vw); border: 1px solid var(--line2); border-radius: 14px; padding: 8px 26px 40px }
+.editor-col.ov-full { inset: 0; padding: 40px max(26px, calc((100vw - 880px) / 2)) 60px }
+.editor-col.ov .editor-inner { max-width: none }
+[data-skin="xp"] .editor-col.ov { border: 3px solid #0a46b6 }
