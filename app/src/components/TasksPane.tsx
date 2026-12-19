@@ -7,7 +7,7 @@ import { dataVersion, fail, externalChange } from "../lib/store";
 import { openMenu } from "./ui";
 import { G } from "./Icon";
 
-export function TasksPane(p: { day: string; style?: Record<string, string>; onClose?: () => void }) {
+export function TasksPane(p: { day: string; style?: Record<string, string>; onClose?: () => void; widget?: { title?: string; editing?: boolean } }) {
   const [tasks, setTasks] = createSignal<Task[]>([]);
   const [draft, setDraft] = createSignal("");
   const [dated, setDated] = createSignal(true);
@@ -63,11 +63,17 @@ export function TasksPane(p: { day: string; style?: Record<string, string>; onCl
   );
 
   return (
-    <div class="cal-pane td" style={p.style}>
-      <header>To-do <b>{open()} open</b>
-        <Show when={doneCount()}><button class="td-done" onClick={() => setShowDone(!showDone())}>{showDone() ? "Hide done" : `${doneCount()} done`}</button></Show>
-        <Show when={p.onClose}><span class="x" onClick={() => p.onClose!()}><G c="✕" /></span></Show>
-      </header>
+    <div class={p.widget ? "td td-w" : "cal-pane td"} style={p.style}>
+      <Show when={p.widget} fallback={
+        <header>To-do <b>{open()} open</b>
+          <Show when={doneCount()}><button class="td-done" onClick={() => setShowDone(!showDone())}>{showDone() ? "Hide done" : `${doneCount()} done`}</button></Show>
+          <Show when={p.onClose}><span class="x" onClick={() => p.onClose!()}><G c="✕" /></span></Show>
+        </header>
+      }>
+        <div class="w-h"><span class="t"><G c="✓" /> {p.widget!.title || "To-do"}</span>
+          <span class="more">{open()} open<Show when={doneCount()}> — <a style={{ cursor: "pointer" }} onClick={() => setShowDone(!showDone())}>{showDone() ? "hide done" : `${doneCount()} done`}</a></Show></span>
+        </div>
+      </Show>
       <div class="td-add">
         <input class="input" placeholder="Add a task…" value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button class="td-when" classList={{ on: dated() }} title={dated() ? "Goes on the selected day. Click for no date." : "No date. Click to put it on the selected day."} onClick={() => setDated(!dated())}>

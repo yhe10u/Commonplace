@@ -7,7 +7,7 @@ import { api, type Layout, type Widget } from "../lib/api";
 import { externalChange, fail, toast } from "../lib/store";
 import { Modal } from "../components/ui";
 import {
-  CalendarWidget, ChartWidget, Greeting, HabitsToday, HeatmapWidget, InboxWidget, UpcomingWidget, METRICS, NoteWidget, RandomNoteWidget, RecentJournal, Scorecard, type WidgetProps,
+  CalendarWidget, ChartWidget, TodoWidget, Greeting, HabitsToday, HeatmapWidget, InboxWidget, UpcomingWidget, METRICS, NoteWidget, RandomNoteWidget, RecentJournal, Scorecard, type WidgetProps,
 } from "../widgets/basic";
 import { Launchpad } from "../widgets/Launchpad";
 import { CollectionChart, CollectionList, CollectionSettings, CollectionStat, CollectionTimeline } from "../widgets/collections";
@@ -25,6 +25,7 @@ const KINDS: Record<string, Kind> = {
   scorecard: { name: "Scorecard", icon: "#", desc: "Streaks, averages, completion", component: Scorecard, w: 3, h: 1, minW: 2, minH: 1, cls: "sc", config: { metric: "journal_streak" }, settings: ["metric"] },
   launchpad: { name: "Launchpad", icon: "⌘", desc: "Links, apps and nested folders", component: Launchpad, w: 5, h: 3, minW: 2, minH: 2, config: { title: "Links", tiles: [] }, settings: ["title"] },
   habits_today: { name: "Today's habits", icon: "◉", desc: "Check off habits from Home", component: HabitsToday, w: 4, h: 3, minW: 3, minH: 2 },
+  todo: { name: "To-do", icon: "✓", desc: "Tasks for today, overdue and undated (same list as Calendar)", component: TodoWidget, w: 4, h: 3, minW: 3, minH: 2, settings: ["title"] },
   calendar: { name: "Mini calendar", icon: "▦", desc: "Month view; click a day to open it", component: CalendarWidget, w: 3, h: 3, minW: 3, minH: 3 },
   upcoming: { name: "Upcoming", icon: "⏱", desc: "Events in the next days, from every calendar", component: UpcomingWidget, w: 4, h: 3, minW: 3, minH: 2, config: { days: 7 }, settings: ["title", "days"] },
   chart: { name: "Mood chart", icon: "📈", desc: "Mood, energy and habits over time", component: ChartWidget, w: 7, h: 3, minW: 4, minH: 2, config: { days: 30 }, settings: ["title", "days"] },
@@ -42,7 +43,7 @@ const KINDS: Record<string, Kind> = {
 
 /** How the widget list is grouped in edit mode. */
 const WIDGET_GROUPS: { name: string; types: string[] }[] = [
-  { name: "Today", types: ["greeting", "habits_today", "upcoming", "calendar"] },
+  { name: "Today", types: ["greeting", "habits_today", "todo", "upcoming", "calendar"] },
   { name: "Stats & charts", types: ["scorecard", "chart", "heatmap"] },
   { name: "Journal & notes", types: ["journal_recent", "notes_inbox", "random_note"] },
   { name: "Collections", types: ["collection_list", "collection_stat", "collection_chart", "collection_timeline"] },

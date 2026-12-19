@@ -550,10 +550,12 @@ pub fn extra(today: chrono::NaiveDate) -> Vec<Json> {
                 {"key": "status", "name": "Status", "type": "status", "options": o(&[("To try", GRAY), ("Following", BLUE), ("Finished", GREEN), ("Dropped", ROSE)])},
                 {"key": "topic", "name": "Topic", "type": "multi_select", "options": o(&[("Tech", BLUE), ("Culture", VIOLET), ("Business", AMBER), ("Science", TEAL), ("Comedy", ROSE)])},
                 {"key": "rating", "name": "Rating", "type": "rating"},
+                {"key": "cover", "name": "Cover", "type": "url"},
                 {"key": "link", "name": "Link", "type": "url"}
             ],
             "views": [
                 {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["host", "rating"]},
+                {"id": "wall", "name": "Covers", "type": "gallery", "cover": "cover", "fields": ["host", "rating"]},
                 {"id": "all", "name": "All", "type": "table", "fields": ["host", "status", "topic", "rating"]}
             ],
             "template": "## Episodes worth remembering\n- \n",

@@ -269,7 +269,7 @@ export default function Builder(p: { id: string }) {
               </div>
             )}
           </For>
-          <div class="row">
+          <div class="row" style={{ "flex-wrap": "wrap" }}>
             <button class="btn" onClick={() => set({ views: [...draft()!.views, { id: "", name: "Table", type: "table", fields: [], filters: [] }] })}><G c="＋" /> Table</button>
             <button class="btn" onClick={() => {
               const g = draft()!.fields.find((f) => f.type === "status") ?? draft()!.fields.find(isChoice);

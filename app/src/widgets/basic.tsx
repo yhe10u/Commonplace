@@ -8,6 +8,7 @@ import { bump, config, dataVersion, fail, go, openCalendar, openCollection, open
 import { type ChartPoint, Heatmap, HeatLegend, MiniCalendar, MoodChart, MoodPicker, range } from "../components/ui";
 import { logHabit, unitLabel } from "../components/HabitInput";
 import { G } from "../components/Icon";
+import { TasksPane } from "../components/TasksPane";
 
 export interface WidgetProps { widget: Widget; update: (config: Record<string, any>) => void; editing: boolean }
 
@@ -302,4 +303,9 @@ export function UpcomingWidget(p: WidgetProps) {
       </div>
     </>
   );
+}
+
+// ---------- to-do (the same list as the Calendar's To-do pane, from Tasks.md) ----------
+export function TodoWidget(p: WidgetProps) {
+  return <TasksPane day={today()} widget={{ title: p.widget.config.title, editing: p.editing }} />;
 }

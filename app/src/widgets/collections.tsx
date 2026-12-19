@@ -3,7 +3,7 @@
 import { createMemo, createResource, For, Show } from "solid-js";
 import { Ico, iconText } from "../components/Icon";
 import { api, type Module, type RecordData } from "../lib/api";
-import { applyView, fieldOf, imageSrc, isChoice, isImageUrl, matches, numericField, optionColor, valueOf } from "../lib/collections";
+import { applyView, coverFieldOf, fieldOf, imageSrc, isChoice, matches, numericField, optionColor, showsImage, valueOf } from "../lib/collections";
 import { MONTHS, today } from "../lib/dates";
 import { dataVersion, openCollection } from "../lib/store";
 import { FieldValue } from "../components/Fields";
@@ -155,7 +155,7 @@ export function CollectionList(p: WidgetProps) {
     const view = d.m.views.find((v) => v.id === p.widget.config.viewId) ?? d.m.views[0];
     return applyView(d.m, view, filtered(p, d.rs)).slice(0, Number(p.widget.config.limit ?? 8));
   });
-  const coverField = () => data()?.m.fields.find((f) => f.type === "url")?.key;
+  const coverField = () => (data() ? coverFieldOf(data()!.m)?.key : undefined);
   const showField = () => data()?.m.fields.find((f) => f.key !== p.widget.config.filterField && (f.type === "status" || f.type === "rating" || f.type === "select"));
   return (
     <Show when={p.widget.config.module} fallback={<Unset />}>
@@ -178,7 +178,7 @@ export function CollectionList(p: WidgetProps) {
             <For each={rows()}>
               {(r) => (
                 <div role="button" tabindex="0" class="mini-book" onClick={() => openCollection(p.widget.config.module, r.path)} title={r.title}>
-                  <Show when={isImageUrl(coverField() && valueOf(r, coverField()!))} fallback={<div class="mini-cover" style={{ background: `color-mix(in srgb, ${data()?.m.color || "var(--data, var(--accent))"} 30%, var(--card2))` }}>{r.title.slice(0, 1)}</div>}>
+                  <Show when={coverField() && showsImage(fieldOf(data()?.m, coverField()!), valueOf(r, coverField()!))} fallback={<div class="mini-cover" style={{ background: `color-mix(in srgb, ${data()?.m.color || "var(--data, var(--accent))"} 30%, var(--card2))` }}>{r.title.slice(0, 1)}</div>}>
                     <img class="mini-cover" src={imageSrc(valueOf(r, coverField()!))} alt="" />
                   </Show>
                   <span>{r.title}</span>

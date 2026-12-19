@@ -5,7 +5,7 @@ import { createEffect, createMemo, createResource, createSignal, For, on, onClea
 import { Counts } from "../components/Counts";
 import { Ico } from "../components/Icon";
 import { api, type Field, type Module, type RecordData, type TotalKind, type View } from "../lib/api";
-import { applyView, fieldOf, fmtTotal, groups, imageSrc, isChoice, isImageUrl, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
+import { applyView, coverFieldOf, fieldOf, fmtTotal, groups, imageSrc, isChoice, showsImage, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
 import { relative, ymd } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
 import { FieldEditor, FieldValue, Pill } from "../components/Fields";
@@ -380,17 +380,18 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
       <For each={p.records}>
         {(r) => {
           const cover = () => (p.view.cover ? valueOf(r, p.view.cover) : null);
+          const [bad, setBad] = createSignal(false);
           const size = () => sizeOf(r.path);
           return (
             <div class={`gcard${live()?.[0] === r.path ? " resizing" : ""}`} role="button" tabindex="0"
               style={{ "grid-column": `span ${size()[0]}`, "grid-row": `span ${size()[1]}` }}
               onClick={() => p.open(r.path)} onContextMenu={(e) => menu(e, r.path)}>
-              <Show when={isImageUrl(cover())} fallback={
+              <Show when={showsImage(fieldOf(p.module, p.view.cover), cover()) && !bad()} fallback={
                 <div class="gcover" style={{ background: `color-mix(in srgb, ${p.module.color || "var(--data, var(--accent))"} 30%, var(--card2))` }}>
                   <span>{r.title.slice(0, 1)}</span>
                 </div>
               }>
-                <div class="gcover"><img src={imageSrc(cover())} alt="" loading="lazy" /></div>
+                <div class="gcover"><img src={imageSrc(cover())} alt="" loading="lazy" onError={() => setBad(true)} /></div>
               </Show>
               <div class="gbody">
                 <b>{r.title}</b>
@@ -495,6 +496,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
               ])}><G c="⋯" /></button>
               <button class="icon-btn" onClick={() => { flushBody(); p.onClose(); }} title="Close"><G c="✕" /></button>
             </div>
+            <Show when={coverFieldOf(p.module)}>{(cf) => <RecordCover field={cf()} value={r().values[cf().key]} color={p.module.color} onChange={(v) => setValue(cf().key, v)} />}</Show>
             <input class="title-input" style={{ "font-size": "26px" }} value={title()} onInput={(e) => setTitle(e.currentTarget.value)} onBlur={commitTitle}
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setTitle(r().title); e.currentTarget.blur(); } }} />
             <div class="props rp-props">
@@ -526,3 +528,30 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
 }
 
 export { openCollection };
+
+/** The cover at the top of a record: a picture from a link you paste, with Change and Remove. */
+function RecordCover(p: { field: Field; value: any; color?: string; onChange: (v: string | null) => void }) {
+  const [bad, setBad] = createSignal<string | null>(null);
+  const has = () => typeof p.value === "string" && p.value.trim() !== "";
+  const pick = async () => {
+    const { askText } = await import("../components/Dialog");
+    const v = (await askText({ title: has() ? `Change ${p.field.name.toLowerCase()}` : `Add a ${p.field.name.toLowerCase()}`, message: "Paste the image's link address (right-click an image on the web → Copy Image Address).", placeholder: "https://…", value: has() ? p.value : "", ok: "Use this picture" }))?.trim();
+    if (v === undefined || v === null) return;
+    if (v && !/^https?:\/\//i.test(v) && v.includes("://")) return toast("Use a web address that starts with https://");
+    setBad(null);
+    p.onChange(v || null);
+  };
+  return (
+    <Show when={has()} fallback={<button class="rp-cover-add" onClick={pick}><G c="＋" /> Add {p.field.name.toLowerCase()} from a link</button>}>
+      <div class="rp-cover" style={{ "--c": p.color || "var(--accent)" }}>
+        <Show when={bad() !== p.value && showsImage({ ...p.field, key: p.field.key, name: "cover", type: "url" } as Field, p.value)} fallback={<div class="rp-cover-bad faint">Couldn't load that picture. Check the link, or change it.</div>}>
+          <img src={imageSrc(p.value)} alt="" onError={() => setBad(p.value)} />
+        </Show>
+        <div class="rp-cover-acts">
+          <button class="btn sm" onClick={pick}>Change</button>
+          <button class="btn sm" onClick={() => p.onChange(null)}>Remove</button>
+        </div>
+      </div>
+    </Show>
+  );
+}

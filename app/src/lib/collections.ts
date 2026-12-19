@@ -154,6 +154,15 @@ export const viewFields = (m: Module, view?: View) =>
 
 const IMG = /\.(png|jpe?g|webp|gif|avif)(\?.*)?$/i;
 /** A web image address, or an image file inside the vault (e.g. a downloaded cover). */
+/** A url field meant to hold a picture: Cover, Poster, Photo, Image, Art… */
+export const isCoverField = (f?: Field) => !!f && f.type === "url" && /cover|poster|photo|image|picture|art|thumb|banner/i.test(`${f.key} ${f.name}`);
+/** The field a collection's records take their picture from: a gallery's cover, else the first cover-like url field. */
+export const coverFieldOf = (m: Module, view?: View) =>
+  fieldOf(m, view?.cover) ?? m.views.map((v) => fieldOf(m, v.cover)).find(Boolean) ?? m.fields.find(isCoverField);
+/** Should this value be drawn as a picture? Image addresses always; any web address in a cover field
+ *  (many image links, like Google's or Amazon's, have no .jpg at the end). */
+export const showsImage = (f: Field | undefined, v: any) =>
+  isImageUrl(v) || (isCoverField(f) && typeof v === "string" && /^https?:\/\/\S+$/i.test(v.trim()));
 export const isImageUrl = (s: any) =>
   typeof s === "string" && IMG.test(s) && (/^https?:\/\//i.test(s) || !s.includes("://"));
 /** Something an <img> can load: web addresses as is, vault files through Tauri's asset protocol. */

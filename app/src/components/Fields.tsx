@@ -1,7 +1,7 @@
 // Displaying and editing collection field values, one component per type.
 import { createResource, createSignal, For, Show, type JSX } from "solid-js";
 import { api, type Field } from "../lib/api";
-import { asText, imageSrc, isImageUrl, linkTitles, optionColor } from "../lib/collections";
+import { asText, imageSrc, isImageUrl, linkTitles, optionColor, showsImage } from "../lib/collections";
 import { shortDate } from "../lib/dates";
 import { followLink } from "../lib/store";
 import { openMenu } from "./ui";
@@ -50,9 +50,7 @@ export function FieldEditor(p: { field: Field; value: any; onChange: (v: any) =>
             onChange={(e) => p.onChange(e.currentTarget.value.trim() || null)}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
           <Show when={f().type === "url" && p.value && !p.compact}>
-            <Show when={isImageUrl(p.value)} fallback={<button class="btn sm" onClick={() => api.open(p.value)}>Open ↗</button>}>
-              <img class="thumb lg" src={imageSrc(p.value)} alt="" />
-            </Show>
+            <UrlPreview field={f()} value={p.value} />
           </Show>
         </span>
       );
@@ -177,6 +175,21 @@ function DateEditor(p: { value: any; onChange: (v: any) => void; compact?: boole
           onBlur={() => !p.value && setEditing(false)} />
         <Show when={p.value && !p.compact}><button class="icon-btn" title="Clear" onClick={() => p.onChange(null)}><G c="✕" /></button></Show>
       </span>
+    </Show>
+  );
+}
+
+/** Under a url field: the picture if it is one (or a link in a Cover-like field), else an Open button. */
+function UrlPreview(p: { field: Field; value: string }) {
+  const [bad, setBad] = createSignal<string | null>(null);
+  return (
+    <Show when={showsImage(p.field, p.value) && bad() !== p.value} fallback={
+      <span class="row" style={{ gap: "6px" }}>
+        <button class="btn sm" onClick={() => api.open(p.value)}>Open ↗</button>
+        <Show when={bad() === p.value}><small class="faint">Couldn't load this as a picture</small></Show>
+      </span>
+    }>
+      <img class="thumb lg" src={imageSrc(p.value)} alt="" onError={() => setBad(p.value)} />
     </Show>
   );
 }

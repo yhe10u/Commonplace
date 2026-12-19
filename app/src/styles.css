@@ -1154,3 +1154,17 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .td-x { opacity: 0; color: var(--faint); width: 20px; height: 20px; border-radius: 5px; font-size: 10px; flex: none }
 .td-row:hover .td-x { opacity: 1 }
 .td-x:hover { background: var(--card); color: var(--text) }
+/* to-do as a Home widget */
+.td-w { display: flex; flex-direction: column; height: 100%; min-height: 0 }
+.td-w .td-add { padding: 0 0 4px }
+.td-w .td-list { padding: 0 0 4px; margin: 0 -6px }
+.td-w .w-h .more a:hover { color: var(--text) }
+/* record cover (media collections) */
+.rp-cover { position: relative; margin: 0 0 14px; border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--c) 18%, var(--card2)); display: grid; place-items: center; min-height: 120px }
+.rp-cover img { display: block; max-width: 100%; max-height: 300px; object-fit: contain }
+.rp-cover-bad { padding: 30px 20px; font-size: 12.5px; text-align: center }
+.rp-cover-acts { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; opacity: 0; transition: opacity .15s }
+.rp-cover:hover .rp-cover-acts { opacity: 1 }
+.rp-cover-acts .btn { background: var(--panel) }
+.rp-cover-add { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 7px 10px; border: 1px dashed var(--line2); border-radius: 9px; color: var(--muted); font-size: 12.5px; width: 100% }
+.rp-cover-add:hover { color: var(--text); border-color: var(--muted) }
