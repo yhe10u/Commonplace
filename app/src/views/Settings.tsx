@@ -44,14 +44,14 @@ export default function Settings() {
     if (!(await ask({ title: `Remove “${name}”?`, message: "Its icons are deleted from this vault. Habits and collections that use them fall back to a Commonplace icon.", ok: "Remove", danger: true }))) return;
     try {
       await api.iconPackRemove(name);
-      if (iconStyle() === `pack:${name}`) setIconStyle("ltms");
+      if (iconStyle() === `pack:${name}`) setIconStyle("cp");
       await refreshIconPacks();
     } catch (e) { fail(e); }
   };
   const [name, setName] = createSignal<string>(config().name ?? "");
   const [tmdb, setTmdb] = createSignal<string>(config().tmdbKey ?? "");
   const [claude, { refetch: refetchClaude }] = createResource(() => api.claudeStatus());
-  const claudeCodeCmd = () => `claude mcp add ltms --scope user -- "${claude()?.exe ?? "/Applications/Commonplace.app/Contents/MacOS/ltms"}" mcp --vault "${vault()?.path ?? ""}"`;
+  const claudeCodeCmd = () => `claude mcp add commonplace --scope user -- "${claude()?.exe ?? "/Applications/Commonplace.app/Contents/MacOS/commonplace"}" mcp --vault "${vault()?.path ?? ""}"`;
   const connectDesktop = async () => {
     try {
       await api.claudeDesktopConnect();
@@ -97,12 +97,12 @@ export default function Settings() {
   onMount(() => window.addEventListener("keydown", onRecord, true));
   onCleanup(() => window.removeEventListener("keydown", onRecord, true));
   const [busy, setBusy] = createSignal(false);
-  const [lookOpen, setLookOpen] = createSignal(localStorage.getItem("ltms-appearance-open") !== "0");
+  const [lookOpen, setLookOpen] = createSignal(localStorage.getItem("cp-appearance-open") !== "0");
   const [hoverFont, setHoverFont] = createSignal<string | null>(null);
   const [hoverSide, setHoverSide] = createSignal<SideMode | null>(null);
   const previewFont = () => FONTS.find((f) => f.id === (skin() === "default" ? hoverFont() ?? font() : "")) ?? { id: "", name: "", desc: "", stack: "var(--serif)" };
   const previewSide = () => hoverSide() ?? sideMode();
-  const toggleLook = () => { const v = !lookOpen(); setLookOpen(v); localStorage.setItem("ltms-appearance-open", v ? "1" : "0"); };
+  const toggleLook = () => { const v = !lookOpen(); setLookOpen(v); localStorage.setItem("cp-appearance-open", v ? "1" : "0"); };
 
   const saveName = async () => {
     try {
@@ -185,7 +185,7 @@ export default function Settings() {
               <span class="look-k">Icons</span>
               <div class="icon-style">
                 <div class="seg sm">
-                  <For each={[["ltms", "Commonplace"], ["emoji", "Emoji"], ["lucide", "Lucide"], ...iconPacks().map((p) => [`pack:${p.name}`, p.name])]}>
+                  <For each={[["cp", "Commonplace"], ["emoji", "Emoji"], ["lucide", "Lucide"], ...iconPacks().map((p) => [`pack:${p.name}`, p.name])]}>
                     {([id, label]) => <button class={iconStyle() === id ? "on" : ""} onClick={() => setIconStyle(id)}>{label}</button>}
                   </For>
                 </div>
@@ -305,7 +305,7 @@ export default function Settings() {
 
       <div class="card">
         <h3>Vault</h3>
-        <p>All your data lives in this folder as Markdown and CSV files. The <code>.ltms</code> folder inside holds the search index, layouts and caches; the index is rebuilt from your files whenever needed. A backup is a .zip of everything except the index.</p>
+        <p>All your data lives in this folder as Markdown and CSV files. The <code>.commonplace</code> folder inside holds the search index, layouts and caches; the index is rebuilt from your files whenever needed. A backup is a .zip of everything except the index.</p>
         <div class="path">{vault()?.path}</div>
         <div class="row" style={{ "margin-top": "12px", "flex-wrap": "wrap" }}>
           <button class="btn" onClick={() => api.reveal(vault()!.path)}>Show in Finder</button>

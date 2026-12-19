@@ -474,7 +474,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
   };
   const remove = async () => {
     const r = rec();
-    if (!r || !(await ask({ title: `Delete “${r.title}”?`, message: "The file moves to your vault's .ltms/trash folder.", ok: "Delete", danger: true }))) return;
+    if (!r || !(await ask({ title: `Delete “${r.title}”?`, message: "The file moves to your vault's .commonplace/trash folder.", ok: "Delete", danger: true }))) return;
     try { await api.recordDelete(r.path); bump(); p.onClose(); } catch (e) { fail(e); }
   };
   const [backlinks] = createResource(() => (rec() ? `${rec()!.path}|${dataVersion()}` : null), (k) => api.backlinks(k.split("|")[0]));

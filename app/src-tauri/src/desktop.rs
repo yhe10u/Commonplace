@@ -101,7 +101,7 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Commonplace", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Commonplace", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&capture, &journal, &open, &PredefinedMenuItem::separator(app)?, &quit])?;
-    let mut b = TrayIconBuilder::with_id("ltms").tooltip("Commonplace").menu(&menu).show_menu_on_left_click(true);
+    let mut b = TrayIconBuilder::with_id("commonplace").tooltip("Commonplace").menu(&menu).show_menu_on_left_click(true);
     // the Commonplace mark as a template image, so macOS tints it to match the menu bar
     match tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png")) {
         Ok(icon) => b = b.icon(icon).icon_as_template(true),

@@ -43,7 +43,7 @@ export default function TemplateEditor(p: { name: string | null; isDefault: bool
     }
   };
   const remove = async () => {
-    if (!p.name || !(await ask({ title: `Delete "${p.name}"?`, message: `The template file moves to your vault's .ltms/trash folder. ${forNotes() ? "Notes" : "Entries"} already written with it stay as they are.`, ok: "Delete", danger: true }))) return;
+    if (!p.name || !(await ask({ title: `Delete "${p.name}"?`, message: `The template file moves to your vault's .commonplace/trash folder. ${forNotes() ? "Notes" : "Entries"} already written with it stay as they are.`, ok: "Delete", danger: true }))) return;
     try {
       await api.templateDelete(p.name, target());
       bump();

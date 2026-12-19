@@ -26,12 +26,12 @@ Your Vault/
 ├─ Habits/Gym.md                   one file per habit: settings + your notes
 ├─ Habits/_log/2026-12.csv         check-ins: date,habit,value,note
 ├─ Templates/*.md                  journal templates ({{date}}, {{weekday}}, {{yesterday}}…)
-└─ .ltms/                          index.db (rebuildable), layouts/home.json, modules/, trash/
+└─ .commonplace/                          index.db (rebuildable), layouts/home.json, modules/, trash/
 ```
 
 Pick an empty folder for a vault; the app warns if a folder looks like a code project. `node_modules`, `target`, `dist` and `build` folders are never indexed.
 
-`.ltms/index.db` is only a SQLite index. Delete it and the app rebuilds it from your files. Edits made in Obsidian, VS Code or a spreadsheet are picked up live.
+`.commonplace/index.db` is only a SQLite index. Delete it and the app rebuilds it from your files. Edits made in Obsidian, VS Code or a spreadsheet are picked up live.
 
 ## Code map
 
@@ -46,7 +46,7 @@ Pick an empty folder for a vault; the app warns if a folder looks like a code pr
 | `src-tauri/src/modules.rs` | collections: manifests, records, option renames |
 | `src-tauri/src/habits.rs` | habit files, CSV check-ins, streak/rate/heatmap engine |
 | `src-tauri/src/seed.rs` | default templates, module manifests, Home layout, sample data |
-| `src-tauri/src/mcp.rs` | MCP server for Claude (`ltms mcp --vault <folder>`) |
+| `src-tauri/src/mcp.rs` | MCP server for Claude (`commonplace mcp --vault <folder>`) |
 | `src-tauri/src/desktop.rs` | global quick-capture shortcut, capture window, menu-bar icon |
 | `src-tauri/src/lookup.rs` | Open Library, AniList, TVmaze, TMDB/Wikipedia lookups and cover downloads |
 | `src-tauri/src/lib.rs` | Tauri commands (the API the UI calls) |

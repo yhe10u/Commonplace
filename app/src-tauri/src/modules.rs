@@ -1,6 +1,6 @@
 //! Collections: user-defined modules built without code (Books, Projects…).
 //!
-//! A collection is a manifest at `.ltms/modules/<id>.module.json` with
+//! A collection is a manifest at `.commonplace/modules/<id>.module.json` with
 //! `"kind": "collection"`: its fields, views and a body template. Each record is
 //! a Markdown file `<folder>/<Title>.md`; field values live in its frontmatter,
 //! the body is free Markdown. Relation fields store `[[Title]]` links, so they
@@ -153,7 +153,7 @@ fn collection() -> String {
 }
 
 fn manifest_dir(root: &Path) -> std::path::PathBuf {
-    root.join(".ltms/modules")
+    root.join(".commonplace/modules")
 }
 
 fn read_all(root: &Path) -> Vec<Module> {
@@ -302,12 +302,12 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
     get(v, &m.id)
 }
 
-/// Remove a collection's manifest (to .ltms/trash). Its record files stay in
+/// Remove a collection's manifest (to .commonplace/trash). Its record files stay in
 /// their folder and become ordinary notes.
 pub fn delete(v: &Vault, id: &str) -> Result<()> {
     let src = manifest_dir(&v.root).join(format!("{id}.module.json"));
     if src.exists() {
-        let dest = v.root.join(".ltms/trash").join(format!("{} {id}.module.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+        let dest = v.root.join(".commonplace/trash").join(format!("{} {id}.module.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
         fs::create_dir_all(dest.parent().unwrap())?;
         fs::rename(src, dest)?;
     }
@@ -574,7 +574,7 @@ mod tests {
 
         // a hand-written manifest is picked up on reload (how Claude adds collections)
         std::fs::write(
-            v.root.join(".ltms/modules/films.module.json"),
+            v.root.join(".commonplace/modules/films.module.json"),
             r#"{"kind":"collection","id":"films","name":"Films","folder":"Films","fields":[]}"#,
         )
         .unwrap();

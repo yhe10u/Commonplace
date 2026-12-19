@@ -25,7 +25,7 @@ const PRESETS: { name: string; panes: Pane[] }[] = [
   { name: "Month + Day", panes: ["month", "day"] },
   { name: "Today", panes: ["day"] },
 ];
-const PREFS_KEY = "ltms-calendar";
+const PREFS_KEY = "cp-calendar";
 const loadPrefs = (): Prefs => {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "");
@@ -594,8 +594,8 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
     if (v.repeat && occurrence) {
       const only = await ask({ title: `Delete “${v.title}”?`, message: "This event repeats. Skip just this one, or delete every occurrence?", ok: `Skip ${shortDate(occurrence)} only` });
       if (only) { await api.eventSkip(v.path, occurrence).catch(fail); bump(); return p.onClose(); }
-      if (!(await ask({ title: "Delete every occurrence?", message: "The event file moves to your vault's .ltms/trash folder.", ok: "Delete all", danger: true }))) return;
-    } else if (!(await ask({ title: `Delete “${v.title}”?`, message: "The event file moves to your vault's .ltms/trash folder.", ok: "Delete", danger: true }))) return;
+      if (!(await ask({ title: "Delete every occurrence?", message: "The event file moves to your vault's .commonplace/trash folder.", ok: "Delete all", danger: true }))) return;
+    } else if (!(await ask({ title: `Delete “${v.title}”?`, message: "The event file moves to your vault's .commonplace/trash folder.", ok: "Delete", danger: true }))) return;
     try { await api.eventDelete(v.path); bump(); p.onClose(); } catch (err) { fail(err); }
   };
   const color = () => cfg()?.calendars.find((c) => c.name === e().calendar)?.color ?? "var(--data, var(--accent))";
@@ -788,7 +788,7 @@ function CalendarSettings(p: { onClose: () => void }) {
                 <li>Scroll to <b>Integrate calendar</b> and copy the <b>Secret address in iCal format</b>.</li>
                 <li>Paste it above. Commonplace refreshes it when the calendar opens (at most hourly) or when you press ↻.</li>
               </ol>
-              <p>Keep that address private: anyone with it can read the calendar. Commonplace stores it only in your vault's <code>.ltms/calendars.json</code>. Outlook ("Publish calendar → ICS"), iCloud ("Public calendar") and most university timetables work the same way.</p>
+              <p>Keep that address private: anyone with it can read the calendar. Commonplace stores it only in your vault's <code>.commonplace/calendars.json</code>. Outlook ("Publish calendar → ICS"), iCloud ("Public calendar") and most university timetables work the same way.</p>
             </details>
           </>
         )}

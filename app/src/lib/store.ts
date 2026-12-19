@@ -51,7 +51,7 @@ export const fail = (e: unknown) => toast(String(e), "error");
 export type ThemePref = "light" | "dark" | "system";
 const mq = window.matchMedia("(prefers-color-scheme: light)");
 export const [themePref, setThemePrefSignal] = createSignal<ThemePref>(
-  (localStorage.getItem("ltms-theme") as ThemePref) || "system",
+  (localStorage.getItem("cp-theme") as ThemePref) || "system",
 );
 /** Themes ("skins"). Some have a fixed light or dark look; the others follow Light / Auto / Dark. */
 export type Skin = "default" | "minimal" | "paper" | "xp" | "aqua" | "tile" | "terminal";
@@ -64,7 +64,7 @@ export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "
   { id: "tile", name: "Tile", desc: "Flat colour squares, bold type", scheme: "dark" },
   { id: "terminal", name: "Terminal", desc: "Phosphor green on black", scheme: "dark" },
 ];
-export const [skin, setSkinSignal] = createSignal<Skin>((localStorage.getItem("ltms-skin") as Skin) || "default");
+export const [skin, setSkinSignal] = createSignal<Skin>((localStorage.getItem("cp-skin") as Skin) || "default");
 export const skinScheme = () => SKINS.find((s) => s.id === skin())?.scheme;
 /** Typefaces for the Commonplace theme. All ship with macOS, so nothing is downloaded. */
 export const FONTS: { id: string; name: string; desc: string; stack: string }[] = [
@@ -81,9 +81,9 @@ export const FONTS: { id: string; name: string; desc: string; stack: string }[] 
   { id: "optima", name: "Optima", desc: "Flared, between serif and sans", stack: 'Optima, Candara, system-ui, sans-serif' },
   { id: "mono", name: "SF Mono", desc: "Typewriter-like monospace", stack: 'ui-monospace, "SF Mono", Menlo, monospace' },
 ];
-export const [font, setFontSignal] = createSignal<string>(localStorage.getItem("ltms-font") || "georgia");
+export const [font, setFontSignal] = createSignal<string>(localStorage.getItem("cp-font") || "georgia");
 export const setFont = (id: string) => {
-  localStorage.setItem("ltms-font", id);
+  localStorage.setItem("cp-font", id);
   setFontSignal(id);
   applyTheme();
 };
@@ -101,12 +101,12 @@ export const applyTheme = (pref: ThemePref = themePref()) => {
   getCurrentWindow().setTheme(fixed ?? (pref === "system" ? null : pref)).catch(() => {});
 };
 export const setThemePref = (pref: ThemePref) => {
-  localStorage.setItem("ltms-theme", pref);
+  localStorage.setItem("cp-theme", pref);
   setThemePrefSignal(pref);
   applyTheme(pref);
 };
 export const setSkin = (s: Skin) => {
-  localStorage.setItem("ltms-skin", s);
+  localStorage.setItem("cp-skin", s);
   setSkinSignal(s);
   applyTheme();
 };
@@ -151,17 +151,17 @@ export const SIDE_MODES: { id: SideMode; label: string }[] = [
   { id: "collapsed", label: "Keep collapsed" },
   { id: "auto", label: "Open on hover" },
 ];
-const sideSaved = localStorage.getItem("ltms-side") as SideMode | null;
+const sideSaved = localStorage.getItem("cp-side") as SideMode | null;
 export const [sideMode, setSideModeSignal] = createSignal<SideMode>(sideSaved && ["open", "collapsed", "auto"].includes(sideSaved) ? sideSaved : "open");
-export const setSideMode = (m: SideMode) => { setSideModeSignal(m); localStorage.setItem("ltms-side", m); };
+export const setSideMode = (m: SideMode) => { setSideModeSignal(m); localStorage.setItem("cp-side", m); };
 /** The formatting bar above the editor in Journal, Notes and collection pages. */
-export const [showToolbar, setShowToolbarSignal] = createSignal(localStorage.getItem("ltms-toolbar") !== "off");
-export const setShowToolbar = (on: boolean) => { setShowToolbarSignal(on); localStorage.setItem("ltms-toolbar", on ? "on" : "off"); };
+export const [showToolbar, setShowToolbarSignal] = createSignal(localStorage.getItem("cp-toolbar") !== "off");
+export const setShowToolbar = (on: boolean) => { setShowToolbarSignal(on); localStorage.setItem("cp-toolbar", on ? "on" : "off"); };
 
 /** Reader view: notes and journal pages shown as clean, rendered text instead of the editor. */
-export const [readerOn, setReaderOnSignal] = createSignal(localStorage.getItem("ltms-reader") === "on");
-export const setReaderOn = (on: boolean) => { setReaderOnSignal(on); localStorage.setItem("ltms-reader", on ? "on" : "off"); };
+export const [readerOn, setReaderOnSignal] = createSignal(localStorage.getItem("cp-reader") === "on");
+export const setReaderOn = (on: boolean) => { setReaderOnSignal(on); localStorage.setItem("cp-reader", on ? "on" : "off"); };
 export type ReaderSize = "sm" | "md" | "lg";
-const rs = localStorage.getItem("ltms-reader-size");
+const rs = localStorage.getItem("cp-reader-size");
 export const [readerSize, setReaderSizeSignal] = createSignal<ReaderSize>(rs === "sm" || rs === "lg" ? rs : "md");
-export const setReaderSize = (s: ReaderSize) => { setReaderSizeSignal(s); localStorage.setItem("ltms-reader-size", s); };
+export const setReaderSize = (s: ReaderSize) => { setReaderSizeSignal(s); localStorage.setItem("cp-reader-size", s); };

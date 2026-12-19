@@ -5,7 +5,7 @@
 //! this Mac. It turns each passage of an entry into a list of 384 numbers that
 //! stands for its meaning; passages about the same thing get similar numbers.
 //! The model is downloaded once into the app's data folder; after that no text
-//! leaves the Mac. The numbers live in `.ltms/index.db` (rebuildable) and are
+//! leaves the Mac. The numbers live in `.commonplace/index.db` (rebuildable) and are
 //! recomputed only for entries whose text changed.
 
 use crate::vault::Vault;
@@ -601,6 +601,6 @@ mod tests {
     }
 
     fn dirs_models() -> PathBuf {
-        std::env::temp_dir().join("ltms-test-models")
+        std::env::temp_dir().join("commonplace-test-models")
     }
 }

@@ -5,21 +5,34 @@ app/src-tauri/target/
 app/src-tauri/gen/
 *.log
 
-# --- personal vault data: never commit journal, notes or habits ---
-# (an earlier vault was created inside app/ by accident; the real vault lives in ~/Documents/LTMS Vault)
+# --- vault data: never commit journal, notes, habits or a vault's hidden folder ---
 app/Journal/
 app/Notes/
 app/Habits/
 app/Templates/
 app/Attachments/
-app/.ltms/
-.ltms/
+app/Calendar/
+app/Tasks.md
+.commonplace/
+
+# --- installers and local downloads (published as GitHub releases instead) ---
+dist/
+site/downloads/
+*.dmg
+
+# --- local-only files ---
+.claude/
+*.bundle
+generated-images/
+mockups/
+docs/PLAN.md
+.env
+.env.*
+*.pem
+*.key
 
 # --- OS / editor ---
 .DS_Store
+.idea/
 .vscode/*
 !.vscode/extensions.json
-dist/
-
-# the DMG is copied here when the site is published; too large for git
-site/downloads/

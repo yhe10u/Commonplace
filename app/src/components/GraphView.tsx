@@ -11,7 +11,7 @@ import { dataVersion, openCollection, openJournal, openNote, followLink } from "
 import { GRAPH_LEGEND, kindColor } from "./Graph";
 
 type Include = "notes" | "journal" | "habits" | "records";
-const KEY = "ltms-graph";
+const KEY = "cp-graph";
 interface P { x: number; y: number; vx: number; vy: number }
 
 export default function GraphView() {

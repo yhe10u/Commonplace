@@ -1,4 +1,4 @@
-//! A vault is a folder of plain files plus `.ltms/` (index, layouts, settings).
+//! A vault is a folder of plain files plus `.commonplace/` (index, layouts, settings).
 
 use crate::{index, index::Registry, markdown};
 use anyhow::{Context, Result};
@@ -16,6 +16,14 @@ use std::{
     time::Duration,
 };
 use tauri::{AppHandle, Emitter};
+
+/// The hidden folder inside a vault for the index, layouts, settings and trash.
+pub const META: &str = ".commonplace";
+
+/// Is this folder a Commonplace vault (including one made by an earlier version)?
+pub fn is_vault(p: &Path) -> bool {
+    p.join(META).exists() || crate::migrate::legacy_meta(p).exists()
+}
 
 pub struct Vault {
     pub root: PathBuf,
@@ -44,12 +52,13 @@ pub struct ChangeEvent {
 
 impl Vault {
     pub fn open(root: &Path) -> Result<Vault> {
-        fs::create_dir_all(root.join(".ltms/layouts"))
+        crate::migrate::vault(root);
+        fs::create_dir_all(root.join(".commonplace/layouts"))
             .with_context(|| format!("cannot create vault at {}", root.display()))?;
         for dir in ["Journal", "Notes", "Calendar", "Habits/_log", "Templates", "Attachments"] {
             fs::create_dir_all(root.join(dir))?;
         }
-        let conn = index::open(&root.join(".ltms/index.db"))?;
+        let conn = index::open(&root.join(".commonplace/index.db"))?;
         let registry = crate::modules::load_registry(root);
         index::full_scan(&conn, root, &registry)?;
         Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), touched: Mutex::new(Default::default()), watcher: Mutex::new(None) })
@@ -112,7 +121,7 @@ impl Vault {
             fs::create_dir_all(dir)?;
         }
         let tmp = abs.with_extension(format!(
-            "{}.ltms-tmp",
+            "{}.commonplace-tmp",
             abs.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default()
         ));
         self.touch(rel);
@@ -128,7 +137,7 @@ impl Vault {
         if abs.exists() {
             let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
             let name = abs.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let dest = self.root.join(".ltms/trash").join(format!("{stamp} {name}"));
+            let dest = self.root.join(".commonplace/trash").join(format!("{stamp} {name}"));
             fs::create_dir_all(dest.parent().unwrap())?;
             fs::rename(&abs, dest)?;
         }
@@ -209,14 +218,14 @@ impl Vault {
                     for ev in events {
                         let Some(rel) = index::rel_path(&v.root, &ev.path) else { continue };
                         // a collection manifest was added, edited or removed (e.g. by hand or by Claude)
-                        if rel.starts_with(".ltms/modules/") && rel.ends_with(".json") {
+                        if rel.starts_with(".commonplace/modules/") && rel.ends_with(".json") {
                             if v.reload_modules().is_ok() && !modules.contains(&"*".to_string()) {
                                 modules.push("*".into());
                             }
                             continue;
                         }
                         // Home layout edited outside the app (e.g. Claude added a widget)
-                        if rel.starts_with(".ltms/layouts/") && rel.ends_with(".json") {
+                        if rel.starts_with(".commonplace/layouts/") && rel.ends_with(".json") {
                             if !v.touched_recently(&rel) {
                                 paths.push(rel);
                                 if !modules.contains(&"layout".to_string()) {
@@ -259,15 +268,15 @@ impl Vault {
         Ok(())
     }
 
-    // ---------- small JSON stores under .ltms ----------
+    // ---------- small JSON stores under .commonplace ----------
 
     pub fn read_json(&self, rel: &str) -> Option<serde_json::Value> {
-        serde_json::from_str(&fs::read_to_string(self.root.join(".ltms").join(rel)).ok()?).ok()
+        serde_json::from_str(&fs::read_to_string(self.root.join(".commonplace").join(rel)).ok()?).ok()
     }
 
     pub fn write_json(&self, rel: &str, value: &serde_json::Value) -> Result<()> {
-        self.touch(&format!(".ltms/{rel}"));
-        let p = self.root.join(".ltms").join(rel);
+        self.touch(&format!(".commonplace/{rel}"));
+        let p = self.root.join(".commonplace").join(rel);
         if let Some(dir) = p.parent() {
             fs::create_dir_all(dir)?;
         }

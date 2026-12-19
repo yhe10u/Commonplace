@@ -12,7 +12,7 @@ type Dest = "inbox" | "journal";
 
 export default function CaptureWindow() {
   const [text, setText] = createSignal("");
-  const [dest, setDest] = createSignal<Dest>((localStorage.getItem("ltms-capture-dest") as Dest) || "inbox");
+  const [dest, setDest] = createSignal<Dest>((localStorage.getItem("cp-capture-dest") as Dest) || "inbox");
   const [msg, setMsg] = createSignal<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = createSignal(false);
   let area!: HTMLTextAreaElement;
@@ -24,7 +24,7 @@ export default function CaptureWindow() {
     setTimeout(() => area?.focus(), 30);
   };
   const close = () => api.captureClose();
-  const pick = (d: Dest) => { setDest(d); localStorage.setItem("ltms-capture-dest", d); area.focus(); };
+  const pick = (d: Dest) => { setDest(d); localStorage.setItem("cp-capture-dest", d); area.focus(); };
 
   const save = async () => {
     const t = text().trim();

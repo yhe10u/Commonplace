@@ -1,6 +1,6 @@
 // The no-code collection builder: pick a starter template or start blank,
 // then edit basics, fields, views and the record template. Saving writes the
-// manifest to .ltms/modules/<id>.module.json (the same file Claude can write).
+// manifest to .commonplace/modules/<id>.module.json (the same file Claude can write).
 import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { IconPicker } from "../components/IconPicker";
 import { Ico, iconText } from "../components/Icon";

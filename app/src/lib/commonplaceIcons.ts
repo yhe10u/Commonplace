@@ -1,12 +1,12 @@
 // The Commonplace icon set: original line icons drawn for Commonplace on a 24×24 grid,
 // 1.75 stroke, round caps and joins, drawn in currentColor.
 //
-// Each icon has a name (stored as "ltms:<name>"), a label for search, the
+// Each icon has a name (stored as "cp:<name>"), a label for search, the
 // emojis it stands in for (so emojis already in your files show as Commonplace icons,
 // and "Emoji" icon style can show a Commonplace icon as its emoji) and its closest
 // Lucide icon (for the "Lucide" icon style).
 
-export interface LtmsIcon { name: string; label: string; cat: string; emoji: string[]; lucide: string; svg: string }
+export interface CpIcon { name: string; label: string; cat: string; emoji: string[]; lucide: string; svg: string }
 
 const R: [string, string, string, string, string][] = [];
 let cat = "";
@@ -169,13 +169,13 @@ i("suitcase", "Suitcase luggage holiday", "🧳", "Luggage", '<rect x="4.5" y="7
 i("tent", "Tent camping outdoors", "⛺ 🏕", "Tent", '<path d="M2.5 20.5h19M4 20.5L12 5l8 15.5M12 5l-1.5-2.5M12 5l1.5-2.5M9 20.5l3-6 3 6"/>');
 
 /** Every Commonplace icon, in picker order. */
-export const LTMS_ICONS: LtmsIcon[] = R.map(([name, label, emoji, lucide, rest]) => {
+export const CP_ICONS: CpIcon[] = R.map(([name, label, emoji, lucide, rest]) => {
   const at = rest.indexOf("|");
   return { name, label, emoji: emoji.split(" ").filter(Boolean), lucide, cat: rest.slice(0, at), svg: rest.slice(at + 1) };
 });
-export const LTMS_BY_NAME = new Map(LTMS_ICONS.map((x) => [x.name, x]));
+export const CP_BY_NAME = new Map(CP_ICONS.map((x) => [x.name, x]));
 /** Strip the variation selector so "☀️" and "☀" match. */
 export const normEmoji = (s: string) => s.replace(/️/g, "").trim();
-export const LTMS_BY_EMOJI = new Map<string, LtmsIcon>();
-for (const x of LTMS_ICONS) for (const e of x.emoji) if (!LTMS_BY_EMOJI.has(normEmoji(e))) LTMS_BY_EMOJI.set(normEmoji(e), x);
-export const LTMS_CATEGORIES = [...new Set(LTMS_ICONS.map((x) => x.cat))];
+export const CP_BY_EMOJI = new Map<string, CpIcon>();
+for (const x of CP_ICONS) for (const e of x.emoji) if (!CP_BY_EMOJI.has(normEmoji(e))) CP_BY_EMOJI.set(normEmoji(e), x);
+export const CP_CATEGORIES = [...new Set(CP_ICONS.map((x) => x.cat))];
