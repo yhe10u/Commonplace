@@ -77,8 +77,8 @@ export const folderOf = (path: string) => {
 const folderName = (f: string) => f.split("/").pop() || "Notes";
 
 // which folders are folded shut (open is the default), kept between launches
-const [closed, setClosedSignal] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem("ltms-notes-closed") ?? "[]")));
-const saveClosed = (s: Set<string>) => { setClosedSignal(s); localStorage.setItem("ltms-notes-closed", JSON.stringify([...s])); };
+const [closed, setClosedSignal] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem("cp-notes-closed") ?? "[]")));
+const saveClosed = (s: Set<string>) => { setClosedSignal(s); localStorage.setItem("cp-notes-closed", JSON.stringify([...s])); };
 const toggleFolder = (f: string) => { const s = new Set(closed()); s.has(f) ? s.delete(f) : s.add(f); saveClosed(s); };
 const openFolder = (f: string) => {
   // open f and every folder above it
@@ -271,7 +271,7 @@ export default function Notes() {
       try { await api.templateDefault(t.name, "note"); bump(); toast(`New notes start with ${t.name}`); } catch (e) { fail(e); }
     } },
     ...(t.path ? [{ sep: true, label: "" }, { label: "Delete…", icon: "🗑", danger: true, action: async () => {
-      if (!(await ask({ title: `Delete "${t.name}"?`, message: "The template file moves to your vault's .ltms/trash folder.", ok: "Delete", danger: true }))) return;
+      if (!(await ask({ title: `Delete "${t.name}"?`, message: "The template file moves to your vault's .commonplace/trash folder.", ok: "Delete", danger: true }))) return;
       try { await api.templateDelete(t.name, "note"); bump(); } catch (e) { fail(e); }
     } }] : []),
   ]);
@@ -448,13 +448,13 @@ export default function Notes() {
   };
   const remove = async () => {
     const n = note();
-    if (!n || !(await ask({ title: `Delete “${n.title}”?`, message: "The file moves to your vault's .ltms/trash folder. Links to it will show as missing.", ok: "Delete", danger: true }))) return;
+    if (!n || !(await ask({ title: `Delete “${n.title}”?`, message: "The file moves to your vault's .commonplace/trash folder. Links to it will show as missing.", ok: "Delete", danger: true }))) return;
     try {
       dirty = false;
       await api.noteDelete(n.path);
       bump();
       openNote(undefined, filter());
-      toast("Note moved to .ltms/trash");
+      toast("Note moved to .commonplace/trash");
     } catch (e) { fail(e); }
   };
   const continueThought = async () => {

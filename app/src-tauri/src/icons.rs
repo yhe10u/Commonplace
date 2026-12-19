@@ -1,5 +1,5 @@
 //! Icon packs: folders of SVG/PNG icons the user imports. They are copied into
-//! the vault (.ltms/icons/<pack>/) so they travel with it, and handed to the
+//! the vault (.commonplace/icons/<pack>/) so they travel with it, and handed to the
 //! app as data URIs. Icons are shown with <img>, so an SVG's scripts never run.
 
 use anyhow::{bail, Context, Result};
@@ -16,7 +16,7 @@ pub struct Icon { pub name: String, pub src: String }
 #[derive(Serialize, Clone)]
 pub struct Pack { pub name: String, pub icons: Vec<Icon> }
 
-fn packs_dir(vault_root: &Path) -> std::path::PathBuf { vault_root.join(".ltms/icons") }
+fn packs_dir(vault_root: &Path) -> std::path::PathBuf { vault_root.join(".commonplace/icons") }
 
 /// "Heart Filled.svg" → "heart-filled"
 fn icon_name(stem: &str) -> String {

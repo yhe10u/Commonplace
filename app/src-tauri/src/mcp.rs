@@ -1,5 +1,5 @@
 //! MCP server: lets Claude (Claude Desktop, Claude Code) read and update the
-//! vault. Run as `ltms mcp [--vault <folder>]`; speaks JSON-RPC 2.0 over
+//! vault. Run as `commonplace mcp [--vault <folder>]`; speaks JSON-RPC 2.0 over
 //! stdin/stdout (one message per line). Works on the vault files directly, so
 //! the app doesn't need to be open; when it is, it refreshes as files change.
 //!
@@ -22,7 +22,7 @@ fn today() -> String {
 
 fn config_vault() -> Option<PathBuf> {
     let home = std::env::var("HOME").ok()?;
-    let p = PathBuf::from(home).join("Library/Application Support/com.ltms.app/config.json");
+    let p = PathBuf::from(home).join("Library/Application Support/io.github.yhe10u.commonplace/config.json");
     let cfg: Json = serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()?;
     cfg.get("lastVault").and_then(|v| v.as_str()).map(PathBuf::from)
 }
@@ -36,18 +36,18 @@ fn open_vault() -> Result<Vault> {
         .map(|p| PathBuf::from(p.replacen('~', &std::env::var("HOME").unwrap_or_default(), 1)))
         .or_else(config_vault)
         .ok_or_else(|| anyhow!("No vault given. Use --vault <folder> or open a vault in the Commonplace app once."))?;
-    if !path.join(".ltms").exists() {
-        bail!("{} is not a Commonplace vault (no .ltms folder)", path.display());
+    if !crate::vault::is_vault(&path) {
+        bail!("{} is not a Commonplace vault (no .commonplace folder)", path.display());
     }
     Vault::open(&path)
 }
 
-/// Entry point for `ltms mcp`.
+/// Entry point for `commonplace mcp`.
 pub fn serve() {
     let vault = match open_vault() {
         Ok(v) => Some(v),
         Err(e) => {
-            eprintln!("ltms mcp: {e}");
+            eprintln!("commonplace mcp: {e}");
             None
         }
     };
@@ -72,7 +72,7 @@ pub fn serve() {
             "initialize" => Ok(json!({
                 "protocolVersion": msg["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": {"tools": {"listChanged": false}},
-                "serverInfo": {"name": "ltms", "version": env!("CARGO_PKG_VERSION")},
+                "serverInfo": {"name": "commonplace", "version": env!("CARGO_PKG_VERSION")},
                 "instructions": INSTRUCTIONS
             })),
             "ping" => Ok(json!({})),
@@ -134,7 +134,7 @@ fn tools() -> Vec<Json> {
         tool("record_from_lookup", "Look a title up in the collection's catalogue (Open Library, AniList, TVmaze, TMDB/Wikipedia) and add it with cover and details filled in. Use pick to choose a result other than the first (see lookup).", json!({"collection": {"type": "string"}, "query": {"type": "string"}, "pick": {"type": "integer"}, "values": {"type": "object", "description": "extra values, e.g. status"}}), &["collection", "query"], false),
         tool("lookup", "Search a public catalogue without saving: provider books | anime | movies | shows.", json!({"provider": {"type": "string", "enum": ["books", "anime", "movies", "shows"]}, "query": {"type": "string"}}), &["provider", "query"], true),
         tool("calendar_events", "Events between two dates: the user's calendars, subscriptions (e.g. Google), journal days and collection dates.", json!({"from": date, "to": date}), &[], true),
-        tool("home_widget_add", "Add a custom mini-app widget to the user's Home screen. html is a full widget body (HTML + <style> + <script>) that runs in a sandbox with no network. Read data with ltms.today(), ltms.journal.recent(n), ltms.journal.range(from,to) → [{date,mood,energy,words}], ltms.habits.list(), ltms.habits.summary() → {todayDue,todayDone,habits:[{id,streak,best,rate30,doneToday}]}, ltms.habits.heatmap(from,to,habitId?) → [{date,ratio}], ltms.notes.list(type?), ltms.collections(), ltms.collection(id) → [{title,values}], ltms.calendar.events(from,to), ltms.addDays(date,n), ltms.onRefresh(fn). All return promises. grants must list the areas read: journal, habits, notes, collections, calendar. Use theme CSS variables (var(--text), var(--muted), var(--accent), var(--card2), var(--green)…) and helper classes .big .muted .faint .row .bar>i.", json!({"title": {"type": "string"}, "html": {"type": "string"}, "grants": {"type": "array", "items": {"type": "string", "enum": ["journal", "habits", "notes", "collections", "calendar"]}}, "width": {"type": "integer", "description": "grid columns 2-12, default 4"}, "height": {"type": "integer", "description": "rows of 84px, default 3"}}), &["title", "html"], false),
+        tool("home_widget_add", "Add a custom mini-app widget to the user's Home screen. html is a full widget body (HTML + <style> + <script>) that runs in a sandbox with no network. Read data with commonplace.today(), commonplace.journal.recent(n), commonplace.journal.range(from,to) → [{date,mood,energy,words}], commonplace.habits.list(), commonplace.habits.summary() → {todayDue,todayDone,habits:[{id,streak,best,rate30,doneToday}]}, commonplace.habits.heatmap(from,to,habitId?) → [{date,ratio}], commonplace.notes.list(type?), commonplace.collections(), commonplace.collection(id) → [{title,values}], commonplace.calendar.events(from,to), commonplace.addDays(date,n), commonplace.onRefresh(fn). All return promises. grants must list the areas read: journal, habits, notes, collections, calendar. Use theme CSS variables (var(--text), var(--muted), var(--accent), var(--card2), var(--green)…) and helper classes .big .muted .faint .row .bar>i.", json!({"title": {"type": "string"}, "html": {"type": "string"}, "grants": {"type": "array", "items": {"type": "string", "enum": ["journal", "habits", "notes", "collections", "calendar"]}}, "width": {"type": "integer", "description": "grid columns 2-12, default 4"}, "height": {"type": "integer", "description": "rows of 84px, default 3"}}), &["title", "html"], false),
         tool("event_create", "Add a calendar event. Times HH:MM (24h); omit start for all-day. repeat uses RRULE, e.g. FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270601.", json!({"title": {"type": "string"}, "date": date, "start": {"type": "string"}, "end": {"type": "string"}, "end_date": {"type": "string"}, "repeat": {"type": "string"}, "calendar": {"type": "string"}, "location": {"type": "string"}, "notes": {"type": "string"}}), &["title"], false),
     ]
 }
@@ -352,7 +352,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
 
 fn tmdb_key() -> Option<String> {
     let home = std::env::var("HOME").ok()?;
-    let cfg: Json = serde_json::from_str(&std::fs::read_to_string(PathBuf::from(home).join("Library/Application Support/com.ltms.app/config.json")).ok()?).ok()?;
+    let cfg: Json = serde_json::from_str(&std::fs::read_to_string(PathBuf::from(home).join("Library/Application Support/io.github.yhe10u.commonplace/config.json")).ok()?).ok()?;
     cfg.get("tmdbKey").and_then(|k| k.as_str()).filter(|k| !k.is_empty()).map(String::from)
 }
 
@@ -411,7 +411,7 @@ fn read_page(v: &Vault, a: &Json) -> Result<Json> {
         }
         _ => bail!("Give a path or a name"),
     };
-    if path.contains("..") || path.starts_with('/') || path.starts_with(".ltms") {
+    if path.contains("..") || path.starts_with('/') || path.starts_with(".commonplace") {
         bail!("That path is outside the vault's pages");
     }
     let text = v.read(&path).ok_or_else(|| anyhow!("No file at {path}"))?;

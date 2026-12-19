@@ -1,4 +1,4 @@
-//! cargo run --release --example demo_vault -- "/path/to/LTMS Demo Vault"
+//! cargo run --release --example demo_vault -- "/path/to/Commonplace Demo Vault"
 //! About eighteen months of steady use by an invented person, for demos.
 fn main() -> anyhow::Result<()> {
     let path = std::env::args().nth(1).expect("usage: demo_vault <folder>");

@@ -22,7 +22,7 @@ export const SHORTCUT_GROUPS: { name: string; rows: Row[] }[] = [
   { name: "Command palette", rows: [["↑ ↓", "Choose"], ["↩", "Run"], ["Esc", "Close"]] },
 ];
 
-const KEY = "ltms-shortcuts-fold-2";
+const KEY = "cp-shortcuts-fold-2";
 const load = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { return {}; } };
 const [closed, setClosedSignal] = createSignal<Record<string, boolean>>(load());
 const toggle = (k: string) => { const n = { ...closed(), [k]: !closed()[k] }; setClosedSignal(n); localStorage.setItem(KEY, JSON.stringify(n)); };

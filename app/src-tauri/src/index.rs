@@ -64,7 +64,7 @@ fn is_cache_dir(path: &Path) -> bool {
     path.join("CACHEDIR.TAG").exists()
 }
 
-/// Collection folders → collection ids, from `.ltms/modules/*.module.json`.
+/// Collection folders → collection ids, from `.commonplace/modules/*.module.json`.
 #[derive(Clone, Default, Debug)]
 pub struct Registry {
     pub folders: Vec<(String, String)>,
@@ -352,7 +352,7 @@ mod tests {
         assert_eq!(module_for("Habits/Gym.md", &Registry::default()), Some("habit".into()));
         assert_eq!(module_for("Habits/_log/2026-12.csv", &Registry::default()), Some("habit-log".into()));
         assert_eq!(module_for("Notes/idea.md", &Registry::default()), Some("note".into()));
-        assert_eq!(module_for(".ltms/settings.json", &Registry::default()), None);
+        assert_eq!(module_for(".commonplace/settings.json", &Registry::default()), None);
         assert_eq!(module_for("Journal/.obsidian/x.md", &Registry::default()), None);
         assert_eq!(module_for("Attachments/pic.png", &Registry::default()), None);
         assert_eq!(module_for("node_modules/solid-js/README.md", &Registry::default()), None);
@@ -372,7 +372,7 @@ mod tests {
         fs::write(root.join("Journal/2026/12/2026-12-14.md"), "---\nmood: 4\ntags: [uni]\n---\nWent to [[Gym]] today\n").unwrap();
         fs::write(root.join("Habits/Gym.md"), "---\nid: gym\nname: Gym\nkind: check\n---\n").unwrap();
         fs::write(root.join("Habits/_log/2026-12.csv"), "date,habit,value,note\n2026-12-14,gym,1,\n").unwrap();
-        let conn = open(&root.join(".ltms/index.db")).unwrap();
+        let conn = open(&root.join(".commonplace/index.db")).unwrap();
         let s = full_scan(&conn, root, &Registry::default()).unwrap();
         assert_eq!((s.files, s.updated), (3, 3));
         let mood: i64 = conn.query_row("SELECT mood FROM journal WHERE date='2026-12-14'", [], |r| r.get(0)).unwrap();

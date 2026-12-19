@@ -47,16 +47,16 @@ const WIDGETS = [
 type WidgetId = (typeof WIDGETS)[number]["id"];
 const COLS = { left: 250, right: 280 };
 const readJSON = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) ?? "{}") }; } catch { return d; } };
-const [cols, setCols] = createSignal(readJSON("ltms-journal-cols", COLS));
-const [hidden, setHidden] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem("ltms-journal-hidden") ?? "[]")));
+const [cols, setCols] = createSignal(readJSON("cp-journal-cols", COLS));
+const [hidden, setHidden] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem("cp-journal-hidden") ?? "[]")));
 const shown = (id: WidgetId) => !hidden().has(id);
 const toggleWidget = (id: WidgetId) => {
   const h = new Set(hidden());
   h.has(id) ? h.delete(id) : h.add(id);
   setHidden(h);
-  localStorage.setItem("ltms-journal-hidden", JSON.stringify([...h]));
+  localStorage.setItem("cp-journal-hidden", JSON.stringify([...h]));
 };
-const saveCols = (c: typeof COLS) => { setCols(c); localStorage.setItem("ltms-journal-cols", JSON.stringify(c)); };
+const saveCols = (c: typeof COLS) => { setCols(c); localStorage.setItem("cp-journal-cols", JSON.stringify(c)); };
 
 export default function Journal() {
   const date = () => route().date ?? today();
@@ -248,13 +248,13 @@ export default function Journal() {
   };
   const remove = async () => {
     const e = entry();
-    if (!e?.exists || !(await ask({ title: "Delete this entry?", message: `The entry for ${longDate(e.date)} moves to your vault's .ltms/trash folder.`, ok: "Delete", danger: true }))) return;
+    if (!e?.exists || !(await ask({ title: "Delete this entry?", message: `The entry for ${longDate(e.date)} moves to your vault's .commonplace/trash folder.`, ok: "Delete", danger: true }))) return;
     try {
       dirty = false;
       await api.journalDelete(e.date);
       bump();
       load(e.date);
-      toast("Entry moved to .ltms/trash");
+      toast("Entry moved to .commonplace/trash");
     } catch (err) { fail(err); }
   };
   const templateMenu = (ev: MouseEvent, t: Template) => openMenu(ev, [
@@ -264,7 +264,7 @@ export default function Journal() {
       try { await api.templateDefault(t.name); bump(); toast(`New days start with ${t.name}`); } catch (err) { fail(err); }
     } },
     ...(t.path ? [{ sep: true, label: "" }, { label: "Delete…", icon: "🗑", danger: true, action: async () => {
-      if (!(await ask({ title: `Delete "${t.name}"?`, message: "The template file moves to your vault's .ltms/trash folder.", ok: "Delete", danger: true }))) return;
+      if (!(await ask({ title: `Delete "${t.name}"?`, message: "The template file moves to your vault's .commonplace/trash folder.", ok: "Delete", danger: true }))) return;
       try { await api.templateDelete(t.name); bump(); } catch (err) { fail(err); }
     } }] : []),
   ]);

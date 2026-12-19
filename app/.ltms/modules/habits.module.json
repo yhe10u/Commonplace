@@ -1,0 +1,70 @@
+{
+  "collections": {
+    "checkin": {
+      "fields": {
+        "date": {
+          "type": "date"
+        },
+        "habit": {
+          "to": "habits.habit",
+          "type": "relation"
+        },
+        "note": {
+          "type": "text"
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "folder": "Habits/_log/{{yyyy}}-{{mm}}.csv"
+    },
+    "habit": {
+      "fields": {
+        "archived": {
+          "type": "checkbox"
+        },
+        "area": {
+          "type": "select"
+        },
+        "color": {
+          "type": "color"
+        },
+        "created": {
+          "type": "date"
+        },
+        "icon": {
+          "type": "emoji"
+        },
+        "kind": {
+          "options": [
+            "check",
+            "count",
+            "duration"
+          ],
+          "type": "select"
+        },
+        "name": {
+          "required": true,
+          "type": "text"
+        },
+        "schedule": {
+          "type": "schedule"
+        },
+        "target": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "text"
+        }
+      },
+      "folder": "Habits/{{name}}.md"
+    }
+  },
+  "icon": "flame",
+  "id": "habits",
+  "name": "Habits",
+  "storage": {
+    "checkin": "log",
+    "habit": "records"
+  }
+}

@@ -1,5 +1,5 @@
 [package]
-name = "ltms"
+name = "commonplace"
 version = "0.1.0"
 description = "Commonplace: local-first life tracker and journal"
 license = "GPL-3.0-or-later"

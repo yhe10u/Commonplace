@@ -8,9 +8,9 @@
 //! `overridden` (dates of such occurrences), `occurrences` (explicit dates for
 //! repeat rules Commonplace can't expand) and `google_readonly`.
 //!
-//! - Settings (no secrets): `.ltms/google.json`.
+//! - Settings (no secrets): `.commonplace/google.json`.
 //! - Sync state (sync tokens and, per event, the last synced content hash and
-//!   etag): `.ltms/google-state.json`. Deleting it is safe: the next sync is a
+//!   etag): `.commonplace/google-state.json`. Deleting it is safe: the next sync is a
 //!   full one and matches events by `google_id`.
 //! - The OAuth client secret and refresh token live in the macOS Keychain.
 //!
@@ -18,7 +18,7 @@
 //! When both sides changed the same event, the newer edit wins. A deletion on
 //! one side removes the event on the other, unless it was edited meanwhile
 //! (then the edit wins and the event is kept). Local files go to
-//! `.ltms/trash`, never deleted outright.
+//! `.commonplace/trash`, never deleted outright.
 
 use crate::{calendar, journal, markdown, vault::Vault};
 use anyhow::{anyhow, bail, Result};
@@ -39,7 +39,7 @@ const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const API: &str = "https://www.googleapis.com/calendar/v3";
 const SCOPES: &str = "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly";
-const KEYCHAIN: &str = "com.ltms.app.google";
+const KEYCHAIN: &str = "io.github.yhe10u.commonplace.google";
 /// One-off events that ended more than this many days ago aren't copied in.
 const KEEP_PAST_DAYS: i64 = 365;
 
@@ -160,7 +160,16 @@ fn entry(kind: &str, client_id: &str) -> Result<keyring::Entry> {
 }
 
 fn secret(kind: &str, client_id: &str) -> Option<String> {
-    entry(kind, client_id).ok()?.get_password().ok()
+    if let Some(s) = entry(kind, client_id).ok()?.get_password().ok() {
+        return Some(s);
+    }
+    // a sign-in saved by an earlier version: move it to the new name
+    let old = keyring::Entry::new(crate::migrate::OLD_KEYCHAIN, &format!("{kind}:{client_id}")).ok()?;
+    let s = old.get_password().ok()?;
+    if entry(kind, client_id).ok()?.set_password(&s).is_ok() {
+        let _ = old.delete_credential();
+    }
+    Some(s)
 }
 
 pub fn connected(v: &Vault) -> bool {
@@ -1047,7 +1056,7 @@ fn push(v: &Vault, api: &mut dyn Remote, cal: &LinkedCal, tz: &str, st: &mut Sta
     let gone: Vec<String> = st.events.iter().filter(|(id, b)| b.cal == cal.id && !ids_here.contains(*id)).map(|(id, _)| id.clone()).collect();
     if gone.len() > 20 && gone.len() * 2 > known {
         bail!(
-            "{} of its {} events are missing from your vault, so Commonplace didn't delete them on Google. If you meant to delete them, delete them in Google Calendar; otherwise restore them from .ltms/trash.",
+            "{} of its {} events are missing from your vault, so Commonplace didn't delete them on Google. If you meant to delete them, delete them in Google Calendar; otherwise restore them from .commonplace/trash.",
             gone.len(),
             known
         );

@@ -1,5 +1,5 @@
 // Home: a 12-column grid of widgets. In edit mode, drag to move, drag the corner
-// to resize, and add or remove widgets. The layout is saved to .ltms/layouts/home.json.
+// to resize, and add or remove widgets. The layout is saved to .commonplace/layouts/home.json.
 import { type Component, createEffect, createResource, createSignal, For, on, onCleanup, Show, untrack } from "solid-js";
 import { Counts } from "../components/Counts";
 import { Dynamic } from "solid-js/web";
@@ -92,7 +92,7 @@ export default function Home() {
     try { load(await api.layoutGet()); } catch (e) { fail(e); }
   });
   createEffect(on(externalChange, async (c) => {
-    if (!c.paths.includes(".ltms/layouts/home.json") || editing()) return;
+    if (!c.paths.includes(".commonplace/layouts/home.json") || editing()) return;
     try { load(await api.layoutGet()); } catch {}
   }, { defer: true }));
 

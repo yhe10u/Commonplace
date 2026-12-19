@@ -241,7 +241,7 @@ function HabitForm(p: { habit: Habit | null; areas: string[]; nextOrder: number;
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
   const del = async () => {
-    if (!h || !(await ask({ title: `Delete “${h.name}”?`, message: "Its file moves to .ltms/trash. Past check-ins stay in the CSV logs.", ok: "Delete", danger: true }))) return;
+    if (!h || !(await ask({ title: `Delete “${h.name}”?`, message: "Its file moves to .commonplace/trash. Past check-ins stay in the CSV logs.", ok: "Delete", danger: true }))) return;
     try { await api.habitDelete(h.id); p.onSaved(null); } catch (e) { fail(e); }
   };
   const archive = async () => {

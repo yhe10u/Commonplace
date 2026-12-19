@@ -92,7 +92,7 @@ export function ContextMenuHost() {
 }
 
 export function Toasts() {
-  return <Toaster position="bottom-center" gap={8} visibleToasts={4} closeButton={false} toastOptions={{ class: "ltms-toast" }} />;
+  return <Toaster position="bottom-center" gap={8} visibleToasts={4} closeButton={false} toastOptions={{ class: "cp-toast" }} />;
 }
 
 // ---------- mood ----------

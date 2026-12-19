@@ -16,10 +16,10 @@ pub struct BackupInfo {
 }
 
 fn skip(rel: &str) -> bool {
-    rel.starts_with(".ltms/index.db")
-        || rel.starts_with(".ltms/cache/")
+    rel.starts_with(".commonplace/index.db")
+        || rel.starts_with(".commonplace/cache/")
         || rel.ends_with(".DS_Store")
-        || rel.ends_with(".ltms-tmp")
+        || rel.ends_with(".commonplace-tmp")
         || rel.split('/').any(|c| crate::index::IGNORED_DIRS.contains(&c) || c == ".git")
 }
 

@@ -4,7 +4,8 @@
 // in the map (a user's emoji on a habit or collection) is shown as it is.
 import type { Component, JSX } from "solid-js";
 import { createSignal, Match, Show, Switch } from "solid-js";
-import { LTMS_BY_EMOJI, LTMS_BY_NAME, normEmoji, type LtmsIcon } from "../lib/ltmsIcons";
+import { CP_BY_EMOJI, CP_BY_NAME, normEmoji, type CpIcon } from "../lib/commonplaceIcons";
+import { currentIcon } from "../lib/migrate";
 import { LUCIDE } from "../lib/lucideIcons";
 import type { IconPack } from "../lib/api";
 import {
@@ -31,11 +32,11 @@ export const hasIcon = (g?: string) => !!g && !!GLYPHS[g.trim()];
 
 // ---------- icon style ----------
 // Content icons (habits, collections, templates, widgets) are stored as an
-// emoji, "ltms:<name>" or "custom:<pack>/<name>". How they're drawn depends on
+// emoji, "cp:<name>" or "custom:<pack>/<name>". How they're drawn depends on
 // the icon style: Commonplace (default), Emoji, Lucide, or an imported pack.
-export type IconStyle = string; // "ltms" | "emoji" | "lucide" | "pack:<name>"
-const STYLE_KEY = "ltms-iconstyle";
-const [iconStyle, setStyleSignal] = createSignal<IconStyle>(localStorage.getItem(STYLE_KEY) ?? "ltms");
+export type IconStyle = string; // "cp" | "emoji" | "lucide" | "pack:<name>"
+const STYLE_KEY = "cp-iconstyle";
+const [iconStyle, setStyleSignal] = createSignal<IconStyle>(localStorage.getItem(STYLE_KEY) ?? "cp");
 export { iconStyle };
 export const setIconStyle = (s: IconStyle) => { localStorage.setItem(STYLE_KEY, s); setStyleSignal(s); };
 /** Icon packs imported into the open vault. */
@@ -48,16 +49,16 @@ const packIcon = (pack: string, name: string) => iconPacks().find((p) => p.name 
 type Drawn = { svg: string } | { C: IconC } | { src: string } | { text: string };
 /** Work out how to draw a content icon in the current style. */
 export function drawIcon(v: string | undefined, chrome = false): Drawn | null {
-  const raw = (v ?? "").trim();
+  const raw = currentIcon((v ?? "").trim());
   if (!raw) return null;
   if (raw.startsWith("custom:")) {
     const [pack, name] = raw.slice(7).split("/");
     const src = packIcon(pack, name);
-    return src ? { src } : { svg: LTMS_BY_NAME.get("star")!.svg };
+    return src ? { src } : { svg: CP_BY_NAME.get("star")!.svg };
   }
   if (chrome && GLYPHS[raw]) return { C: GLYPHS[raw] };
-  const named = raw.startsWith("ltms:");
-  const ic: LtmsIcon | undefined = named ? LTMS_BY_NAME.get(raw.slice(5)) : LTMS_BY_EMOJI.get(normEmoji(raw));
+  const named = raw.startsWith("cp:");
+  const ic: CpIcon | undefined = named ? CP_BY_NAME.get(raw.slice(3)) : CP_BY_EMOJI.get(normEmoji(raw));
   if (ic) {
     const style = iconStyle();
     if (style === "emoji") return named ? (ic.emoji[0] ? { text: ic.emoji[0] } : { svg: ic.svg }) : { text: raw };
@@ -72,8 +73,8 @@ export function drawIcon(v: string | undefined, chrome = false): Drawn | null {
 
 /** Plain-text stand-in for an icon, for places that can't hold a picture (e.g. <option>). */
 export const iconText = (v?: string) => {
-  const raw = (v ?? "").trim();
-  if (raw.startsWith("ltms:")) return LTMS_BY_NAME.get(raw.slice(5))?.emoji[0] ?? "";
+  const raw = currentIcon((v ?? "").trim());
+  if (raw.startsWith("cp:")) return CP_BY_NAME.get(raw.slice(3))?.emoji[0] ?? "";
   if (raw.startsWith("custom:")) return "";
   return raw;
 };

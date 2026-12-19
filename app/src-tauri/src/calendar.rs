@@ -6,8 +6,8 @@
 //!   location, exdates`. `repeat` uses iCalendar RRULE syntax
 //!   (`FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270601`).
 //! - Subscriptions (Google Calendar's "secret address in iCal format", Outlook,
-//!   iCloud, university timetables) are fetched to `.ltms/cache/ics/` and are
-//!   read-only. Their settings live in `.ltms/calendars.json`.
+//!   iCloud, university timetables) are fetched to `.commonplace/cache/ics/` and are
+//!   read-only. Their settings live in `.commonplace/calendars.json`.
 //! - Journal days and every date field of every collection appear as layers.
 
 use crate::{journal, markdown, modules, vault::Vault};
@@ -738,7 +738,7 @@ fn build_event(p: &HashMap<String, Vec<(String, String)>>) -> Option<IcsEvent> {
 static ICS_CACHE: LazyLock<Mutex<HashMap<String, (std::time::SystemTime, Vec<IcsEvent>)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn cache_path(v: &Vault, id: &str) -> std::path::PathBuf {
-    v.root.join(".ltms/cache/ics").join(format!("{}.ics", markdown::slug(id)))
+    v.root.join(".commonplace/cache/ics").join(format!("{}.ics", markdown::slug(id)))
 }
 
 fn load_ics(v: &Vault, id: &str) -> Vec<IcsEvent> {

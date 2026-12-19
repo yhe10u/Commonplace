@@ -1,0 +1,304 @@
+{
+  "widgets": [
+    {
+      "config": {},
+      "h": 2,
+      "id": "w-greet",
+      "type": "greeting",
+      "w": 6,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "config": {
+        "metric": "journal_streak"
+      },
+      "h": 1,
+      "id": "w-s1",
+      "type": "scorecard",
+      "w": 3,
+      "x": 6,
+      "y": 0
+    },
+    {
+      "config": {
+        "metric": "habits_today"
+      },
+      "h": 1,
+      "id": "w-s2",
+      "type": "scorecard",
+      "w": 3,
+      "x": 9,
+      "y": 0
+    },
+    {
+      "config": {
+        "metric": "mood_avg_30"
+      },
+      "h": 1,
+      "id": "w-s3",
+      "type": "scorecard",
+      "w": 3,
+      "x": 6,
+      "y": 1
+    },
+    {
+      "config": {
+        "metric": "habit_rate_30"
+      },
+      "h": 1,
+      "id": "w-s4",
+      "type": "scorecard",
+      "w": 3,
+      "x": 9,
+      "y": 1
+    },
+    {
+      "config": {
+        "tiles": [
+          {
+            "icon": {
+              "color": "#d4473a",
+              "type": "letter",
+              "value": "M"
+            },
+            "id": "t1",
+            "kind": "link",
+            "name": "Gmail",
+            "target": "https://mail.google.com"
+          },
+          {
+            "icon": {
+              "color": "#3b7ae0",
+              "type": "letter",
+              "value": "31"
+            },
+            "id": "t2",
+            "kind": "link",
+            "name": "Calendar",
+            "target": "https://calendar.google.com"
+          },
+          {
+            "icon": {
+              "color": "#e33b3b",
+              "type": "letter",
+              "value": "▶"
+            },
+            "id": "t3",
+            "kind": "link",
+            "name": "YouTube",
+            "target": "https://youtube.com"
+          },
+          {
+            "icon": {
+              "color": "#2b3137",
+              "type": "letter",
+              "value": "⌥"
+            },
+            "id": "t4",
+            "kind": "link",
+            "name": "GitHub",
+            "target": "https://github.com"
+          },
+          {
+            "icon": {
+              "color": "#d97757",
+              "type": "letter",
+              "value": "✳"
+            },
+            "id": "t5",
+            "kind": "link",
+            "name": "Claude",
+            "target": "https://claude.ai"
+          },
+          {
+            "icon": {
+              "type": "auto"
+            },
+            "id": "t6",
+            "kind": "app",
+            "name": "Notes",
+            "target": "/System/Applications/Notes.app"
+          },
+          {
+            "icon": {
+              "type": "auto"
+            },
+            "id": "t7",
+            "kind": "app",
+            "name": "Calendar",
+            "target": "/System/Applications/Calendar.app"
+          },
+          {
+            "children": [
+              {
+                "icon": {
+                  "color": "#7a5c3e",
+                  "type": "letter",
+                  "value": "g"
+                },
+                "id": "t8a",
+                "kind": "link",
+                "name": "Goodreads",
+                "target": "https://goodreads.com"
+              },
+              {
+                "icon": {
+                  "color": "#02a9ff",
+                  "type": "letter",
+                  "value": "A"
+                },
+                "id": "t8b",
+                "kind": "link",
+                "name": "AniList",
+                "target": "https://anilist.co"
+              },
+              {
+                "icon": {
+                  "color": "#202830",
+                  "type": "letter",
+                  "value": "•••"
+                },
+                "id": "t8c",
+                "kind": "link",
+                "name": "Letterboxd",
+                "target": "https://letterboxd.com"
+              }
+            ],
+            "id": "t8",
+            "kind": "folder",
+            "name": "Reading & watching"
+          },
+          {
+            "children": [
+              {
+                "icon": {
+                  "color": "#4285f4",
+                  "type": "letter",
+                  "value": "S"
+                },
+                "id": "t9a",
+                "kind": "link",
+                "name": "Google Scholar",
+                "target": "https://scholar.google.com"
+              },
+              {
+                "children": [
+                  {
+                    "icon": {
+                      "color": "#b31b1b",
+                      "type": "letter",
+                      "value": "χ"
+                    },
+                    "id": "t9b1",
+                    "kind": "link",
+                    "name": "arXiv",
+                    "target": "https://arxiv.org"
+                  },
+                  {
+                    "icon": {
+                      "color": "#555",
+                      "type": "letter",
+                      "value": "W"
+                    },
+                    "id": "t9b2",
+                    "kind": "link",
+                    "name": "Wikipedia",
+                    "target": "https://wikipedia.org"
+                  }
+                ],
+                "id": "t9b",
+                "kind": "folder",
+                "name": "Research"
+              }
+            ],
+            "id": "t9",
+            "kind": "folder",
+            "name": "Study"
+          }
+        ],
+        "title": "Launchpad"
+      },
+      "h": 3,
+      "id": "w-launch",
+      "type": "launchpad",
+      "w": 5,
+      "x": 0,
+      "y": 2
+    },
+    {
+      "config": {},
+      "h": 3,
+      "id": "w-habits",
+      "type": "habits_today",
+      "w": 4,
+      "x": 5,
+      "y": 2
+    },
+    {
+      "config": {},
+      "h": 3,
+      "id": "w-cal",
+      "type": "calendar",
+      "w": 3,
+      "x": 9,
+      "y": 2
+    },
+    {
+      "config": {
+        "days": 30
+      },
+      "h": 3,
+      "id": "w-chart",
+      "type": "chart",
+      "w": 7,
+      "x": 0,
+      "y": 5
+    },
+    {
+      "config": {},
+      "h": 3,
+      "id": "w-heat",
+      "type": "heatmap",
+      "w": 5,
+      "x": 7,
+      "y": 5
+    },
+    {
+      "config": {},
+      "h": 3,
+      "id": "w-recent",
+      "type": "journal_recent",
+      "w": 7,
+      "x": 0,
+      "y": 8
+    },
+    {
+      "config": {
+        "text": "Welcome to LTMS.\n\nPress **Edit layout** to drag, resize, add or remove widgets.\nRight-click a Launchpad tile to edit it. Drag a tile onto a folder to move it inside.\n\n⌘K opens the command palette. ⌘J opens today's journal.",
+        "title": "Scratchpad"
+      },
+      "h": 3,
+      "id": "w-note",
+      "type": "note",
+      "w": 5,
+      "x": 7,
+      "y": 8
+    },
+    {
+      "config": {
+        "code": "<div id=\"out\" class=\"muted\">loading…</div>\n<script>\n  async function draw(){\n    const s = await ltms.habits.summary();\n    const pct = s.todayDue ? Math.round(s.todayDone / s.todayDue * 100) : 0;\n    document.getElementById(\"out\").innerHTML = '<div class=\"big\">' + s.todayDone + '/' + s.todayDue + '</div><div class=\"muted\">habits today · ' + pct + '%</div><div class=\"bar\" style=\"margin-top:8px\"><i style=\"width:' + pct + '%;background:var(--green)\"></i></div>';\n  }\n  draw(); ltms.onRefresh(draw);\n  fetch(\"https://example.com\").then(() => document.body.insertAdjacentHTML(\"beforeend\", \"<p>NETWORK ALLOWED</p>\")).catch(() => document.body.insertAdjacentHTML(\"beforeend\", \"<p class=faint>network blocked ✓</p>\"));\n</script>",
+        "grants": [
+          "habits"
+        ],
+        "title": "Today at a glance"
+      },
+      "h": 2,
+      "id": "w-115210486",
+      "type": "custom",
+      "w": 4,
+      "x": 0,
+      "y": 11
+    }
+  ]
+}

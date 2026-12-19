@@ -344,7 +344,7 @@ mod tests {
         // full-text search and a full index rebuild from files alone
         assert!(!journal::search(&v, "permissions", Some("journal"), 10).unwrap().is_empty());
         let before = habits::summary(&v, t).unwrap().perfect_days;
-        std::fs::remove_file(v.root.join(".ltms/index.db")).ok();
+        std::fs::remove_file(v.root.join(".commonplace/index.db")).ok();
         let v2 = Vault::open(dir.path()).unwrap();
         assert_eq!(habits::list(&v2).unwrap().len(), 6);
         assert_eq!(habits::summary(&v2, t).unwrap().perfect_days, before);

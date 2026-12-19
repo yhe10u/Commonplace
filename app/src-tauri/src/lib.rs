@@ -11,6 +11,7 @@ mod ideas;
 mod index;
 mod journal;
 mod markdown;
+mod migrate;
 mod mcp;
 mod modules;
 mod notes;
@@ -57,7 +58,7 @@ struct InitInfo {
 }
 
 fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool, remember: bool) -> Res<VaultInfo> {
-    let was_empty = !path.join(".ltms").exists();
+    let was_empty = !crate::vault::is_vault(&path);
     let v = Arc::new(Vault::open(path).map_err(err)?);
     seed::ensure_defaults(&v).map_err(err)?;
     if sample && was_empty {
@@ -111,7 +112,7 @@ fn vault_recents(app: AppHandle) -> Vec<RecentVault> {
         .filter_map(|r| {
             let path = r.get("path")?.as_str()?.to_string();
             Some(RecentVault {
-                exists: PathBuf::from(&path).join(".ltms").exists(),
+                exists: crate::vault::is_vault(&PathBuf::from(&path)),
                 name: r.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
                 opened: r.get("opened").and_then(|n| n.as_str()).unwrap_or("").to_string(),
                 path,
@@ -122,7 +123,7 @@ fn vault_recents(app: AppHandle) -> Vec<RecentVault> {
     if let Some(last) = cfg.get("lastVault").and_then(|p| p.as_str()) {
         if !out.iter().any(|r| r.path == last) {
             out.push(RecentVault {
-                exists: PathBuf::from(last).join(".ltms").exists(),
+                exists: crate::vault::is_vault(&PathBuf::from(last)),
                 name: PathBuf::from(last).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
                 opened: String::new(),
                 path: last.to_string(),
@@ -155,17 +156,17 @@ fn vault_close(state: State<AppState>) {
 fn app_init(app: AppHandle, state: State<AppState>) -> Res<InitInfo> {
     let config = vault::read_config(&app);
     let mut info = state.vault.read().unwrap().as_ref().map(|v| v.info());
-    // LTMS_VAULT=/path opens that vault for this run only (testing, a second vault)
+    // COMMONPLACE_VAULT=/path opens that vault for this run only (testing, a second vault)
     // without changing which vault the app remembers.
     if info.is_none() {
-        if let Ok(p) = std::env::var("LTMS_VAULT") {
+        if let Ok(p) = std::env::var("COMMONPLACE_VAULT") {
             info = open_vault(&app, &state, &PathBuf::from(p), false, false).ok();
         }
     }
     if info.is_none() {
         if let Some(p) = config.get("lastVault").and_then(|p| p.as_str()) {
             let p = PathBuf::from(p);
-            if p.join(".ltms").exists() {
+            if crate::vault::is_vault(&p) {
                 info = open_vault(&app, &state, &p, false, true).ok();
             }
         }
@@ -178,7 +179,7 @@ fn app_init(app: AppHandle, state: State<AppState>) -> Res<InitInfo> {
 fn vault_open(app: AppHandle, state: State<AppState>, path: String, sample: bool, force: Option<bool>) -> Res<VaultInfo> {
     let p = PathBuf::from(&path);
     // A brand-new vault inside a code project mixes your notes with source files.
-    let is_new = !p.join(".ltms").exists();
+    let is_new = !crate::vault::is_vault(&p);
     let looks_like_code = ["package.json", "Cargo.toml", "node_modules", ".git", "pyproject.toml"].iter().any(|f| p.join(f).exists());
     if is_new && looks_like_code && !force.unwrap_or(false) {
         return Err("CODE_FOLDER".into());
@@ -880,7 +881,7 @@ fn claude_status() -> ClaudeStatus {
     let connected = text
         .as_deref()
         .and_then(|t| serde_json::from_str::<Json>(t).ok())
-        .is_some_and(|j| j["mcpServers"]["ltms"].is_object());
+        .is_some_and(|j| j["mcpServers"]["commonplace"].is_object());
     ClaudeStatus {
         installed_in_applications: exe.starts_with("/Applications/"),
         desktop_found: cfg.is_some_and(|p| p.parent().is_some_and(|d| d.exists())),
@@ -889,7 +890,7 @@ fn claude_status() -> ClaudeStatus {
     }
 }
 
-/// Add (or update) the "ltms" server in Claude Desktop's config, keeping
+/// Add (or update) the "commonplace" server in Claude Desktop's config, keeping
 /// everything else in that file. A backup is written next to it first.
 #[tauri::command]
 fn claude_desktop_connect(state: State<AppState>) -> Res<String> {
@@ -901,7 +902,7 @@ fn claude_desktop_connect(state: State<AppState>) -> Res<String> {
     }
     let mut cfg: Json = match std::fs::read_to_string(&path) {
         Ok(t) => {
-            std::fs::write(path.with_extension("json.before-ltms"), &t).map_err(err)?;
+            std::fs::write(path.with_extension("json.before-commonplace"), &t).map_err(err)?;
             serde_json::from_str(&t).map_err(|e| format!("Claude Desktop's config isn't valid JSON, so I didn't change it: {e}"))?
         }
         Err(_) => serde_json::json!({}),
@@ -913,7 +914,7 @@ fn claude_desktop_connect(state: State<AppState>) -> Res<String> {
     if !cfg["mcpServers"].is_object() {
         cfg["mcpServers"] = serde_json::json!({});
     }
-    cfg["mcpServers"]["ltms"] = serde_json::json!({ "command": exe, "args": ["mcp", "--vault", v.root.to_string_lossy()] });
+    cfg["mcpServers"]["commonplace"] = serde_json::json!({ "command": exe, "args": ["mcp", "--vault", v.root.to_string_lossy()] });
     std::fs::write(&path, serde_json::to_string_pretty(&cfg).map_err(err)?).map_err(err)?;
     Ok(path.to_string_lossy().to_string())
 }
@@ -997,12 +998,17 @@ fn list_apps() -> Vec<system::AppEntry> {
 
 #[tauri::command]
 async fn app_icon(state: State<'_, AppState>, path: String) -> Res<Option<String>> {
-    let cache = state.vault()?.root.join(".ltms/cache");
+    let cache = state.vault()?.root.join(".commonplace/cache");
     Ok(system::app_icon(&path, &cache))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The app's bundle identifier (also in tauri.conf.json).
+pub const APP_ID: &str = "io.github.yhe10u.commonplace";
+
 pub fn run() {
+    // settings and saved preferences from before the rename, copied before the window opens
+    migrate::app_data(APP_ID);
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1011,6 +1017,17 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
         .manage(AppState::default())
         .setup(|app| {
+            if let Ok(exe) = std::env::current_exe() {
+                migrate::claude_desktop(&exe.to_string_lossy());
+            }
+            {
+                // a login item made by an earlier version points at the old program name: refresh it
+                use tauri_plugin_autostart::ManagerExt;
+                let al = app.autolaunch();
+                if al.is_enabled().unwrap_or(false) {
+                    let _ = al.enable();
+                }
+            }
             let handle = app.handle().clone();
             google_background(handle.clone());
             if let Err(e) = desktop::tray(&handle) {
@@ -1177,7 +1194,7 @@ pub fn run() {
 
 fn models_dir(app: &AppHandle) -> PathBuf {
     use tauri::Manager;
-    app.path().app_data_dir().map(|d| d.join("models")).unwrap_or_else(|_| std::env::temp_dir().join("ltms-models"))
+    app.path().app_data_dir().map(|d| d.join("models")).unwrap_or_else(|_| std::env::temp_dir().join("commonplace-models"))
 }
 
 #[tauri::command]
@@ -1218,7 +1235,7 @@ async fn ideas_search(state: State<'_, AppState>, query: String, only: Option<St
     tauri::async_runtime::spawn_blocking(move || ideas::search(&v, &query, only.as_deref(), 40)).await.map_err(err)?.map_err(err)
 }
 
-/// `ltms mcp`: the Claude (MCP) server on stdin/stdout. See mcp.rs.
+/// `commonplace mcp`: the Claude (MCP) server on stdin/stdout. See mcp.rs.
 pub fn run_mcp() {
     mcp::serve()
 }

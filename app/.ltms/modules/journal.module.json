@@ -1,0 +1,27 @@
+{
+  "fields": {
+    "date": {
+      "required": true,
+      "type": "date"
+    },
+    "energy": {
+      "max": 5,
+      "type": "rating"
+    },
+    "mood": {
+      "max": 5,
+      "type": "rating"
+    },
+    "tags": {
+      "type": "multi-select"
+    },
+    "title": {
+      "type": "text"
+    }
+  },
+  "folder": "Journal/{{yyyy}}/{{mm}}/{{date}}.md",
+  "icon": "pen",
+  "id": "journal",
+  "name": "Journal",
+  "storage": "records"
+}
