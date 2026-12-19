@@ -1168,3 +1168,23 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .rp-cover-acts .btn { background: var(--panel) }
 .rp-cover-add { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 7px 10px; border: 1px dashed var(--line2); border-radius: 9px; color: var(--muted); font-size: 12.5px; width: 100% }
 .rp-cover-add:hover { color: var(--text); border-color: var(--muted) }
+/* shelf folders */
+.sh-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; min-height: 30px }
+.sh-bar .spacer { flex: 1 }
+.sh-crumbs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; font-size: 13px }
+.sh-crumb { padding: 3px 8px; border-radius: 7px; color: var(--muted) }
+.sh-crumb:hover { background: var(--card2); color: var(--text) }
+.sh-crumb.cur { color: var(--text); font-weight: 600 }
+.sh-crumb.over { background: var(--accent-soft); outline: 1.5px dashed var(--accent) }
+.sh-sep { color: var(--faint) }
+.sh-note { font-size: 12px }
+.gfolder { background: var(--card2) }
+.gfolder.over { outline: 1.5px dashed var(--accent); outline-offset: 2px; background: var(--accent-soft) }
+.gf-mosaic { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; overflow: hidden }
+.gf-mosaic.empty { display: grid; place-items: center; color: var(--faint) }
+.gf-mosaic img { width: 100%; height: 100%; object-fit: cover; display: block; min-height: 0 }
+.gf-mosaic:has(img:only-child) { grid-template-columns: 1fr }
+.gf-ic { font-size: 40px; line-height: 1 }
+.gf-where { font-size: 11px; color: var(--faint) }
+.drag-src { opacity: .4 }
+.sh-empty { grid-column: 1 / -1; grid-row: span 1; padding: 18px 4px; font-size: 13px }

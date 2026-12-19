@@ -203,138 +203,42 @@ fn free_path(v: &Vault, title: &str, except: Option<&str>, folder: &str) -> Stri
     }
 }
 
-// ---------- folders ----------
+// ---------- folders (shared with collections: see folders.rs) ----------
 
-/// Clean a folder path typed by the user: each part made safe, no empty parts,
-/// nothing that climbs out of `Notes/`.
 pub fn clean_folder(folder: &str) -> Result<String> {
-    let parts: Vec<String> = folder
-        .split('/')
-        .map(|p| p.trim())
-        .filter(|p| !p.is_empty())
-        .map(|p| {
-            if p == "." || p == ".." || p.starts_with('.') {
-                bail!("A folder name can't start with a dot");
-            }
-            Ok(markdown::safe_filename(p))
-        })
-        .collect::<Result<_>>()?;
-    Ok(parts.join("/"))
+    crate::folders::clean(folder)
 }
 
 /// The folder a note lives in, relative to `Notes/` ("" for the top level).
 pub fn folder_of(path: &str) -> String {
-    let rest = path.strip_prefix("Notes/").unwrap_or(path);
-    rest.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default()
+    crate::folders::of("Notes", path)
 }
 
 /// Every folder under `Notes/`, empty ones included, sorted.
 pub fn folders(v: &Vault) -> Result<Vec<String>> {
-    let root = v.abs("Notes");
-    let mut out = vec![];
-    if !root.exists() {
-        return Ok(out);
-    }
-    for e in walkdir::WalkDir::new(&root).min_depth(1).into_iter().filter_entry(|e| {
-        let n = e.file_name().to_string_lossy();
-        !n.starts_with('.') && !crate::index::IGNORED_DIRS.contains(&n.as_ref())
-    }) {
-        let Ok(e) = e else { continue };
-        if e.file_type().is_dir() {
-            if let Ok(rel) = e.path().strip_prefix(&root) {
-                out.push(rel.to_string_lossy().replace('\\', "/"));
-            }
-        }
-    }
-    out.sort_by_key(|a| a.to_lowercase());
-    Ok(out)
+    crate::folders::list(v, "Notes")
 }
 
 pub fn folder_create(v: &Vault, folder: &str) -> Result<String> {
-    let f = clean_folder(folder)?;
-    if f.is_empty() {
-        bail!("Give the folder a name");
-    }
-    let abs = v.abs(&format!("Notes/{f}"));
-    if abs.exists() {
-        bail!("There's already a folder named “{}”", f.rsplit('/').next().unwrap_or(&f));
-    }
-    std::fs::create_dir_all(abs)?;
-    Ok(f)
+    crate::folders::create(v, "Notes", folder)
 }
 
-/// Rename a folder in place (same parent). Links use note titles, so nothing
-/// else needs rewriting.
 pub fn folder_rename(v: &Vault, folder: &str, name: &str) -> Result<String> {
-    let from = clean_folder(folder)?;
-    let name = clean_folder(name)?;
-    if from.is_empty() || name.is_empty() || name.contains('/') {
-        bail!("Give the folder a name, without slashes");
-    }
-    let to = match from.rsplit_once('/') {
-        Some((parent, _)) => format!("{parent}/{name}"),
-        None => name,
-    };
-    if to == from {
-        return Ok(to);
-    }
-    if to.eq_ignore_ascii_case(&from) {
-        // a change of case only: go through a temporary name (macOS ignores case)
-        let tmp = format!("{from}.renaming");
-        v.rename_dir(&format!("Notes/{from}"), &format!("Notes/{tmp}"))?;
-        v.rename_dir(&format!("Notes/{tmp}"), &format!("Notes/{to}"))?;
-    } else {
-        v.rename_dir(&format!("Notes/{from}"), &format!("Notes/{to}"))?;
-    }
-    Ok(to)
+    crate::folders::rename(v, "Notes", folder, name)
 }
 
-/// Delete a folder. Its notes and sub-folders move up one level first, so no
-/// note is ever lost.
 pub fn folder_delete(v: &Vault, folder: &str) -> Result<()> {
-    let f = clean_folder(folder)?;
-    if f.is_empty() {
-        bail!("No folder given");
-    }
-    let parent = f.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
-    let dir = v.abs(&format!("Notes/{f}"));
-    let entries: Vec<_> = std::fs::read_dir(&dir)?.flatten().collect();
-    for e in entries {
-        let name = e.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') {
-            continue;
-        }
-        let from = format!("Notes/{f}/{name}");
-        let to = if parent.is_empty() { format!("Notes/{name}") } else { format!("Notes/{parent}/{name}") };
-        if e.path().is_dir() {
-            v.rename_dir(&from, &to)?;
-        } else if v.abs(&to).exists() {
-            bail!("“{name}” is already in the folder above. Move or rename it first.");
-        } else {
-            v.rename(&from, &to)?;
-        }
-    }
-    // only hidden files (like .DS_Store) can be left
-    std::fs::remove_dir_all(&dir)?;
-    Ok(())
+    crate::folders::delete(v, "Notes", folder)
 }
 
 /// Move a note into a folder ("" for the top level). The title stays the same.
 pub fn move_note(v: &Vault, path: &str, folder: &str) -> Result<String> {
-    let f = clean_folder(folder)?;
-    if !v.abs(path).exists() {
-        bail!("This note no longer exists on disk");
-    }
-    if folder_of(path) == f {
-        return Ok(path.to_string());
-    }
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let to = if f.is_empty() { format!("Notes/{name}") } else { format!("Notes/{f}/{name}") };
-    if v.abs(&to).exists() {
-        bail!("A note with that name is already in that folder");
-    }
-    v.rename(path, &to)?;
-    Ok(to)
+    crate::folders::move_file(v, "Notes", path, folder).map_err(|e| {
+        let m = e.to_string();
+        if m.contains("no longer exists") { anyhow::anyhow!("This note no longer exists on disk") }
+        else if m.contains("already in that folder") { anyhow::anyhow!("A note with that name is already in that folder") }
+        else { e }
+    })
 }
 
 fn write_note(v: &Vault, rel: &str, n: &Note) -> Result<()> {

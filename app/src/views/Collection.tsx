@@ -5,14 +5,14 @@ import { createEffect, createMemo, createResource, createSignal, For, on, onClea
 import { Counts } from "../components/Counts";
 import { Ico } from "../components/Icon";
 import { api, type Field, type Module, type RecordData, type TotalKind, type View } from "../lib/api";
-import { applyView, coverFieldOf, fieldOf, fmtTotal, groups, imageSrc, isChoice, showsImage, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
+import { applyView, coverFieldOf, fieldOf, fmtTotal, FOLDER_KEY, folderOf, groups, imageSrc, isChoice, showsImage, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
 import { relative, ymd } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
 import { FieldEditor, FieldValue, Pill } from "../components/Fields";
 import Editor from "../components/Editor";
 import { CalendarView, ChartView, ListView, TimelineView } from "./CollectionViews";
 import { openMenu } from "../components/ui";
-import { ask } from "../components/Dialog";
+import { ask, askText } from "../components/Dialog";
 import { ViewEditor } from "./Builder";
 import { startPointerDrag } from "../lib/drag";
 import LookupDialog, { providerName } from "../components/Lookup";
@@ -23,6 +23,12 @@ export default function Collection() {
   const [mod, { mutate: setMod, refetch: refetchMod }] = createResource(() => [id(), dataVersion()] as const, async ([m]) => (await api.modules()).find((x) => x.id === m) ?? null);
   const [records, { mutate: setRecords }] = createResource(() => [id(), dataVersion()] as const, ([m]) => api.records(m));
   const [search, setSearch] = createSignal("");
+  /** Folders inside this collection (empty ones too) and the one the Shelf is showing. */
+  const [folders] = createResource(() => [id(), dataVersion()] as const, ([m]) => api.recordFolders(m).catch(() => [] as string[]));
+  const [shelfFolder, setShelfFolder] = createSignal("");
+  createEffect(on(id, () => setShelfFolder(""), { defer: true }));
+  // a folder that was renamed or deleted elsewhere: show the top level (but trust a folder just made while the list refreshes)
+  const curFolder = () => { const f = folders(); return !shelfFolder() || folders.loading || !f || f.includes(shelfFolder()) ? shelfFolder() : ""; };
   const [editingView, setEditingView] = createSignal<View | null>(null);
   const view = createMemo(() => mod()?.views.find((v) => v.id === route().viewId) ?? mod()?.views[0]);
   const shown = createMemo(() => (mod() ? applyView(mod()!, view(), records() ?? [], search()) : []));
@@ -62,9 +68,9 @@ export default function Collection() {
     setRecords((rs) => rs?.map((x) => (x.path === r.path ? { ...x, values: { ...x.values, [key]: value } } : x)));
     try { await api.recordSave({ ...r, values: { ...r.values, [key]: value }, body: null }); bump(); } catch (e) { fail(e); }
   };
-  const create = async (title: string, values: Record<string, any> = {}) => {
+  const create = async (title: string, values: Record<string, any> = {}, folder = "") => {
     try {
-      const r = await api.recordCreate(id(), title, values);
+      const r = await api.recordCreate(id(), title, values, folder);
       bump();
       return r;
     } catch (e) { fail(e); }
@@ -74,7 +80,7 @@ export default function Collection() {
   /** "New": with a lookup source, search the catalogue first. */
   const addNew = async () => {
     if (mod()?.lookup) return setLooking({});
-    const r = await create("");
+    const r = await create("", {}, view()?.type === "gallery" ? curFolder() : "");
     if (r) openRecord(r.path);
   };
 
@@ -139,7 +145,7 @@ export default function Collection() {
               </div>
             }>
               <Show when={view()?.type === "board"}><Board module={m()} view={view()!} records={shown()} setValue={setValue} create={create} open={openRecord} /></Show>
-              <Show when={view()?.type === "gallery"}><Gallery module={m()} view={view()!} records={shown()} open={openRecord} onSave={saveView} /></Show>
+              <Show when={view()?.type === "gallery"}><Gallery module={m()} view={view()!} records={shown()} open={openRecord} onSave={saveView} folders={folders() ?? []} folder={curFolder()} setFolder={setShelfFolder} searching={!!search().trim()} /></Show>
               <Show when={view()?.type === "list"}><ListView module={m()} view={view()!} records={shown()} open={openRecord} /></Show>
               <Show when={view()?.type === "calendar"}><CalendarView module={m()} view={view()!} records={shown()} open={openRecord} create={create} /></Show>
               <Show when={view()?.type === "timeline"}><TimelineView module={m()} view={view()!} records={shown()} open={openRecord} /></Show>
@@ -197,7 +203,7 @@ function Table(p: {
   const Row = (r: RecordData) => (
     <tr>
       <td class="tcol"><a role="button" tabindex="0" onClick={() => p.open(r.path)}>{r.title}</a></td>
-      <For each={cols()}>{(f) => <td class={`t-${f.type}`}><FieldEditor compact field={f} value={valueOf(r, f.key)} onChange={(v) => p.setValue(r, f.key, v)} /></td>}</For>
+      <For each={cols()}>{(f) => <td class={`t-${f.type}`}><Show when={f.key !== FOLDER_KEY} fallback={<span class="faint" title="Move records between folders in the Shelf view, or from a record's panel">{folderOf(r).split("/").join(" › ") || "—"}</span>}><FieldEditor compact field={f} value={valueOf(r, f.key)} onChange={(v) => p.setValue(r, f.key, v)} /></Show></td>}</For>
     </tr>
   );
   const TotalsRow = (tp: { records: RecordData[]; label: string; cls: string }) => (
@@ -207,8 +213,8 @@ function Table(p: {
         {(f) => {
           const how = () => totals()[f.key];
           return (
-            <td class={`t-${f.type} tot`} title={p.view ? "Click to choose a total for this column" : ""} onClick={(e) => totalMenu(e, f)}>
-              <Show when={how()} fallback={<span class="tot-add">+</span>}>
+            <td class={`t-${f.type} tot`} title={p.view && f.key !== FOLDER_KEY ? "Click to choose a total for this column" : ""} onClick={(e) => f.key !== FOLDER_KEY && totalMenu(e, f)}>
+              <Show when={how()} fallback={<Show when={f.key !== FOLDER_KEY}><span class="tot-add">+</span></Show>}>
                 <span class="tot-k">{totalLabel(how()!)}</span> {fmtTotal(total(tp.records, f.key, how()!), how()!)}
               </Show>
             </td>
@@ -324,7 +330,78 @@ const CARD_PRESETS: { label: string; size: [number, number] }[] = [
 ];
 const clampSize = (w: number, h: number): [number, number] => [Math.max(1, Math.min(4, w)), Math.max(2, Math.min(5, h))];
 
-function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (path: string) => void; onSave: (v: View) => void }) {
+/** One path segment's display name: "Fiction/Fantasy" → "Fantasy". */
+const leaf = (f: string) => f.split("/").pop() ?? f;
+const parentOf = (f: string) => f.split("/").slice(0, -1).join("/");
+
+function Gallery(p: {
+  module: Module; view: View; records: RecordData[]; open: (path: string) => void; onSave: (v: View) => void;
+  folders: string[]; folder: string; setFolder: (f: string) => void; searching: boolean;
+}) {
+  // ---- folders ----
+  /** While searching, every folder is searched at once and cards show where they live. */
+  const flat = () => p.searching;
+  const subfolders = () => p.folders.filter((f) => parentOf(f) === p.folder);
+  const here = () => (flat() ? p.records : p.records.filter((r) => folderOf(r) === p.folder));
+  const inside = (f: string) => p.records.filter((r) => folderOf(r) === f || folderOf(r).startsWith(`${f}/`));
+  const covers = (f: string) => inside(f).map((r) => (p.view.cover ? valueOf(r, p.view.cover) : null)).filter((c) => showsImage(fieldOf(p.module, p.view.cover), c)).slice(0, 4) as string[];
+  const [dropOn, setDropOn] = createSignal<string | null>(null);
+  /** Do something, refresh, then optionally navigate (the callback `what` returns runs after the refresh starts). */
+  const run = async (what: () => Promise<void | (() => void)>) => { try { const after = await what(); bump(); if (typeof after === "function") after(); } catch (e) { fail(e); } };
+  const moveRecord = (path: string, to: string) => run(async () => { await api.recordMove(path, to); });
+  const moveFolder = (f: string, into: string) => run(async () => {
+    const n = await api.recordFolderMove(p.module.id, f, into);
+    if (p.folder === f || p.folder.startsWith(`${f}/`)) return () => p.setFolder(n + p.folder.slice(f.length));
+  });
+  const newFolder = async (parent = p.folder) => {
+    const name = await askText({ title: parent ? `New folder in ${leaf(parent)}` : "New folder", placeholder: "Folder name", ok: "Create" });
+    if (!name?.trim()) return;
+    run(async () => { await api.recordFolderCreate(p.module.id, parent ? `${parent}/${name.trim()}` : name.trim()); });
+  };
+  const renameFolder = async (f: string) => {
+    const name = await askText({ title: "Rename folder", value: leaf(f), ok: "Rename" });
+    if (!name?.trim() || name.trim() === leaf(f)) return;
+    run(async () => {
+      const n = await api.recordFolderRename(p.module.id, f, name.trim());
+      if (p.folder === f || p.folder.startsWith(`${f}/`)) return () => p.setFolder(n + p.folder.slice(f.length));
+    });
+  };
+  const deleteFolder = async (f: string) => {
+    const n = inside(f).length;
+    if (!(await ask({ title: `Delete the folder “${leaf(f)}”?`, message: `${n ? `Its ${n} ${n === 1 ? "record moves" : "records move"} up one level. ` : ""}Nothing else is deleted.`, ok: "Delete folder", danger: true }))) return;
+    run(async () => { await api.recordFolderDelete(p.module.id, f); if (p.folder === f || p.folder.startsWith(`${f}/`)) return () => p.setFolder(parentOf(f)); });
+  };
+  const moveMenu = (x: number, y: number, path: string) => setTimeout(() => openMenu(new MouseEvent("contextmenu", { clientX: x, clientY: y }), [
+    ...(folderOf({ path } as RecordData) !== "" ? [{ label: "Top level", icon: "⌂", action: () => moveRecord(path, "") }] : []),
+    ...p.folders.filter((f) => f !== folderOf({ path } as RecordData)).map((f) => ({ label: "  ".repeat(f.split("/").length - 1) + leaf(f), icon: "📁", action: () => moveRecord(path, f) })),
+    { sep: true, label: "" },
+    { label: "New folder…", icon: "＋", action: async () => {
+      const name = await askText({ title: "New folder", placeholder: "Folder name", ok: "Create and move" });
+      if (!name?.trim()) return;
+      run(async () => { const f = await api.recordFolderCreate(p.module.id, name.trim()); await api.recordMove(path, f); });
+    } },
+  ]), 0);
+  const dragCard = (e: PointerEvent, kind: "r" | "f", key: string) => startPointerDrag(e, {
+    onOver: (t) => setDropOn(t),
+    onDrop: (t) => {
+      if (!t.startsWith("f:")) return;
+      const to = t.slice(2);
+      if (kind === "r") { if (to !== p.folder || flat()) moveRecord(key, to); } else if (to !== key && to !== parentOf(key)) moveFolder(key, to);
+    },
+  });
+  const folderMenu = (e: MouseEvent, f: string) => openMenu(e, [
+    { label: "Open", icon: "📂", action: () => p.setFolder(f) },
+    { label: "Rename…", icon: "✎", action: () => renameFolder(f) },
+    { label: "New folder inside…", icon: "＋", action: () => newFolder(f) },
+    { label: "Move to…", icon: "→", action: () => setTimeout(() => openMenu(new MouseEvent("contextmenu", { clientX: e.clientX, clientY: e.clientY }), [
+      ...(parentOf(f) !== "" ? [{ label: "Top level", icon: "⌂", action: () => moveFolder(f, "") }] : []),
+      ...p.folders.filter((x) => x !== f && !x.startsWith(`${f}/`) && x !== parentOf(f)).map((x) => ({ label: "  ".repeat(x.split("/").length - 1) + leaf(x), icon: "📁", action: () => moveFolder(f, x) })),
+    ]), 0) },
+    { sep: true, label: "" },
+    { label: "Delete folder…", icon: "🗑", danger: true, action: () => deleteFolder(f) },
+  ]);
+  const crumbs = () => p.folder.split("/").filter(Boolean).map((name, i, a) => ({ name, path: a.slice(0, i + 1).join("/") }));
+
   const shownFields = () => viewFields(p.module, p.view).filter((f) => f.key !== p.view.cover).slice(0, 4);
   // live size while dragging a corner: [path, w, h]
   const [live, setLive] = createSignal<[string, number, number] | null>(null);
@@ -371,13 +448,46 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
   const menu = (e: MouseEvent, path: string) => {
     const cur = sizeOf(path);
     openMenu(e, [
+      { label: "Move to folder…", icon: "📁", action: () => moveMenu(e.clientX, e.clientY, path) },
+      { sep: true, label: "" },
       ...CARD_PRESETS.map((x) => ({ label: `${x.label}${cur[0] === x.size[0] && cur[1] === x.size[1] ? "  ✓" : ""}`, icon: "▢", action: () => setSize(path, x.size) })),
       { label: "Reset size", icon: "↺", action: () => setSize(path, null) },
     ]);
   };
   return (
+    <div class="shelf">
+      <div class="sh-bar">
+        <nav class="sh-crumbs" aria-label="Folder">
+          <button class="sh-crumb" classList={{ cur: !p.folder, over: dropOn() === "f:" }} data-drop="f:" onClick={() => p.setFolder("")}>{p.module.name}</button>
+          <For each={crumbs()}>
+            {(c) => (<><span class="sh-sep">›</span><button class="sh-crumb" classList={{ cur: c.path === p.folder, over: dropOn() === `f:${c.path}` }} data-drop={`f:${c.path}`} onClick={() => p.setFolder(c.path)}>{c.name}</button></>)}
+          </For>
+        </nav>
+        <Show when={flat()}><span class="faint sh-note">Searching every folder</span></Show>
+        <span class="spacer" />
+        <button class="btn sm ghost" onClick={() => newFolder()} title="Group books into folders"><G c="＋" /> Folder</button>
+      </div>
     <div class="gallery" ref={grid}>
-      <For each={p.records}>
+      <Show when={!flat()}>
+        <For each={subfolders()}>
+          {(f) => (
+            <div class="gcard gfolder" classList={{ over: dropOn() === `f:${f}` }} role="button" tabindex="0" data-drop={`f:${f}`} style={{ "grid-row": "span 2" }}
+              onClick={() => p.setFolder(f)} onContextMenu={(e) => folderMenu(e, f)} onPointerDown={(e) => dragCard(e, "f", f)}
+              onKeyDown={(e) => e.key === "Enter" && p.setFolder(f)}>
+              <div class="gf-mosaic" classList={{ empty: !covers(f).length }}>
+                <Show when={covers(f).length} fallback={<span class="gf-ic"><G c="📁" /></span>}>
+                  <For each={covers(f)}>{(c) => <img src={imageSrc(c)} alt="" loading="lazy" />}</For>
+                </Show>
+              </div>
+              <div class="gbody"><b>{leaf(f)}</b><div class="bfield">{inside(f).length ? `${inside(f).length} ${inside(f).length === 1 ? "record" : "records"}` : "Empty"}{p.folders.some((x) => parentOf(x) === f) ? `, ${p.folders.filter((x) => parentOf(x) === f).length} ${p.folders.filter((x) => parentOf(x) === f).length === 1 ? "folder" : "folders"}` : ""}</div></div>
+            </div>
+          )}
+        </For>
+      </Show>
+      <Show when={!flat() && p.folder && !subfolders().length && !here().length}>
+        <div class="sh-empty faint">This folder is empty. Drag books onto a folder card, or right-click a book and choose Move to folder.</div>
+      </Show>
+      <For each={here()}>
         {(r) => {
           const cover = () => (p.view.cover ? valueOf(r, p.view.cover) : null);
           const [bad, setBad] = createSignal(false);
@@ -385,7 +495,7 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
           return (
             <div class={`gcard${live()?.[0] === r.path ? " resizing" : ""}`} role="button" tabindex="0"
               style={{ "grid-column": `span ${size()[0]}`, "grid-row": `span ${size()[1]}` }}
-              onClick={() => p.open(r.path)} onContextMenu={(e) => menu(e, r.path)}>
+              onClick={() => p.open(r.path)} onContextMenu={(e) => menu(e, r.path)} onPointerDown={(e) => dragCard(e, "r", r.path)}>
               <Show when={showsImage(fieldOf(p.module, p.view.cover), cover()) && !bad()} fallback={
                 <div class="gcover" style={{ background: `color-mix(in srgb, ${p.module.color || "var(--data, var(--accent))"} 30%, var(--card2))` }}>
                   <span>{r.title.slice(0, 1)}</span>
@@ -394,6 +504,7 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
                 <div class="gcover"><img src={imageSrc(cover())} alt="" loading="lazy" onError={() => setBad(true)} /></div>
               </Show>
               <div class="gbody">
+                <Show when={flat() && folderOf(r)}><div class="gf-where">{folderOf(r).split("/").join(" › ")}</div></Show>
                 <b>{r.title}</b>
                 <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><FieldValue field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
               </div>
@@ -403,6 +514,7 @@ function Gallery(p: { module: Module; view: View; records: RecordData[]; open: (
         }}
       </For>
     </div>
+    </div>
   );
 }
 
@@ -411,6 +523,7 @@ export const VIEW_ICONS: Record<string, string> = { table: "☰", board: "▥", 
 const VIEW_NAMES: Record<string, string> = { table: "Table", board: "Board", gallery: "Gallery", list: "List", calendar: "Calendar", timeline: "Timeline", chart: "Chart" };
 
 function RecordPanel(p: { module: Module; path: string; onClose: () => void; onLookup: (r: RecordData) => void }) {
+  const [folderList] = createResource(() => [p.module.id, dataVersion()] as const, ([m]) => api.recordFolders(m).catch(() => [] as string[]));
   const [rec, setRec] = createSignal<RecordData | null>(null);
   const [title, setTitle] = createSignal("");
   const [key, setKey] = createSignal("");
@@ -500,6 +613,18 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
             <input class="title-input" style={{ "font-size": "26px" }} value={title()} onInput={(e) => setTitle(e.currentTarget.value)} onBlur={commitTitle}
               onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setTitle(r().title); e.currentTarget.blur(); } }} />
             <div class="props rp-props">
+              <Show when={(folderList() ?? []).length}>
+                <span class="pk" title="Where this record sits inside the collection's folder">Folder</span>
+                <span class="pv">
+                  <select class="fe-input" value={folderOf(r())} onChange={async (e) => {
+                    flushBody();
+                    try { const moved = await api.recordMove(r().path, e.currentTarget.value); setRoute({ ...route(), record: moved.path }); bump(); } catch (err) { fail(err); e.currentTarget.value = folderOf(r()); }
+                  }}>
+                    <option value="">Top level</option>
+                    <For each={folderList()}>{(f) => <option value={f}>{"\u00a0\u00a0".repeat(f.split("/").length - 1) + leaf(f)}</option>}</For>
+                  </select>
+                </span>
+              </Show>
               <For each={p.module.fields}>
                 {(f) => (
                   <>

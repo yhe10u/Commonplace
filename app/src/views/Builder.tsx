@@ -6,7 +6,7 @@ import { IconPicker } from "../components/IconPicker";
 import { Ico, iconText } from "../components/Icon";
 import { api, type Field, type Filter, type LookupProvider, type Module, type View } from "../lib/api";
 import { autoMap, PROVIDERS, providerName } from "../components/Lookup";
-import { FIELD_TYPES, fmtTotal, isChoice, rowGroups, NO_VALUE_OPS, numericField, OPTION_COLORS, total, totalLabel, TOTALS } from "../lib/collections";
+import { FIELD_TYPES, FOLDER_FIELD, FOLDER_KEY, fmtTotal, isChoice, rowGroups, NO_VALUE_OPS, numericField, OPTION_COLORS, total, totalLabel, TOTALS } from "../lib/collections";
 import { FieldValue } from "../components/Fields";
 import { CollectionPreview, ViewBody } from "../components/CollectionPreview";
 import { bump, fail, openCollection, setBuilderFor, toast } from "../lib/store";
@@ -361,6 +361,7 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
         <label class="field"><span>Group rows by</span>
           <select value={v().groupBy ?? ""} onChange={(e) => set({ groupBy: e.currentTarget.value || undefined })}>
             <option value="">No groups</option>
+            <option value={FOLDER_KEY}>Folder</option>
             <For each={fields().filter((f) => isChoice(f) || f.type === "date")}>{(f) => <option value={f.key}>{f.name}{f.type === "date" ? " (by month)" : ""}</option>}</For>
           </select>
         </label>
@@ -410,6 +411,7 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
         <label class="field"><span>Group by</span>
           <select value={v().groupBy ?? ""} onChange={(e) => set({ groupBy: e.currentTarget.value || undefined })}>
             <option value="">Pick a field…</option>
+            <option value={FOLDER_KEY}>Folder</option>
             <For each={fields().filter((f) => f.type !== "url" && f.type !== "relation")}>{(f) => <option value={f.key}>{f.name}{f.type === "date" ? " (by month)" : ""}</option>}</For>
           </select>
         </label>
@@ -437,7 +439,7 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
       <div class="field"><span>Sort by</span>
         <div class="row">
           <select class="input grow" value={v().sortBy ?? ""} onChange={(e) => set({ sortBy: e.currentTarget.value || undefined })}>
-            <option value="">Name (A–Z)</option><option value="title">Name</option><option value="updated">Last edited</option>
+            <option value="">Name (A–Z)</option><option value="title">Name</option><option value="updated">Last edited</option><option value={FOLDER_KEY}>Folder</option>
             <For each={fields()}>{(f) => <option value={f.key}>{f.name}</option>}</For>
           </select>
           <div class="seg">
@@ -448,7 +450,7 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
       </div>
       <div class="field"><span>Fields shown</span>
         <div class="vf-list">
-          <For each={[...shown().map((k) => fields().find((f) => f.key === k)).filter((f): f is Field => !!f), ...fields().filter((f) => !shown().includes(f.key))]}>
+          <For each={[...shown().map((k) => [...fields(), FOLDER_FIELD].find((f) => f.key === k)).filter((f): f is Field => !!f), ...[...fields(), FOLDER_FIELD].filter((f) => !shown().includes(f.key))]}>
             {(f) => (
               <div class="vf">
                 <input type="checkbox" checked={shown().includes(f.key)} onChange={() => toggleField(f.key)} />
@@ -465,14 +467,14 @@ export function ViewEditor(p: { module: Module; view: View; onClose: () => void;
       <div class="field"><span>Show only records where</span>
         <For each={v().filters}>
           {(flt, i) => {
-            const f = () => fields().find((x) => x.key === flt.field);
+            const f = () => [...fields(), FOLDER_FIELD].find((x) => x.key === flt.field);
             return (
               <div class="row" style={{ "margin-bottom": "6px" }}>
                 <select class="input" style={{ width: "150px" }} value={flt.field} onChange={(e) => {
-                  const nf = fields().find((x) => x.key === e.currentTarget.value);
+                  const nf = [...fields(), FOLDER_FIELD].find((x) => x.key === e.currentTarget.value);
                   setFilter(i(), { field: e.currentTarget.value, value: "", op: nf?.type === "date" ? "this_month" : "is" });
                 }}>
-                  <For each={fields()}>{(x) => <option value={x.key}>{x.name}</option>}</For>
+                  <For each={[...fields(), FOLDER_FIELD]}>{(x) => <option value={x.key}>{x.name}</option>}</For>
                 </select>
                 <select class="input" style={{ width: "150px" }} value={flt.op} onChange={(e) => setFilter(i(), { op: e.currentTarget.value as Filter["op"] })}>
                   <For each={f()?.type === "date" ? DATE_OPS : OPS}>{([o, l]) => <option value={o}>{l}</option>}</For>
