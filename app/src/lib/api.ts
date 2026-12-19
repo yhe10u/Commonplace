@@ -58,7 +58,7 @@ export interface Layout { widgets: Widget[] }
 
 export type NoteKind = "fleeting" | "literature" | "permanent" | "moc";
 export interface Note {
-  id: string; path: string; title: string; kind: NoteKind; tags: string[]; source: string;
+  id: string; path: string; title: string; kind: NoteKind; tags: string[]; source: string; cover: string;
   seq: string; created: string; updated: number; body: string;
 }
 export interface NoteSummary {
@@ -121,7 +121,7 @@ export interface LinkedCal { id: string; name: string; local: string; color: str
 export interface GoogleSettings { clientId: string; account: string; calendars: LinkedCal[]; lastSync: number; lastError: string }
 export interface GoogleCal { id: string; name: string; color: string; timeZone: string; readOnly: boolean; primary: boolean }
 export interface GoogleReport { pulled: number; pushed: number; removed: number; errors: string[] }
-export interface CalLayer { id: string; name: string; color: string; kind: "journal" | "local" | "ics" | "record"; enabled?: boolean }
+export interface CalLayer { id: string; name: string; color: string; kind: "journal" | "local" | "ics" | "record"; enabled?: boolean; group?: string; sub?: string; icon?: string }
 export interface SyncResult { id: string; ok: boolean; events: number; error: string }
 
 export const api = {
