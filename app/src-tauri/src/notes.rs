@@ -46,6 +46,9 @@ pub struct Note {
     /// A locked note with its own recovery key.
     #[serde(default)]
     pub recovery: bool,
+    /// A note with its own password that Touch ID can open.
+    #[serde(default)]
+    pub bio: bool,
 }
 
 fn default_kind() -> String {
@@ -172,7 +175,7 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
     let fm = markdown::fm_to_json(&doc.fm);
     let updated = v.db().query_row("SELECT mtime FROM files WHERE path=?1", [path], |r| r.get(0)).unwrap_or(0);
     let (body, readable) = crate::lock::read_body(&doc);
-    let (lock, recovery) = crate::lock::describe(&doc);
+    let (lock, recovery, bio) = crate::lock::describe(&doc);
     Ok(Note {
         id: str_of(&fm, "id"),
         path: path.into(),
@@ -188,6 +191,7 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
         lock,
         readable,
         recovery,
+        bio,
     })
 }
 

@@ -1,5 +1,6 @@
 #![recursion_limit = "256"]
 mod backup;
+mod biometric;
 mod calendar;
 mod demo;
 mod desktop;
@@ -569,6 +570,40 @@ fn note_lock(state: State<AppState>, path: String) -> Res<notes::Note> {
 fn note_remove_lock(state: State<AppState>, path: String) -> Res<notes::Note> {
     let v = state.vault()?;
     lock::remove_lock(&v, &path).map_err(err)?;
+    notes::get(&v, &path).map_err(err)
+}
+
+// Touch ID. These wait for the fingerprint, so they run off the main thread.
+#[tauri::command]
+async fn lock_bio_enable(state: State<'_, AppState>) -> Res<()> {
+    lock::enable_bio(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+async fn lock_bio_disable(state: State<'_, AppState>) -> Res<()> {
+    lock::disable_bio(&*state.vault()?);
+    Ok(())
+}
+
+#[tauri::command]
+async fn lock_unlock_bio(state: State<'_, AppState>) -> Res<()> {
+    lock::unlock_bio(&*state.vault()?).map_err(err)
+}
+
+#[tauri::command]
+async fn note_bio_enable(state: State<'_, AppState>, path: String) -> Res<()> {
+    lock::enable_solo_bio(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+async fn note_bio_disable(state: State<'_, AppState>, path: String) -> Res<()> {
+    lock::disable_solo_bio(&*state.vault()?, &path).map_err(err)
+}
+
+#[tauri::command]
+async fn note_unlock_solo_bio(state: State<'_, AppState>, path: String) -> Res<notes::Note> {
+    let v = state.vault()?;
+    lock::unlock_solo_bio(&v, &path).map_err(err)?;
     notes::get(&v, &path).map_err(err)
 }
 
@@ -1256,6 +1291,12 @@ pub fn run() {
             note_lock,
             note_remove_lock,
             note_lock_solo,
+            lock_bio_enable,
+            lock_bio_disable,
+            lock_unlock_bio,
+            note_bio_enable,
+            note_bio_disable,
+            note_unlock_solo_bio,
             note_unlock_solo,
             note_unlock_solo_recovery,
             note_change_solo_password,

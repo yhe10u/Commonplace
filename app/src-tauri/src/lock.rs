@@ -5,6 +5,7 @@
 //! What is protected: a locked note's body. Its title (the file name), tags and type stay readable
 //! on purpose, so the note can be found, filtered and linked to without the password.
 
+use crate::biometric;
 use crate::markdown;
 use crate::seal::{Kdf, Key, Keystore, Sealed};
 use crate::vault::Vault;
@@ -29,6 +30,10 @@ pub struct Status {
     pub unlocked: bool,
     /// How many notes with their own password are open right now.
     pub solo_open: usize,
+    /// This Mac has Touch ID with a finger enrolled.
+    pub bio_available: bool,
+    /// Touch ID is turned on for the global lock.
+    pub bio_enabled: bool,
 }
 
 fn master() -> Option<Key> {
@@ -48,7 +53,13 @@ fn save_keystore(v: &Vault, ks: &Keystore) -> Result<()> {
 }
 
 pub fn status(v: &Vault) -> Status {
-    Status { configured: keystore(v).is_some(), unlocked: master().is_some(), solo_open: SOLO.lock().unwrap_or_else(|e| e.into_inner()).len() }
+    Status {
+        configured: keystore(v).is_some(),
+        unlocked: master().is_some(),
+        solo_open: SOLO.lock().unwrap_or_else(|e| e.into_inner()).len(),
+        bio_available: biometric::available(),
+        bio_enabled: global_account(v).is_some_and(|a| biometric::enabled(&a)),
+    }
 }
 
 pub fn is_unlocked() -> bool {
@@ -124,6 +135,7 @@ pub fn unlock(v: &Vault, password: &str) -> Result<()> {
     match ks.unlock(password) {
         Ok(k) => {
             succeeded();
+            refresh_global_bio(v, &k);
             set_master(Some(k));
             Ok(())
         }
@@ -134,12 +146,50 @@ pub fn unlock(v: &Vault, password: &str) -> Result<()> {
     }
 }
 
+// ----- Touch ID for the global lock -----
+
+/// Names this vault's entry in the Keychain, so two vaults never share one.
+fn global_account(v: &Vault) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let ks = keystore(v)?;
+    // the recovery wrap never changes for a vault, so it identifies the keystore across password changes
+    let id = Sha256::digest(serde_json::to_string(&serde_json::to_value(&ks).ok()?["recovery"]).ok()?.as_bytes());
+    Some(format!("global:{}", id.iter().take(8).map(|b| format!("{b:02x}")).collect::<String>()))
+}
+
+fn refresh_global_bio(v: &Vault, key: &Key) {
+    if let Some(a) = global_account(v) {
+        biometric::refresh(&a, key.as_bytes());
+    }
+}
+
+pub fn enable_bio(v: &Vault) -> Result<()> {
+    let key = master().ok_or_else(|| anyhow!("Unlock locked notes first"))?;
+    let acct = global_account(v).ok_or_else(|| anyhow!("Locked notes aren't set up yet"))?;
+    biometric::enable(&acct, key.as_bytes())
+}
+
+pub fn disable_bio(v: &Vault) {
+    if let Some(a) = global_account(v) {
+        biometric::disable(&a);
+    }
+}
+
+/// Unlock with a fingerprint. Fails with a plain message when the password is needed instead.
+pub fn unlock_bio(v: &Vault) -> Result<()> {
+    let acct = global_account(v).ok_or_else(|| anyhow!("Locked notes aren't set up yet"))?;
+    let key = biometric::unlock(&acct, "Unlock your locked notes")?;
+    set_master(Some(Key::from_bytes(key)));
+    Ok(())
+}
+
 pub fn unlock_with_recovery(v: &Vault, phrase: &str) -> Result<()> {
     let ks = keystore(v).ok_or_else(|| anyhow!("Locked notes aren't set up yet"))?;
     throttle();
     match ks.unlock_with_recovery(phrase) {
         Ok(k) => {
             succeeded();
+            refresh_global_bio(v, &k);
             set_master(Some(k));
             Ok(())
         }
@@ -236,10 +286,14 @@ pub fn read_body(doc: &markdown::Doc) -> (String, bool) {
 }
 
 /// "global" or "solo" for a sealed note, and whether it has its own recovery key.
-pub fn describe(doc: &markdown::Doc) -> (String, bool) {
+pub fn describe(doc: &markdown::Doc) -> (String, bool, bool) {
     match Sealed::from_armor(&doc.body) {
-        Ok(s) => (if s.is_global() { "global" } else { "solo" }.to_string(), s.has_recovery()),
-        Err(_) => (String::new(), false),
+        Ok(s) => {
+            let id = markdown::get_str(&doc.fm, "id").unwrap_or_default();
+            let solo = !s.is_global();
+            (if solo { "solo" } else { "global" }.to_string(), s.has_recovery(), solo && biometric::enabled(&format!("note:{id}")))
+        }
+        Err(_) => (String::new(), false, false),
     }
 }
 
@@ -301,6 +355,7 @@ pub fn unlock_solo(v: &Vault, rel: &str, password: &str) -> Result<()> {
     match sealed.note_key_solo(password, &id) {
         Ok(k) => {
             succeeded();
+            biometric::refresh(&format!("note:{id}"), k.as_bytes());
             solo_put(&id, k);
             Ok(())
         }
@@ -325,6 +380,28 @@ pub fn unlock_solo_recovery(v: &Vault, rel: &str, phrase: &str) -> Result<()> {
             Err(e)
         }
     }
+}
+
+fn solo_id(v: &Vault, rel: &str) -> Result<String> {
+    Ok(solo_sealed(v, rel)?.2)
+}
+
+pub fn enable_solo_bio(v: &Vault, rel: &str) -> Result<()> {
+    let id = solo_id(v, rel)?;
+    let key = solo_get(&id).ok_or_else(|| anyhow!("Unlock this note first"))?;
+    biometric::enable(&format!("note:{id}"), key.as_bytes())
+}
+
+pub fn disable_solo_bio(v: &Vault, rel: &str) -> Result<()> {
+    biometric::disable(&format!("note:{}", solo_id(v, rel)?));
+    Ok(())
+}
+
+pub fn unlock_solo_bio(v: &Vault, rel: &str) -> Result<()> {
+    let id = solo_id(v, rel)?;
+    let key = biometric::unlock(&format!("note:{id}"), "Unlock this note")?;
+    solo_put(&id, Key::from_bytes(key));
+    Ok(())
 }
 
 /// New password for one note. With `old`, it is checked; right after a recovery unlock pass None.
