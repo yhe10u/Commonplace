@@ -5,7 +5,7 @@ import type { Graph } from "../lib/api";
 
 const COLOR: Record<string, string> = {
   permanent: "var(--data, var(--accent))", literature: "var(--blue)", fleeting: "var(--faint)", moc: "var(--violet)",
-  journal: "var(--teal)", habit: "var(--green)", record: "var(--rose)",
+  journal: "var(--teal)", habit: "var(--green)", record: "var(--rose)", login: "var(--amber, var(--muted))",
 };
 export const GRAPH_LEGEND: [string, string][] = [
   ["permanent", "Permanent"], ["literature", "Literature"], ["moc", "Map"], ["fleeting", "Fleeting"], ["journal", "Journal"], ["habit", "Habit"],

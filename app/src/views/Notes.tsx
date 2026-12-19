@@ -15,6 +15,8 @@ import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
 import { RecordCover } from "../components/RecordCover";
+import { LoginForm } from "../components/LoginForm";
+import { composeLogin, emptyLogin, parseLogin } from "../lib/logins";
 import { ChangeSoloDialog, ensureUnlocked, lockInfo, LockedNote, lockNow, requestSoloLock } from "../components/LockUI";
 import { Lock } from "lucide-solid";
 import { G } from "../components/Icon";
@@ -24,12 +26,13 @@ import TemplateEditor from "../components/TemplateEditor";
 import { makeLayout } from "../components/Layout";
 import { closeness, ideas, turnOnIdeas, useIdeas } from "../lib/ideas";
 
-export const KIND_LABEL: Record<NoteKind, string> = { fleeting: "Fleeting", literature: "Literature", permanent: "Permanent", moc: "Map of content" };
+export const KIND_LABEL: Record<NoteKind, string> = { fleeting: "Fleeting", literature: "Literature", permanent: "Permanent", moc: "Map of content", login: "Login" };
 const KIND_HELP: Record<NoteKind, string> = {
   fleeting: "A quick capture. Process it later into a permanent note, or delete it.",
   literature: "Notes on a source, in your own words. Add the source below.",
   permanent: "One idea, in your own words, linked to related ideas.",
   moc: "A map: an index note that links and orders the notes on a topic.",
+  login: "A saved login: website, username, password and one-time code. Always locked.",
 };
 const FILTERS: { key: string; label: string; kind?: NoteKind }[] = [
   { key: "inbox", label: "Inbox", kind: "fleeting" },
@@ -37,6 +40,7 @@ const FILTERS: { key: string; label: string; kind?: NoteKind }[] = [
   { key: "permanent", label: "Permanent", kind: "permanent" },
   { key: "literature", label: "Literature", kind: "literature" },
   { key: "moc", label: "Maps", kind: "moc" },
+  { key: "login", label: "Logins", kind: "login" },
 ];
 
 // ---------- layout: column widths and which panels show ----------
@@ -305,7 +309,19 @@ export default function Notes() {
       try { await api.templateDelete(t.name, "note"); bump(); } catch (e) { fail(e); }
     } }] : []),
   ]);
+  /** A new Login: always locked, so the vault must be set up and unlocked first. */
+  const newLogin = async () => {
+    if (!(await ensureUnlocked())) return;
+    try {
+      const n = await api.loginCreate("New login", emptyLogin(), "");
+      bump();
+      openNote(n.path);
+      setTimeout(() => { const el = document.querySelector<HTMLInputElement>(".title-input"); el?.focus(); el?.select(); }, 120);
+    } catch (e) { fail(e); }
+  };
   const newMenu = (ev: MouseEvent) => openMenu(ev, [
+    { label: "Login (locked)", icon: "🔑", action: newLogin },
+    { sep: true, label: "" },
     ...(templates() ?? []).map((t) => ({
       label: t.isDefault ? `${t.name} (new notes)` : t.name,
       icon: t.path ? t.icon || "—" : "▢",
@@ -320,7 +336,9 @@ export default function Notes() {
   const [graph] = createResource(pathKey, (k) => api.noteGraph(k.split("|")[0], 2));
   const [sequence] = createResource(pathKey, (k) => api.noteSequence(k.split("|")[0]));
   const [related] = createResource(pathKey, (k) => api.noteRelated(k.split("|")[0]));
-  const words = createMemo(() => (note()?.body.match(/[\p{L}\p{N}]+/gu) ?? []).length);
+  const isLogin = () => note()?.kind === "login" && note()?.readable;
+  const login = createMemo(() => (isLogin() ? parseLogin(note()!.body) : null));
+  const words = createMemo(() => ((login()?.rest ?? note()?.body ?? "").match(/[\p{L}\p{N}]+/gu) ?? []).length);
   const [folders] = createResource(dataVersion, () => api.noteFolders());
   const [dropOn, setDropOn] = createSignal<string | null>(null);
   // the open note's folder is always unfolded, so you can see where it lives
@@ -630,7 +648,8 @@ export default function Notes() {
               <div class="editor-inner">
                 <div class="jdate">
                   <span class="kind-seg">
-                    <For each={Object.keys(KIND_LABEL) as NoteKind[]}>
+                    <Show when={n().kind === "login"}><button class="on" style={{ "--kc": kindColor("login") }} title={KIND_HELP.login}>Login</button></Show>
+                    <For each={n().kind === "login" ? [] : (Object.keys(KIND_LABEL) as NoteKind[]).filter((k) => k !== "login")}>
                       {(k) => <button class={n().kind === k ? "on" : ""} style={{ "--kc": kindColor(k) }} onClick={() => setKind(k)} title={KIND_HELP[k]}>{KIND_LABEL[k]}</button>}
                     </For>
                   </span>
@@ -643,7 +662,7 @@ export default function Notes() {
                     { label: "Continue this thought…", icon: "↳", action: continueThought },
                     { label: "Move to folder…", icon: "→", action: () => moveMenu(ev.clientX, ev.clientY, n().path) },
                     n().lock
-                      ? { label: "Remove lock…", icon: "🔓", action: removeLock }
+                      ? (n().kind === "login" ? { label: "Logins stay locked", icon: "🔒", action: () => toast("Logins are always locked, so they can't hold a password in plain text.") } : { label: "Remove lock…", icon: "🔓", action: removeLock })
                       : { label: "Lock with the global password…", icon: "🔒", action: lockThis },
                     ...(n().lock === "solo" ? [{ label: "Change this note's password…", icon: "🔑", action: () => setChangingPw(true) }] : []),
                     ...(n().lock === "solo" && n().readable && lockInfo().bioAvailable
@@ -700,14 +719,15 @@ export default function Notes() {
                   </Show>
                 </div>
                 <Show when={readerOn()}>
-                  <Reader value={n().body} onFollow={followLink} onEdit={() => setReaderOn(false)} ref={(a) => (readerApi = a)} />
+                  <Reader value={login()?.rest ?? n().body} onFollow={followLink} onEdit={() => setReaderOn(false)} ref={(a) => (readerApi = a)} />
                 </Show>
+                <Show when={login()}><LoginForm value={login()!.fields} onChange={(fields) => change({ body: composeLogin(fields, login()!.rest) })} /></Show>
                 <div style={{ display: readerOn() ? "none" : "block" }}>
                 <Editor
                   toolbar
-                  value={n().body}
+                  value={login()?.rest ?? n().body}
                   docKey={editorKey()}
-                  onChange={(body) => change({ body })}
+                  onChange={(body) => change({ body: login() ? composeLogin(login()!.fields, body) : body })}
                   onFollow={followLink}
                   pageTitle={n().title}
                   ref={(a) => (editorApi = a)}

@@ -18,6 +18,7 @@ mod mcp;
 mod modules;
 mod notes;
 mod lock;
+mod logins;
 mod seal;
 mod seed;
 mod system;
@@ -605,6 +606,24 @@ async fn note_unlock_solo_bio(state: State<'_, AppState>, path: String) -> Res<n
     let v = state.vault()?;
     lock::unlock_solo_bio(&v, &path).map_err(err)?;
     notes::get(&v, &path).map_err(err)
+}
+
+// ----- logins -----
+
+#[tauri::command]
+fn login_create(state: State<AppState>, title: String, fields: logins::LoginFields, notes: String) -> Res<notes::Note> {
+    logins::create(&*state.vault()?, &title, &fields, &notes).map_err(err)
+}
+
+#[tauri::command]
+fn logins_import(state: State<AppState>, path: String) -> Res<logins::ImportResult> {
+    logins::import_csv(&*state.vault()?, &path).map_err(err)
+}
+
+/// Copy a password or code; the clipboard is cleared after `seconds` unless something else was copied.
+#[tauri::command]
+fn clipboard_copy_secret(text: String, seconds: u64) -> Res<()> {
+    system::copy_secret(&text, seconds.clamp(5, 300)).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -1291,6 +1310,9 @@ pub fn run() {
             note_lock,
             note_remove_lock,
             note_lock_solo,
+            login_create,
+            logins_import,
+            clipboard_copy_secret,
             lock_bio_enable,
             lock_bio_disable,
             lock_unlock_bio,

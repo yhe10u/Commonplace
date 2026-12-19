@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_yaml::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 
-pub const KINDS: [&str; 4] = ["fleeting", "literature", "permanent", "moc"];
+pub const KINDS: [&str; 5] = ["fleeting", "literature", "permanent", "moc", "login"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -823,7 +823,7 @@ pub fn counts(v: &Vault) -> Result<Counts> {
 
 /// A random non-fleeting note, for resurfacing old ideas.
 pub fn random(v: &Vault) -> Result<Option<NoteSummary>> {
-    let all: Vec<NoteSummary> = list(v, None, None)?.into_iter().filter(|n| n.kind != "fleeting").collect();
+    let all: Vec<NoteSummary> = list(v, None, None)?.into_iter().filter(|n| n.kind != "fleeting" && n.kind != "login").collect();
     if all.is_empty() {
         return Ok(None);
     }

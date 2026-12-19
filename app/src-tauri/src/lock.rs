@@ -429,12 +429,16 @@ fn scrub_index(v: &Vault) {
     let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
 }
 
+/// The unlocked keys are process-wide, so tests that use them take turns (shared with other modules' tests).
+#[cfg(test)]
+pub fn test_turn() -> std::sync::MutexGuard<'static, ()> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The unlocked keys are process-wide, so these tests take turns.
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
     fn vault() -> (tempfile::TempDir, Vault) {
         let dir = tempfile::tempdir().unwrap();
@@ -444,7 +448,7 @@ mod tests {
 
     #[test]
     fn locking_a_note_hides_it_from_files_search_and_the_index() {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = test_turn();
         let (_d, v) = vault();
         lock();
         let n = crate::notes::create(&v, "Wifi codes", "permanent", "The router password is swordfish-42.", "").unwrap();
@@ -500,7 +504,7 @@ mod tests {
 
     #[test]
     fn a_note_with_its_own_password_is_independent_of_the_global_lock() {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = test_turn();
         let (_d, v) = vault();
         lock();
         let n = crate::notes::create(&v, "Safe combo", "permanent", "Left 12, right 7, left 31.", "").unwrap();
