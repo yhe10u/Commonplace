@@ -416,16 +416,17 @@ pub fn collection_templates() -> Vec<crate::modules::Module> {
                 {"key": "studio", "name": "Studio", "type": "text"},
                 {"key": "rating", "name": "Rating", "type": "rating"},
                 {"key": "genre", "name": "Genre", "type": "multi_select", "options": opts(&[("Action", rose), ("Fantasy", violet), ("Slice of life", green), ("Romance", amber), ("Mystery", blue)])},
+                {"key": "synopsis", "name": "Synopsis", "type": "text"},
                 {"key": "cover", "name": "Cover", "type": "url"},
                 {"key": "link", "name": "AniList / MAL", "type": "url"}
             ],
             "views": [
-                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["episodes_watched", "episodes", "rating"]},
+                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["episodes_watched", "episodes", "rating", "synopsis"]},
                 {"id": "gallery", "name": "Covers", "type": "gallery", "cover": "cover", "fields": ["status", "rating"]},
                 {"id": "all", "name": "All", "type": "table", "fields": ["status", "episodes_watched", "episodes", "season", "studio", "rating"]}
             ],
             "template": "## Thoughts\n\n\n## Best episode\n\n",
-            "lookup": {"provider": "anime", "map": {"cover": "cover", "episodes": "episodes", "studio": "studio", "season": "season", "genres": "genre", "link": "link"}}
+            "lookup": {"provider": "anime", "map": {"cover": "cover", "episodes": "episodes", "studio": "studio", "season": "season", "genres": "genre", "link": "link", "summary": "synopsis"}}
         }),
         json!({
             "name": "Projects", "icon": "◆", "color": amber,
@@ -461,16 +462,17 @@ pub fn collection_templates() -> Vec<crate::modules::Module> {
                 {"key": "rating", "name": "Rating", "type": "rating"},
                 {"key": "genre", "name": "Genre", "type": "multi_select", "options": opts(&[("Action", rose), ("Fantasy", violet), ("Slice of life", green), ("Romance", amber), ("Mystery", blue), ("Drama", teal)])},
                 {"key": "year", "name": "Year", "type": "number"},
+                {"key": "synopsis", "name": "Synopsis", "type": "text"},
                 {"key": "cover", "name": "Cover", "type": "url"},
                 {"key": "link", "name": "AniList", "type": "url"}
             ],
             "views": [
-                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["chapters_read", "chapters", "rating"]},
+                {"id": "board", "name": "By status", "type": "board", "groupBy": "status", "fields": ["chapters_read", "chapters", "rating", "synopsis"]},
                 {"id": "gallery", "name": "Covers", "type": "gallery", "cover": "cover", "fields": ["author", "status", "rating"]},
                 {"id": "all", "name": "All", "type": "table", "fields": ["author", "status", "chapters_read", "chapters", "rating"]}
             ],
             "template": "## Thoughts\n\n\n## Favourite arc\n\n",
-            "lookup": {"provider": "manga", "map": {"author": "author", "kind": "kind", "chapters": "chapters", "volumes": "volumes", "genres": "genre", "year": "year", "cover": "cover", "link": "link"}}
+            "lookup": {"provider": "manga", "map": {"author": "author", "kind": "kind", "chapters": "chapters", "volumes": "volumes", "genres": "genre", "year": "year", "cover": "cover", "link": "link", "summary": "synopsis"}}
         }),
         json!({
             "name": "Games", "icon": "🎮", "color": teal,

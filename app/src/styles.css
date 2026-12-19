@@ -1201,3 +1201,6 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .cf-k { color: var(--faint); flex: none; white-space: nowrap }
 .cf-v { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .lv-f .cf { gap: 4px }
+
+.cf-syn { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.lv-f .cf-syn { -webkit-line-clamp: 2 }
