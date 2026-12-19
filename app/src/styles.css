@@ -1204,3 +1204,5 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 
 .cf-syn { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
 .lv-f .cf-syn { -webkit-line-clamp: 2 }
+.bf-bar { height: 6px; border-radius: 3px; background: var(--hover, rgba(128,128,128,.18)); overflow: hidden }
+.bf-bar > div { height: 100%; background: var(--data, var(--accent)); transition: width .3s ease }

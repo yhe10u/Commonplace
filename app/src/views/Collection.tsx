@@ -16,7 +16,7 @@ import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
 import { ViewEditor } from "./Builder";
 import { startPointerDrag } from "../lib/drag";
-import LookupDialog, { providerName } from "../components/Lookup";
+import LookupDialog, { BulkFillDialog, providerName } from "../components/Lookup";
 import { G } from "../components/Icon";
 
 export default function Collection() {
@@ -122,6 +122,7 @@ export default function Collection() {
     } catch (e) { fail(e); }
   };
   const openRecord = (path: string) => { void flush(); setRoute({ ...route(), record: path }); };
+  const [bulk, setBulk] = createSignal(false);
   const [looking, setLooking] = createSignal<{ record?: RecordData } | null>(null);
   /** "New": with a lookup source, search the catalogue first. */
   const addNew = async () => {
@@ -141,6 +142,7 @@ export default function Collection() {
                 <Counts title={m().description || `${m().folder}/`} items={[[m().count ?? 0, "record|records"], [m().fields.length, "field|fields"]]} />
               </div>
               <div class="acts">
+                <Show when={m().lookup}><button class="btn" onClick={() => setBulk(true)} title={`Look up every record and fill its empty fields from ${providerName(m().lookup!.provider)?.source}`}><G c="⟳" /> Fill missing details</button></Show>
                 <button class="btn" onClick={() => setBuilderFor(m().id)}><G c="⚙" /> Edit collection</button>
                 <button class="btn pri" onClick={addNew}>{m().lookup ? "＋ Add with lookup" : "＋ New"}</button>
               </div>
@@ -202,6 +204,7 @@ export default function Collection() {
             <Show when={route().record}>
               {(p) => <RecordPanel module={m()} path={p()} onClose={() => setRoute({ ...route(), record: undefined })} onLookup={(r) => setLooking({ record: r })} />}
             </Show>
+            <Show when={bulk()}><BulkFillDialog module={m()} onClose={() => setBulk(false)} /></Show>
             <Show when={looking()}>
               {(l) => <LookupDialog module={m()} record={l().record} onClose={() => setLooking(null)} onDone={(path) => { setLooking(null); openRecord(path); }} />}
             </Show>
