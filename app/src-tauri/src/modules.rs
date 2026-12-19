@@ -477,6 +477,7 @@ pub fn record_save(v: &Vault, r: &Record) -> Result<Record> {
     if !new_title.is_empty() && markdown::safe_filename(&new_title) != old_stem {
         rel = free_path(v, &folder, &new_title, Some(&r.path));
         v.rename(&r.path, &rel)?;
+        follow_sizes(v, &r.module, &r.path, Some(&rel));
     }
     let mut values = r.values.clone();
     if !new_title.is_empty() {
@@ -486,19 +487,86 @@ pub fn record_save(v: &Vault, r: &Record) -> Result<Record> {
     write_values(v, &rel, &values, r.body.as_deref())?;
     let after = record_get(v, &rel)?.title;
     if after != before {
-        v.rewrite_links(&before, &after)?;
+        v.rewrite_links(&before, &after, &rel)?;
     }
     record_get(v, &rel)
 }
 
+/// Gallery card sizes are stored by file path, so a record that moves or is
+/// deleted must carry its size along (or drop it), or the card resets.
+fn follow_sizes(v: &Vault, id: &str, old: &str, new: Option<&str>) {
+    let Ok(mut m) = get(v, id) else { return };
+    let mut changed = false;
+    for view in m.views.iter_mut() {
+        if let Some(size) = view.sizes.remove(old) {
+            changed = true;
+            if let Some(n) = new {
+                view.sizes.insert(n.to_string(), size);
+            }
+        }
+    }
+    if changed {
+        let _ = save(v, &m);
+    }
+}
+
 pub fn record_delete(v: &Vault, path: &str) -> Result<()> {
-    v.remove_to_trash(path)
+    let id = record_get(v, path).map(|r| r.module).unwrap_or_default();
+    v.remove_to_trash(path)?;
+    if !id.is_empty() {
+        follow_sizes(v, &id, path, None);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn gallery_card_sizes_follow_renames_and_deletes() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let mut m: Module = serde_json::from_value(json!({"name": "Books", "icon": "📚", "fields": [], "views": [{"id": "g", "name": "Shelf", "type": "gallery", "fields": []}]})).unwrap();
+        m = save(&v, &m).unwrap();
+        let dune = record_create(&v, &m.id, "Dune", &Map::new()).unwrap();
+        let other = record_create(&v, &m.id, "Emma", &Map::new()).unwrap();
+        m.views[0].sizes.insert(dune.path.clone(), [2, 4]);
+        m.views[0].sizes.insert(other.path.clone(), [1, 5]);
+        save(&v, &m).unwrap();
+        let renamed = record_save(&v, &Record { title: "Dune Messiah".into(), ..dune.clone() }).unwrap();
+        let sizes = &get(&v, &m.id).unwrap().views[0].sizes;
+        assert_eq!(sizes.get(&renamed.path), Some(&[2, 4]), "size follows the rename");
+        assert!(!sizes.contains_key(&dune.path));
+        record_delete(&v, &other.path).unwrap();
+        assert!(!get(&v, &m.id).unwrap().views[0].sizes.contains_key(&other.path), "deleted record's size is dropped");
+    }
+
+    #[test]
+    fn renaming_a_record_updates_relations_but_not_ambiguous_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let m = save(&v, &serde_json::from_value(json!({"name": "Books", "icon": "📚", "fields": [
+            {"name": "Related", "type": "relation", "to": "any"}], "views": []})).unwrap()).unwrap();
+        // a relation field pointing at Dune follows the rename
+        let dune = record_create(&v, &m.id, "Dune", &Map::new()).unwrap();
+        let mut vals = Map::new();
+        vals.insert("related".into(), json!(["[[Dune]]"]));
+        let hyp = record_create(&v, &m.id, "Hyperion", &vals).unwrap();
+        record_save(&v, &Record { title: "Dune (1965)".into(), ..dune }).unwrap();
+        assert!(v.read(&hyp.path).unwrap().contains("[[Dune (1965)]]"), "relation updated");
+        // two books called Foundation in different folders: renaming one must not
+        // repoint links that may mean the other
+        for f in ["Sci-fi", "Fantasy"] {
+            std::fs::create_dir_all(dir.path().join(format!("Books/{f}"))).unwrap();
+            v.write(&format!("Books/{f}/Foundation.md"), "---\nrelated: []\n---\n").unwrap();
+        }
+        v.write("Notes/n.md", "See [[Foundation]].\n").unwrap();
+        let f = record_get(&v, "Books/Fantasy/Foundation.md").unwrap();
+        record_save(&v, &Record { title: "Foundation (copy)".into(), ..f }).unwrap();
+        assert_eq!(v.read("Notes/n.md").unwrap(), "See [[Foundation]].\n", "ambiguous link left alone");
+    }
 
     fn books(v: &Vault) -> Module {
         save(v, &serde_json::from_value(json!({

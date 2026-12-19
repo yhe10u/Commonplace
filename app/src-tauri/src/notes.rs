@@ -385,7 +385,7 @@ pub fn save(v: &Vault, n: &Note) -> Result<Note> {
     write_note(v, &rel, n)?;
     let final_title = journal::stem(&rel);
     if final_title != old_title {
-        v.rewrite_links(&old_title, &final_title)?;
+        v.rewrite_links(&old_title, &final_title, &rel)?;
     }
     get(v, &rel)
 }

@@ -195,7 +195,7 @@ pub fn save(v: &Vault, input: &Habit, today: &str) -> Result<Habit> {
     v.write(&rel, &markdown::render(&doc))?;
     if let Some(old) = &existing {
         if old.name != name {
-            v.rewrite_links(&old.name, name)?;
+            v.rewrite_links(&old.name, name, &rel)?;
         }
     }
     get(v, &id)

@@ -187,8 +187,25 @@ impl Vault {
     }
 
     /// Rewrite `[[old]]` → `[[new]]` in every file that links to `old`.
-    pub fn rewrite_links(&self, old: &str, new: &str) -> Result<usize> {
+    /// After `renamed` changed its title from `old` to `new`, point `[[old]]`
+    /// links at the new title: in note bodies and in fields (relations).
+    /// If another file of the same kind still has the old title, `[[old]]` may
+    /// mean that one, so nothing is rewritten rather than guessing.
+    pub fn rewrite_links(&self, old: &str, new: &str, renamed: &str) -> Result<usize> {
         if old.trim().is_empty() || old.trim().eq_ignore_ascii_case(new.trim()) {
+            return Ok(0);
+        }
+        // only another file of the same kind counts (two books, two notes), not
+        // e.g. a habit and a calendar event that happen to share a name
+        let same_name: i64 = self
+            .db()
+            .query_row(
+                "SELECT COUNT(*) FROM files WHERE lower(title) = lower(?1) AND path != ?2 AND module = (SELECT module FROM files WHERE path = ?2)",
+                rusqlite::params![old.trim(), renamed],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if same_name > 0 {
             return Ok(0);
         }
         let files = index::files_linking_to(&self.db(), old)?;
@@ -197,8 +214,12 @@ impl Vault {
             let rel = rel.to_string_lossy().to_string();
             let Some(src) = self.read(&rel) else { continue };
             let mut doc = markdown::parse(&src);
+            let mut changed = markdown::rewrite_links_in_fm(&mut doc.fm, old, new);
             if let Some(body) = markdown::rewrite_links(&doc.body, old, new) {
                 doc.body = body;
+                changed = true;
+            }
+            if changed {
                 self.write(&rel, &markdown::render(&doc))?;
                 n += 1;
             }
