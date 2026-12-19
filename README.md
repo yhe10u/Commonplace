@@ -28,7 +28,7 @@ npm run tauri dev                      # run with hot reload
 npm run tauri build -- --bundles dmg   # build the installer
 ```
 
-More detail: [app/README.md](app/README.md), [docs/MODULES.md](docs/MODULES.md) for the collection format, and [docs/CLAUDE.md](docs/CLAUDE.md) for connecting an AI assistant through MCP.
+More detail, including where your data lives and how the code is laid out: [app/README.md](app/README.md).
 
 ## License
 
