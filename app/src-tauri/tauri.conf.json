@@ -50,6 +50,8 @@
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "11.0"
-    }
+    },
+    "copyright": "Copyright © 2026 yhe10u. Free software under the GNU GPL v3 or later.",
+    "license": "GPL-3.0-or-later"
   }
 }

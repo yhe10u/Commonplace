@@ -2,6 +2,8 @@
 name = "ltms"
 version = "0.1.0"
 description = "Commonplace: local-first life tracker and journal"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/yhe10u/ltms"
 authors = []
 edition = "2024"
 

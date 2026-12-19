@@ -1,4 +1,4 @@
-# LTMS
+# Commonplace (app source)
 
 A local-first journal, habit tracker and second brain (Zettelkasten) for macOS. Built with Tauri 2 (Rust) and SolidJS. The app is about 7.6 MB.
 
@@ -9,7 +9,7 @@ See [../docs/PLAN.md](../docs/PLAN.md) for the plan, [../docs/MODULES.md](../doc
 ```bash
 npm install
 npm run tauri dev                      # development, hot reload
-npm run tauri build -- --bundles app   # builds src-tauri/target/release/bundle/macos/LTMS.app
+npm run tauri build -- --bundles app   # builds src-tauri/target/release/bundle/macos/Commonplace.app
 ```
 
 Needs Rust (`rustup`), Node 20+, and Xcode Command Line Tools.
