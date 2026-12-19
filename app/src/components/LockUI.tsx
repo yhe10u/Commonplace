@@ -1,12 +1,12 @@
 // Locked notes: the global password, recovery key, unlock panel and auto-lock.
 // The keys themselves live in the Rust side; this file only asks for passwords and shows state.
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { Lock, LockOpen } from "lucide-solid";
+import { Fingerprint, Lock, LockOpen } from "lucide-solid";
 import { api, type Note } from "../lib/api";
 import { bump, fail, toast } from "../lib/store";
 import { Modal } from "./ui";
 
-export const [lockInfo, setLockInfo] = createSignal({ configured: false, unlocked: false, soloOpen: 0 });
+export const [lockInfo, setLockInfo] = createSignal({ configured: false, unlocked: false, soloOpen: 0, bioAvailable: false, bioEnabled: false });
 export const refreshLock = async () => { try { setLockInfo(await api.lockStatus()); } catch { /* no vault yet */ } };
 
 const AUTO_KEY = "cp-autolock";
@@ -69,7 +69,7 @@ export function LockHost() {
           <Show when={d().kind === "setup"}><SetupDialog onDone={() => close(true)} onClose={() => close(false)} /></Show>
           <Show when={d().kind === "unlock"}>
             <Modal title="Unlock locked notes" onClose={() => close(false)} width={420}>
-              <UnlockForm onUnlocked={() => close(true)} />
+              <UnlockForm autoBio onUnlocked={() => close(true)} />
             </Modal>
           </Show>
           <Show when={d().kind === "change"}><ChangeDialog onDone={() => close(true)} onClose={() => close(false)} /></Show>
@@ -181,13 +181,30 @@ function SoloLockDialog(p: { path: string; onDone: (n: Note) => void; onClose: (
 // ---------- unlock ----------
 
 /** Unlock the vault (global password), or one note with its own password when `solo` is given. */
-export function UnlockForm(p: { onUnlocked: (n?: Note) => void; solo?: { path: string; recovery: boolean } }) {
+export function UnlockForm(p: { onUnlocked: (n?: Note) => void; solo?: { path: string; recovery: boolean; bio: boolean }; autoBio?: boolean }) {
   const [pw, setPw] = createSignal("");
   const [phrase, setPhrase] = createSignal("");
   const [recover, setRecover] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [err, setErr] = createSignal("");
   const [reset, setReset] = createSignal<Note | null | "global">(null);
+  const [useBio, setUseBio] = createSignal(false);
+  const bioReady = () => (p.solo ? p.solo.bio : lockInfo().bioEnabled) && lockInfo().bioAvailable;
+  const offerBio = () => lockInfo().bioAvailable && !(p.solo ? p.solo.bio : lockInfo().bioEnabled);
+  /** After a password unlock, turn Touch ID on if asked. A failure here never blocks the unlock itself. */
+  const maybeEnable = async () => {
+    if (!useBio()) return;
+    try { await (p.solo ? api.noteBioEnable(p.solo.path) : api.lockBioEnable()); await refreshLock(); toast("Touch ID is on. It asks for your password again after 48 hours or a restart."); }
+    catch (e) { toast(String(e).replace(/^Error: /, "")); }
+  };
+  const goBio = async () => {
+    setBusy(true); setErr("");
+    try {
+      if (p.solo) { const n = await api.noteUnlockSoloBio(p.solo.path); await refreshLock(); bump(); p.onUnlocked(n); }
+      else { await api.lockUnlockBio(); await refreshLock(); bump(); p.onUnlocked(); }
+    } catch (e) { setErr(String(e).replace(/^Error: /, "")); await refreshLock(); } finally { setBusy(false); }
+  };
+  onMount(() => { if (p.autoBio && bioReady()) goBio(); });
   const go = async () => {
     setBusy(true); setErr("");
     try {
@@ -197,8 +214,8 @@ export function UnlockForm(p: { onUnlocked: (n?: Note) => void; solo?: { path: s
         await refreshLock();
       } else if (p.solo) {
         const n = await api.noteUnlockSolo(p.solo.path, pw());
-        await refreshLock(); bump(); p.onUnlocked(n);
-      } else { await api.lockUnlock(pw()); await refreshLock(); bump(); p.onUnlocked(); }
+        await maybeEnable(); await refreshLock(); bump(); p.onUnlocked(n);
+      } else { await api.lockUnlock(pw()); await maybeEnable(); await refreshLock(); bump(); p.onUnlocked(); }
     } catch (e) { setErr(String(e).replace(/^Error: /, "")); } finally { setBusy(false); }
   };
   const finish = () => { const r = reset(); bump(); p.onUnlocked(r && r !== "global" ? r : undefined); };
@@ -210,6 +227,10 @@ export function UnlockForm(p: { onUnlocked: (n?: Note) => void; solo?: { path: s
           submit={(_o, n) => (p.solo ? api.noteChangeSoloPassword(p.solo.path, null, n) : api.lockChangePassword(null, n))}
           onDone={finish} onSkip={finish} />
       }>
+        <Show when={bioReady() && !recover()}>
+          <button class="btn pri lk-bio" disabled={busy()} onClick={goBio}><Fingerprint size={16} /> Unlock with Touch ID</button>
+          <div class="lk-or faint">or use your password</div>
+        </Show>
         <Show when={!recover()} fallback={
           <>
             <p style={{ "margin-top": 0 }}>Type the 24-word recovery key, in order.</p>
@@ -220,6 +241,9 @@ export function UnlockForm(p: { onUnlocked: (n?: Note) => void; solo?: { path: s
             onKeyDown={(e) => e.key === "Enter" && go()} ref={(el) => queueMicrotask(() => el.focus())} />
         </Show>
         <Show when={err()}><div class="lk-err">{err()}</div></Show>
+        <Show when={offerBio() && !recover()}>
+          <label class="check" style={{ "margin-top": "8px" }}><input type="checkbox" checked={useBio()} onChange={(e) => setUseBio(e.currentTarget.checked)} /> <Fingerprint size={13} /> Use Touch ID next time</label>
+        </Show>
         <div class="acts" style={{ "justify-content": "space-between", "margin-top": "12px" }}>
           <Show when={canRecover()} fallback={<span class="faint" style={{ "font-size": "12px", "max-width": "200px" }}>This note has no recovery key.</span>}>
             <button class="btn ghost sm" onClick={() => { setRecover(!recover()); setErr(""); }}>{recover() ? "Use my password" : "Forgot password?"}</button>
@@ -242,7 +266,7 @@ export function LockedNote(p: { note: Note; onUnlocked: () => void }) {
         {solo() ? "Its text is encrypted with a password of its own." : "Its text is encrypted with your locked-notes password."} Locks again after {autoLockMinutes()} minutes without use.
       </p>
       <div class="lk-form">
-        <UnlockForm solo={solo() ? { path: p.note.path, recovery: p.note.recovery } : undefined} onUnlocked={p.onUnlocked} />
+        <UnlockForm solo={solo() ? { path: p.note.path, recovery: p.note.recovery, bio: p.note.bio } : undefined} onUnlocked={p.onUnlocked} />
       </div>
     </div>
   );
@@ -312,6 +336,13 @@ export function LockSettings() {
             <button class="btn" onClick={lockNow}>Lock now</button>
           </Show>
           <button class="btn" onClick={() => requestChangePassword()}>Change password…</button>
+          <Show when={lockInfo().bioAvailable}>
+            <Show when={lockInfo().bioEnabled} fallback={
+              <button class="btn" disabled={!lockInfo().unlocked} title={lockInfo().unlocked ? "" : "Unlock first"} onClick={async () => { try { await api.lockBioEnable(); await refreshLock(); toast("Touch ID is on for locked notes."); } catch (e) { fail(e); } }}><Fingerprint size={14} /> Turn on Touch ID</button>
+            }>
+              <button class="btn" onClick={async () => { await api.lockBioDisable(); await refreshLock(); }}><Fingerprint size={14} /> Turn off Touch ID</button>
+            </Show>
+          </Show>
           <label class="lk-auto">Lock after
             <select class="input" value={autoLockMinutes()} onChange={(e) => setAutoLock(Number(e.currentTarget.value))}>
               <For each={AUTO_CHOICES}>{(m) => <option value={m}>{m} min</option>}</For>
@@ -319,6 +350,11 @@ export function LockSettings() {
             idle
           </label>
         </div>
+      </Show>
+      <Show when={lockInfo().configured && lockInfo().bioAvailable}>
+        <p class="faint" style={{ margin: "12px 0 0", "font-size": "12px" }}>
+          Touch ID keeps the key in your login Keychain, so it is protected by your Mac login rather than only by your password. It asks for the password again after 48 hours, after a restart, or if your fingerprints change.
+        </p>
       </Show>
     </div>
   );

@@ -686,6 +686,7 @@ dependencies = [
  "argon2",
  "base64 0.23.1",
  "bip39",
+ "block2",
  "chacha20poly1305",
  "chrono",
  "chrono-tz",
@@ -694,8 +695,12 @@ dependencies = [
  "getrandom 0.4.4",
  "keyring",
  "notify-debouncer-mini",
+ "objc2",
+ "objc2-foundation",
+ "objc2-local-authentication",
  "regex",
  "rusqlite",
+ "security-framework 3.7.0",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -3249,6 +3254,18 @@ dependencies = [
  "bitflags",
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-local-authentication"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48e0b8b339e0d9d2ed4416b7f93f9d4daadff7d4dd797f89867cde11aeac607"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-security",
 ]
 
 [[package]]

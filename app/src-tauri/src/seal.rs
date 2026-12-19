@@ -41,6 +41,9 @@ impl Key {
     pub fn as_bytes(&self) -> &[u8; 32] {
         &self.0
     }
+    pub fn from_bytes(b: [u8; 32]) -> Key {
+        Key(b)
+    }
     fn from_slice(b: &[u8]) -> Result<Key> {
         let a: [u8; 32] = b.try_into().map_err(|_| anyhow!("key has the wrong length"))?;
         Ok(Key(a))

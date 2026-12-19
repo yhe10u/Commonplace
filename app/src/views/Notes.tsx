@@ -646,6 +646,11 @@ export default function Notes() {
                       ? { label: "Remove lock…", icon: "🔓", action: removeLock }
                       : { label: "Lock with the global password…", icon: "🔒", action: lockThis },
                     ...(n().lock === "solo" ? [{ label: "Change this note's password…", icon: "🔑", action: () => setChangingPw(true) }] : []),
+                    ...(n().lock === "solo" && n().readable && lockInfo().bioAvailable
+                      ? [n().bio
+                        ? { label: "Turn off Touch ID for this note", icon: "☝", action: async () => { await api.noteBioDisable(n().path).catch(fail); load(n().path); } }
+                        : { label: "Turn on Touch ID for this note", icon: "☝", action: async () => { try { await api.noteBioEnable(n().path); toast("Touch ID is on for this note. It asks for the password again after 48 hours or a restart."); } catch (e) { fail(e); } load(n().path); } }]
+                      : []),
                     ...(!n().lock ? [{ label: "Lock with its own password…", icon: "🔑", action: lockSolo }] : []),
                     ...(lockInfo().unlocked || lockInfo().soloOpen > 0 ? [{ label: "Lock all notes now", icon: "🔒", action: lockNow }] : []),
                     { label: n().cover ? "Change cover…" : "Add cover…", icon: "🖼", action: addCover },

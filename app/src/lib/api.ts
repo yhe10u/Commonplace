@@ -61,7 +61,7 @@ export interface Note {
   id: string; path: string; title: string; kind: NoteKind; tags: string[]; source: string; cover: string;
   seq: string; created: string; updated: number; body: string;
   /** "" for an ordinary note, "global" when the body is encrypted; readable is false while locked */
-  lock: string; readable: boolean; recovery: boolean;
+  lock: string; readable: boolean; recovery: boolean; bio: boolean;
 }
 export interface NoteSummary {
   path: string; title: string; kind: NoteKind; tags: string[]; seq: string; updated: number; created: string; excerpt: string; linksIn: number; locked: boolean;
@@ -195,7 +195,7 @@ export const api = {
   noteFolderDelete: (folder: string) => invoke<void>("note_folder_delete", { folder }).then((r) => { sfx("delete"); return r; }),
   noteMove: (path: string, folder: string) => invoke<string>("note_move", { path, folder }),
   noteSave: (note: Note) => invoke<Note>("note_save", { note }),
-  lockStatus: () => invoke<{ configured: boolean; unlocked: boolean; soloOpen: number }>("lock_status"),
+  lockStatus: () => invoke<{ configured: boolean; unlocked: boolean; soloOpen: number; bioAvailable: boolean; bioEnabled: boolean }>("lock_status"),
   lockSetup: (password: string) => invoke<string>("lock_setup", { password }),
   lockUnlock: (password: string) => invoke<void>("lock_unlock", { password }),
   lockUnlockRecovery: (phrase: string) => invoke<void>("lock_unlock_recovery", { phrase }),
@@ -206,6 +206,12 @@ export const api = {
   noteUnlockSolo: (path: string, password: string) => invoke<Note>("note_unlock_solo", { path, password }),
   noteUnlockSoloRecovery: (path: string, phrase: string) => invoke<Note>("note_unlock_solo_recovery", { path, phrase }),
   noteChangeSoloPassword: (path: string, old: string | null, newPassword: string) => invoke<void>("note_change_solo_password", { path, old, new: newPassword }),
+  lockBioEnable: () => invoke<void>("lock_bio_enable"),
+  lockBioDisable: () => invoke<void>("lock_bio_disable"),
+  lockUnlockBio: () => invoke<void>("lock_unlock_bio"),
+  noteBioEnable: (path: string) => invoke<void>("note_bio_enable", { path }),
+  noteBioDisable: (path: string) => invoke<void>("note_bio_disable", { path }),
+  noteUnlockSoloBio: (path: string) => invoke<Note>("note_unlock_solo_bio", { path }),
   noteRemoveLock: (path: string) => invoke<Note>("note_remove_lock", { path }),
   noteDelete: (path: string) => invoke<void>("note_delete", { path }).then((r) => { sfx("delete"); return r; }),
   noteUnlinked: (path: string) => invoke<Mention[]>("note_unlinked", { path }),
