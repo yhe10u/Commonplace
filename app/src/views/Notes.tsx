@@ -14,6 +14,7 @@ import LocalGraph, { GRAPH_LEGEND, kindColor } from "../components/Graph";
 import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
+import { RecordCover } from "../components/RecordCover";
 import { G } from "../components/Icon";
 import { ChevronRight, Folder, FolderOpen, FolderPlus } from "lucide-solid";
 import { startPointerDrag } from "../lib/drag";
@@ -53,6 +54,7 @@ const layout = makeLayout("notes", WIDGETS, { left: 260, right: 280 });
 
 /** Create a note and open it. It starts from `template`, or from the one set
  *  for new notes (Blank unless you picked another). */
+const COVER_FIELD = { key: "cover", name: "cover", type: "url" } as const as any;
 export const newNote = async (kind: NoteKind = "permanent", folder?: string, template?: string) => {
   try {
     const name = template ?? (await api.templates("note")).find((t) => t.isDefault)?.name ?? "Blank";
@@ -446,6 +448,14 @@ export default function Notes() {
     setTagDraft("");
     if (t && note() && !note()!.tags.includes(t)) change({ tags: [...note()!.tags, t] }, true);
   };
+  /** Optional cover picture from a pasted link (any note, any kind). */
+  const addCover = async () => {
+    const cur = note()?.cover ?? "";
+    const v = (await askText({ title: cur ? "Change cover" : "Add a cover", message: "Paste the image's link address (right-click an image on the web → Copy Image Address).", placeholder: "https://…", value: cur, ok: "Use this picture" }))?.trim();
+    if (v === undefined || v === null) return;
+    if (v && !/^https?:\/\//i.test(v) && v.includes("://")) return toast("Use a web address that starts with https://");
+    change({ cover: v }, true);
+  };
   const remove = async () => {
     const n = note();
     if (!n || !(await ask({ title: `Delete “${n.title}”?`, message: "The file moves to your vault's .commonplace/trash folder. Links to it will show as missing.", ok: "Delete", danger: true }))) return;
@@ -604,12 +614,17 @@ export default function Notes() {
                   <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
                     { label: "Continue this thought…", icon: "↳", action: continueThought },
                     { label: "Move to folder…", icon: "→", action: () => moveMenu(ev.clientX, ev.clientY, n().path) },
+                    { label: n().cover ? "Change cover…" : "Add cover…", icon: "🖼", action: addCover },
+                    ...(n().cover ? [{ label: "Remove cover", icon: "✕", action: () => change({ cover: "" }, true) }] : []),
                     { label: "Copy link", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${n().title}]]`) },
                     { label: "Show file in Finder", icon: "📁", action: () => api.reveal(n().path) },
                     { sep: true, label: "" },
                     { label: "Delete note", icon: "🗑", danger: true, action: remove },
                   ])}><G c="⋯" /></button>
                 </div>
+                <Show when={n().cover}>
+                  <RecordCover field={COVER_FIELD} value={n().cover} onChange={(v) => change({ cover: v ?? "" }, true)} />
+                </Show>
                 <input
                   class="title-input"
                   value={titleDraft()}

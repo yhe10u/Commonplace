@@ -26,6 +26,9 @@ pub struct Note {
     pub tags: Vec<String>,
     #[serde(default)]
     pub source: String,
+    /// Optional cover picture: a web address or a file in the vault.
+    #[serde(default)]
+    pub cover: String,
     #[serde(default)]
     pub seq: String,
     #[serde(default)]
@@ -164,6 +167,7 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
         kind: kind_of(&fm),
         tags: tags_of(&fm),
         source: str_of(&fm, "source"),
+        cover: str_of(&fm, "cover"),
         seq: str_of(&fm, "seq"),
         created: str_of(&fm, "created"),
         updated,
@@ -251,6 +255,7 @@ fn write_note(v: &Vault, rel: &str, n: &Note) -> Result<()> {
     markdown::set(fm, "type", Value::String(if KINDS.contains(&n.kind.as_str()) { n.kind.clone() } else { default_kind() }));
     markdown::set(fm, "tags", markdown::list_val(&n.tags));
     markdown::set(fm, "source", markdown::str_val(n.source.trim()));
+    markdown::set(fm, "cover", markdown::str_val(n.cover.trim()));
     markdown::set(fm, "seq", markdown::str_val(n.seq.trim()));
     if markdown::get(fm, "created").is_none() {
         let created = if n.created.is_empty() { chrono::Local::now().format("%Y-%m-%d").to_string() } else { n.created.clone() };
@@ -833,6 +838,21 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn any_note_can_have_a_cover() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let mut n = create(&v, "Rain", "fleeting", "It rained.", "").unwrap();
+        assert_eq!(n.cover, "");
+        n.cover = " https://example.com/rain.jpg ".into();
+        let n = save(&v, &n).unwrap();
+        assert_eq!(get(&v, &n.path).unwrap().cover, "https://example.com/rain.jpg");
+        let mut n = get(&v, &n.path).unwrap();
+        n.cover = String::new();
+        save(&v, &n).unwrap();
+        assert_eq!(get(&v, &n.path).unwrap().cover, "");
+    }
 
     #[test]
     fn luhmann_sequences() {
