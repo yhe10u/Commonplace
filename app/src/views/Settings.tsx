@@ -8,6 +8,7 @@ import { G, Ico, iconPacks, iconStyle, refreshIconPacks, setIconStyle } from "..
 import { ask, askText } from "../components/Dialog";
 import { ChevronDown } from "lucide-solid";
 import { Counts } from "../components/Counts";
+import { LockSettings } from "../components/LockUI";
 import Shortcuts from "../components/Shortcuts";
 import { getVersion } from "@tauri-apps/api/app";
 import { setSoundOn, soundOn } from "../lib/sound";
@@ -130,6 +131,8 @@ export default function Settings() {
   return (
     <section class="view settings">
       <div class="top"><div><h1>Settings</h1><Counts items={[version() && `v${version()}`, [counts()?.entries ?? 0, "journal entry|journal entries"], [notes()?.total ?? 0, "note|notes"], [mods()?.length ?? 0, "collection|collections"]]} /></div></div>
+
+      <LockSettings />
 
       <div class={"card fold" + (lookOpen() ? " open" : "")}>
         <button class="fold-h" aria-expanded={lookOpen()} onClick={() => toggleLook()}>

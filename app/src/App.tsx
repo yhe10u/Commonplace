@@ -14,10 +14,11 @@ import Capture from "./components/Capture";
 import LogMedia from "./components/LogMedia";
 import { DialogHost } from "./components/Dialog";
 import { refreshIconPacks } from "./components/Icon";
-import { createEffect } from "solid-js";
+import { createEffect, on } from "solid-js";
 
 // Less-used screens load on demand to keep startup light.
 const Journal = lazy(() => import("./views/Journal"));
+import { LockHost, refreshLock, useAutoLock } from "./components/LockUI";
 const Notes = lazy(() => import("./views/Notes"));
 const Collection = lazy(() => import("./views/Collection"));
 const Builder = lazy(() => import("./views/Builder"));
@@ -60,6 +61,8 @@ export default function App() {
     onCleanup(un3);
   });
 
+  useAutoLock();
+  createEffect(on(vault, () => refreshLock()));
   const onKey = (e: KeyboardEvent) => {
     // Enter/Space activates custom role="button" elements (rows, tiles, cells)
     const el = e.target as HTMLElement;
@@ -104,6 +107,7 @@ export default function App() {
       <div class="drag" data-tauri-drag-region />
       <Show when={ready()}>
         <Show when={vault()} fallback={<Welcome defaultPath={defaultPath()} />}>
+          <LockHost />
           <div class={`app ${sideMode() === "open" ? "" : "side-mini"}`}>
             <Sidebar />
             <main>

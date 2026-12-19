@@ -415,6 +415,9 @@ fn read_page(v: &Vault, a: &Json) -> Result<Json> {
         bail!("That path is outside the vault's pages");
     }
     let text = v.read(&path).ok_or_else(|| anyhow!("No file at {path}"))?;
+    if text.contains(crate::seal::ARMOR_BEGIN) {
+        bail!("That page is locked, so it is not shared with Claude");
+    }
     let keys = [journal::stem(&path)];
     let links: Vec<String> = index::backlinks(&v.db(), &keys, &path)?.into_iter().map(|(p, ..)| p).collect();
     let text: String = text.chars().take(60_000).collect();

@@ -16,6 +16,7 @@ mod migrate;
 mod mcp;
 mod modules;
 mod notes;
+mod lock;
 mod seal;
 mod seed;
 mod system;
@@ -60,6 +61,7 @@ struct InitInfo {
 }
 
 fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool, remember: bool) -> Res<VaultInfo> {
+    lock::lock(); // a different vault never inherits the unlocked key
     let was_empty = !crate::vault::is_vault(&path);
     let v = Arc::new(Vault::open(path).map_err(err)?);
     seed::ensure_defaults(&v).map_err(err)?;
@@ -152,6 +154,7 @@ fn vault_forget(app: AppHandle, path: String) -> Res<()> {
 /// Close the open vault (after the window closed): back to the start screen.
 #[tauri::command]
 fn vault_close(state: State<AppState>) {
+    lock::lock();
     *state.vault.write().unwrap() = None;
 }
 
@@ -519,6 +522,54 @@ fn note_move(state: State<AppState>, path: String, folder: String) -> Res<String
 #[tauri::command]
 fn note_save(state: State<AppState>, note: notes::Note) -> Res<notes::Note> {
     notes::save(&*state.vault()?, &note).map_err(err)
+}
+
+// ----- locked notes -----
+
+#[tauri::command]
+fn lock_status(state: State<AppState>) -> Res<lock::Status> {
+    Ok(lock::status(&*state.vault()?))
+}
+
+/// Set up the global password. Returns the 24-word recovery key: show it once.
+#[tauri::command]
+fn lock_setup(state: State<AppState>, password: String) -> Res<String> {
+    lock::setup(&*state.vault()?, &password, seal::Kdf::STRONG).map_err(err)
+}
+
+#[tauri::command]
+fn lock_unlock(state: State<AppState>, password: String) -> Res<()> {
+    lock::unlock(&*state.vault()?, &password).map_err(err)
+}
+
+#[tauri::command]
+fn lock_unlock_recovery(state: State<AppState>, phrase: String) -> Res<()> {
+    lock::unlock_with_recovery(&*state.vault()?, &phrase).map_err(err)
+}
+
+#[tauri::command]
+fn lock_lock() {
+    lock::lock();
+}
+
+/// `old` is None right after opening with the recovery key.
+#[tauri::command]
+fn lock_change_password(state: State<AppState>, old: Option<String>, new: String) -> Res<()> {
+    lock::change_password(&*state.vault()?, old.as_deref(), &new, seal::Kdf::STRONG).map_err(err)
+}
+
+#[tauri::command]
+fn note_lock(state: State<AppState>, path: String) -> Res<notes::Note> {
+    let v = state.vault()?;
+    lock::lock_note(&v, &path).map_err(err)?;
+    notes::get(&v, &path).map_err(err)
+}
+
+#[tauri::command]
+fn note_remove_lock(state: State<AppState>, path: String) -> Res<notes::Note> {
+    let v = state.vault()?;
+    lock::unlock_note_for_good(&v, &path).map_err(err)?;
+    notes::get(&v, &path).map_err(err)
 }
 
 #[tauri::command]
@@ -1163,6 +1214,14 @@ pub fn run() {
             note_folder_delete,
             note_move,
             note_save,
+            lock_status,
+            lock_setup,
+            lock_unlock,
+            lock_unlock_recovery,
+            lock_lock,
+            lock_change_password,
+            note_lock,
+            note_remove_lock,
             note_delete,
             note_unlinked,
             note_link_mention,
