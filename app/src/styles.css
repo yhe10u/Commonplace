@@ -1196,3 +1196,8 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .fe-numwrap:hover .fe-step, .fe-numwrap:focus-within .fe-step { opacity: 1 }
 .fe-step:hover { background: var(--card2); color: var(--text) }
 .fe-step:active { background: var(--line) }
+/* a labelled field on a card: "Episodes watched  10" */
+.cf { display: flex; gap: 6px; align-items: baseline; min-width: 0 }
+.cf-k { color: var(--faint); flex: none; white-space: nowrap }
+.cf-v { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.lv-f .cf { gap: 4px }

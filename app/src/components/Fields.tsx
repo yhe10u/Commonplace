@@ -217,3 +217,15 @@ function NumberInput(p: { value: any; pct: boolean; onChange: (v: any) => void; 
     </span>
   );
 }
+
+/** A field shown on a card or list row. Numbers, dates, text and ticks get their field name in
+ *  front ("Episodes watched 10"), because a bare 10 doesn't say what it counts; tags, stars and
+ *  links already explain themselves. */
+const SELF_EXPLAINING = new Set(["select", "status", "multi_select", "rating", "relation", "url"]);
+export function CardField(p: { field: Field; value: any }) {
+  return (
+    <Show when={!SELF_EXPLAINING.has(p.field.type)} fallback={<FieldValue field={p.field} value={p.value} />}>
+      <span class="cf"><span class="cf-k">{p.field.name}</span><span class="cf-v"><FieldValue field={p.field} value={p.value} /></span></span>
+    </Show>
+  );
+}

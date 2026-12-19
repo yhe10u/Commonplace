@@ -9,7 +9,7 @@ import { api, type Field, type Module, type RecordData, type TotalKind, type Vie
 import { applyView, coverFieldOf, fieldOf, fmtTotal, FOLDER_KEY, folderOf, groups, imageSrc, isChoice, showsImage, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
 import { relative, ymd } from "../lib/dates";
 import { bump, dataVersion, externalChange, fail, followLink, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
-import { FieldEditor, FieldValue, Pill } from "../components/Fields";
+import { CardField, FieldEditor, Pill } from "../components/Fields";
 import Editor from "../components/Editor";
 import { CalendarView, ChartView, ListView, TimelineView } from "./CollectionViews";
 import { openMenu } from "../components/ui";
@@ -346,7 +346,7 @@ function Board(p: {
                       })}
                       onClick={() => p.open(r.path)}>
                       <b>{r.title}</b>
-                      <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><FieldValue field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
+                      <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><CardField field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
                     </div>
                   )}
                 </For>
@@ -552,7 +552,7 @@ function Gallery(p: {
               <div class="gbody">
                 <Show when={flat() && folderOf(r)}><div class="gf-where">{folderOf(r).split("/").join(" › ")}</div></Show>
                 <b>{r.title}</b>
-                <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><FieldValue field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
+                <For each={shownFields()}>{(f) => <Show when={valueOf(r, f.key) != null && valueOf(r, f.key) !== ""}><div class="bfield"><CardField field={f} value={valueOf(r, f.key)} /></div></Show>}</For>
               </div>
               <span class="gsize" title="Drag to resize — right-click for sizes" onPointerDown={(e) => startResize(e, r.path)} onClick={(e) => e.stopPropagation()} />
             </div>
