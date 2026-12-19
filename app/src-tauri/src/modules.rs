@@ -193,6 +193,33 @@ pub fn get(v: &Vault, id: &str) -> Result<Module> {
     list(v)?.into_iter().find(|m| m.id == id).ok_or_else(|| anyhow!("Collection not found: {id}"))
 }
 
+/// One-time upgrade: collections with a lookup source that provides a synopsis get a
+/// Synopsis text field, mapped from the lookup and shown on board and list cards.
+/// Runs once per vault (marker in upgrades.json), so deleting the field later sticks.
+pub fn add_synopsis_field(v: &Vault) -> Result<()> {
+    let mut done = v.read_json("upgrades.json").unwrap_or_else(|| serde_json::json!({}));
+    if done.get("synopsis").is_some() {
+        return Ok(());
+    }
+    for mut m in read_all(&v.root) {
+        let Some(lk) = m.lookup.as_mut() else { continue };
+        if !["anime", "manga", "movies", "shows", "games"].contains(&lk.provider.as_str()) {
+            continue;
+        }
+        if m.fields.iter().any(|f| f.key == "synopsis" || f.name.eq_ignore_ascii_case("synopsis")) || lk.map.contains_key("summary") {
+            continue;
+        }
+        lk.map.insert("summary".into(), "synopsis".into());
+        m.fields.push(Field { key: "synopsis".into(), name: "Synopsis".into(), kind: "text".into(), options: vec![], to: None, max: None });
+        for view in m.views.iter_mut().filter(|x| (x.kind == "board" || x.kind == "list") && !x.fields.is_empty()) {
+            view.fields.push("synopsis".into());
+        }
+        save(v, &m)?;
+    }
+    done["synopsis"] = serde_json::json!(true);
+    v.write_json("upgrades.json", &done)
+}
+
 fn field_key(name: &str, taken: &[String]) -> String {
     let base = markdown::slug(name).replace('-', "_");
     // "title" is the file name; keep these keys free for the app itself
@@ -613,6 +640,26 @@ pub fn record_delete(v: &Vault, path: &str) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn synopsis_upgrade_runs_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let m: Module = serde_json::from_value(json!({"name": "Anime", "icon": "🌸", "fields": [{"name": "Rating", "type": "rating"}], "views": [{"id": "b", "name": "Board", "type": "board", "groupBy": "rating", "fields": ["rating"]}], "lookup": {"provider": "anime", "map": {}}})).unwrap();
+        let m = save(&v, &m).unwrap();
+        add_synopsis_field(&v).unwrap();
+        let m = get(&v, &m.id).unwrap();
+        assert!(m.fields.iter().any(|f| f.key == "synopsis"));
+        assert_eq!(m.lookup.as_ref().unwrap().map.get("summary").map(String::as_str), Some("synopsis"));
+        assert!(m.views[0].fields.contains(&"synopsis".to_string()));
+        let mut m2 = m.clone();
+        m2.fields.retain(|f| f.key != "synopsis");
+        m2.views[0].fields.retain(|f| f != "synopsis");
+        m2.lookup.as_mut().unwrap().map.clear();
+        save(&v, &m2).unwrap();
+        add_synopsis_field(&v).unwrap();
+        assert!(!get(&v, &m.id).unwrap().fields.iter().any(|f| f.key == "synopsis"), "does not come back");
+    }
 
     #[test]
     fn records_live_in_folders() {
