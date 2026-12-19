@@ -145,3 +145,79 @@ export default function LookupDialog(p: { module: Module; record?: RecordData; o
     </Modal>
   );
 }
+
+/** "Fill missing details": look up every record by its title and fill only the empty mapped
+ *  fields (synopsis, cover, episodes…). Existing values are never replaced. */
+export function BulkFillDialog(p: { module: Module; onClose: () => void }) {
+  const provider = () => p.module.lookup!.provider;
+  const map = () => p.module.lookup!.map;
+  const [todo, setTodo] = createSignal<RecordData[] | null>(null);
+  const [state, setState] = createSignal<"ready" | "running" | "done">("ready");
+  const [at, setAt] = createSignal(0);
+  const [filled, setFilled] = createSignal(0);
+  const [missed, setMissed] = createSignal<string[]>([]);
+  let stop = false;
+  const isEmpty = (v: any) => v == null || v === "" || (Array.isArray(v) && !v.length);
+  const names = () => Object.values(map()).map((k) => fieldOf(p.module, k)?.name).filter(Boolean) as string[];
+  api.records(p.module.id).then((rs) => setTodo(rs.filter((r) => Object.values(map()).some((k) => fieldOf(p.module, k) && isEmpty(r.values[k]))))).catch((e) => { fail(e); setTodo([]); });
+  onCleanup(() => { stop = true; });
+
+  const start = async () => {
+    const list = todo() ?? [];
+    setState("running");
+    for (let i = 0; i < list.length && !stop; i++) {
+      setAt(i);
+      const r = list[i];
+      try {
+        const found = await api.lookupSearch(provider(), r.title);
+        if (!found.length) { setMissed((m) => [...m, r.title]); }
+        else {
+          const vals = await valuesFrom(p.module, found[0], r.values, true);
+          if (Object.keys(vals).length) {
+            await api.recordSave({ ...r, values: { ...r.values, ...vals }, body: null });
+            setFilled((n) => n + 1);
+          }
+        }
+      } catch { setMissed((m) => [...m, r.title]); }
+      await new Promise((ok) => setTimeout(ok, 800)); // stay well under the catalogue's rate limit
+    }
+    setAt(list.length);
+    setState("done");
+    bump();
+  };
+
+  return (
+    <Modal title="Fill missing details" onClose={() => { if (state() === "running") stop = true; bump(); p.onClose(); }} width={460}>
+      <Show when={todo()} fallback={<div class="empty">Checking records…</div>}>
+        {(list) => (
+          <>
+            <Show when={state() === "ready"}>
+              <p style={{ "margin-top": 0 }}>
+                {list().length === 0 ? "Every record already has these details." : `${list().length} ${list().length === 1 ? "record is" : "records are"} missing details.`}
+              </p>
+              <p class="faint" style={{ "font-size": "12.5px" }}>
+                Looks each one up by its title on {providerName(provider())?.source} and fills only empty fields ({names().join(", ")}). Existing values are never replaced. Only the titles are sent. About {Math.max(1, Math.ceil(list().length * 1.3 / 60))} min.
+              </p>
+              <div class="acts" style={{ "justify-content": "flex-end", "margin-top": "12px" }}>
+                <button class="btn" onClick={p.onClose}>Cancel</button>
+                <button class="btn pri" disabled={!list().length} onClick={start}>Fill {list().length} {list().length === 1 ? "record" : "records"}</button>
+              </div>
+            </Show>
+            <Show when={state() !== "ready"}>
+              <div class="bf-bar"><div style={{ width: `${(at() / Math.max(1, list().length)) * 100}%` }} /></div>
+              <p style={{ margin: "8px 0 0" }}>
+                {state() === "running" ? `Looking up ${at() + 1} of ${list().length}: ${list()[at()]?.title ?? ""}` : `Done. Filled ${filled()} of ${list().length}.`}
+              </p>
+              <Show when={missed().length}>
+                <p class="faint" style={{ "font-size": "12.5px" }}>No match for: {missed().join(", ")}. Use Look up on those to pick the right title.</p>
+              </Show>
+              <div class="acts" style={{ "justify-content": "flex-end", "margin-top": "12px" }}>
+                <button class="btn" onClick={() => { stop = true; bump(); p.onClose(); }}>{state() === "running" ? "Stop" : "Close"}</button>
+              </div>
+            </Show>
+          </>
+        )}
+      </Show>
+    </Modal>
+  );
+}
