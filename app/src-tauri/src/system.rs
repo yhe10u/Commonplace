@@ -130,3 +130,29 @@ mod tests {
         assert_eq!(super::base64(b"M"), "TQ==");
     }
 }
+
+/// Copy a secret to the clipboard and clear it after `seconds`, but only if it is still there
+/// (so something you copied in the meantime is left alone).
+pub fn copy_secret(text: &str, seconds: u64) -> Result<()> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let put = |t: &str| -> Result<()> {
+        let mut c = Command::new("pbcopy").stdin(Stdio::piped()).spawn()?;
+        c.stdin.take().ok_or_else(|| anyhow::anyhow!("no clipboard"))?.write_all(t.as_bytes())?;
+        c.wait()?;
+        Ok(())
+    };
+    put(text)?;
+    let mine = text.to_string();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(seconds));
+        let now = Command::new("pbpaste").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).to_string());
+        if now.as_deref() == Some(mine.as_str()) {
+            if let Ok(mut c) = Command::new("pbcopy").stdin(Stdio::piped()).spawn() {
+                drop(c.stdin.take());
+                let _ = c.wait();
+            }
+        }
+    });
+    Ok(())
+}

@@ -56,7 +56,7 @@ export interface Widget { id: string; type: string; x: number; y: number; w: num
 export interface Layout { widgets: Widget[] }
 
 
-export type NoteKind = "fleeting" | "literature" | "permanent" | "moc";
+export type NoteKind = "fleeting" | "literature" | "permanent" | "moc" | "login";
 export interface Note {
   id: string; path: string; title: string; kind: NoteKind; tags: string[]; source: string; cover: string;
   seq: string; created: string; updated: number; body: string;
@@ -212,6 +212,9 @@ export const api = {
   noteBioEnable: (path: string) => invoke<void>("note_bio_enable", { path }),
   noteBioDisable: (path: string) => invoke<void>("note_bio_disable", { path }),
   noteUnlockSoloBio: (path: string) => invoke<Note>("note_unlock_solo_bio", { path }),
+  clipboardCopySecret: (text: string, seconds: number) => invoke<void>("clipboard_copy_secret", { text, seconds }),
+  loginCreate: (title: string, fields: { url: string; username: string; password: string; totp: string }, notes: string) => invoke<Note>("login_create", { title, fields, notes }),
+  loginsImport: (path: string) => invoke<{ created: number; skipped: number }>("logins_import", { path }),
   noteRemoveLock: (path: string) => invoke<Note>("note_remove_lock", { path }),
   noteDelete: (path: string) => invoke<void>("note_delete", { path }).then((r) => { sfx("delete"); return r; }),
   noteUnlinked: (path: string) => invoke<Mention[]>("note_unlinked", { path }),

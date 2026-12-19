@@ -1230,3 +1230,17 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .li .lk-badge { display: inline-flex; vertical-align: -2px; margin-right: 4px; color: var(--faint) }
 .lk-bio { width: 100%; justify-content: center; gap: 8px }
 .lk-or { text-align: center; font-size: 12px; margin: 8px 0 }
+/* logins */
+.lf { display: grid; gap: 6px; margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card2) }
+.lf-row { display: grid; grid-template-columns: 110px 1fr; align-items: start; gap: 8px; font-size: 13px }
+.lf-row .pk { padding-top: 5px; color: var(--muted) }
+.lf-row .pv { display: flex; align-items: center; gap: 4px; min-width: 0 }
+.lf-row .pv.lf-col { flex-direction: column; align-items: stretch }
+.lf-pw { font-family: var(--mono, ui-monospace, monospace); letter-spacing: .02em }
+.lf-totp { display: flex; align-items: center; gap: 10px; padding: 2px 2px 0 }
+.lf-code { font-family: var(--mono, ui-monospace, monospace); font-size: 20px; letter-spacing: .08em; color: var(--text) }
+.lg-out { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card2) }
+.lg-out code { flex: 1; word-break: break-all; font-family: var(--mono, ui-monospace, monospace); font-size: 15px }
+.lg-meter { height: 5px; border-radius: 3px; background: var(--line); margin-top: 8px; overflow: hidden }
+.lg-meter i { display: block; height: 100%; background: var(--data, var(--accent)); transition: width .2s }
+.lg-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px }

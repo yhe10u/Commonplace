@@ -2,6 +2,7 @@
 // The keys themselves live in the Rust side; this file only asks for passwords and shows state.
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Fingerprint, Lock, LockOpen } from "lucide-solid";
+import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { api, type Note } from "../lib/api";
 import { bump, fail, toast } from "../lib/store";
 import { Modal } from "./ui";
@@ -321,6 +322,19 @@ export function ChangeSoloDialog(p: { path: string; onClose: () => void }) {
 
 // ---------- Settings card ----------
 
+/** Import logins from a CSV export. They arrive locked; the CSV itself holds passwords in plain text. */
+async function importLogins() {
+  if (!(await ensureUnlocked())) return;
+  try {
+    const path = await pickFile({ multiple: false, filters: [{ name: "Password export (CSV)", extensions: ["csv"] }] });
+    if (typeof path !== "string") return;
+    const r = await api.loginsImport(path);
+    bump();
+    toast(`Imported ${r.created} login${r.created === 1 ? "" : "s"}${r.skipped ? `, skipped ${r.skipped} empty` : ""}. Now delete that CSV file: it holds your passwords in plain text.`);
+    api.reveal(path).catch(() => {});
+  } catch (e) { fail(e); }
+}
+
 export function LockSettings() {
   onMount(refreshLock);
   return (
@@ -336,6 +350,7 @@ export function LockSettings() {
             <button class="btn" onClick={lockNow}>Lock now</button>
           </Show>
           <button class="btn" onClick={() => requestChangePassword()}>Change password…</button>
+          <button class="btn" onClick={importLogins} title="Add logins from a Chrome, 1Password or Bitwarden CSV export">Import logins…</button>
           <Show when={lockInfo().bioAvailable}>
             <Show when={lockInfo().bioEnabled} fallback={
               <button class="btn" disabled={!lockInfo().unlocked} title={lockInfo().unlocked ? "" : "Unlock first"} onClick={async () => { try { await api.lockBioEnable(); await refreshLock(); toast("Touch ID is on for locked notes."); } catch (e) { fail(e); } }}><Fingerprint size={14} /> Turn on Touch ID</button>
