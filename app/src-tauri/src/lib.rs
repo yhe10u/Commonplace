@@ -16,6 +16,7 @@ mod migrate;
 mod mcp;
 mod modules;
 mod notes;
+mod seal;
 mod seed;
 mod system;
 mod tasks;
