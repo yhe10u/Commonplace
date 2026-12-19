@@ -9,6 +9,7 @@ import { addDays, dateWithYear, distance, isoWeek, longDate, MONTHS, MOODS, pars
 import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, openJournal, route, toast } from "../lib/store";
 import Editor from "../components/Editor";
 import { readerOn, setReaderOn } from "../lib/store";
+import { OpenModeSwitch, openMode } from "../lib/openMode";
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
 import TemplateEditor from "../components/TemplateEditor";
@@ -301,6 +302,13 @@ export default function Journal() {
   onCleanup(() => window.removeEventListener("mousedown", closeLayout));
 
   const nav = (n: number) => openJournal(addDays(date(), n));
+  // as a centered window or full screen the entry opens when you pick one, and closes back to the list
+  const [ovOpen, setOvOpen] = createSignal(!!route().date);
+  const overlay = () => openMode() !== "side" && ovOpen();
+  const pick = (d: string) => { setOvOpen(true); openJournal(d); };
+  const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && overlay() && !document.querySelector(".modal, .ctx")) setOvOpen(false); };
+  window.addEventListener("keydown", onEsc);
+  onCleanup(() => window.removeEventListener("keydown", onEsc));
 
   const onKey = (e: KeyboardEvent) => {
     if (!e.metaKey) return;
@@ -345,7 +353,7 @@ export default function Journal() {
         {/* ---------- left: calendar + entries ---------- */}
         <Show when={showLeft()}>
         <div class="jcol jlist">
-          <Show when={shown("calendar")}><MiniCalendar selected={date()} marks={marks()} onPick={(d) => openJournal(d)} onMonth={setCalMonth} /></Show>
+          <Show when={shown("calendar")}><MiniCalendar selected={date()} marks={marks()} onPick={(d) => pick(d)} onMonth={setCalMonth} /></Show>
           <Show when={shown("entries")}>
           <div class="jfind">
             <div class="jfind-q">
@@ -382,7 +390,7 @@ export default function Journal() {
             <>
               <For each={list()} fallback={<div class="empty">No entries yet. Start writing today.</div>}>
                 {(e) => (
-                  <div role="button" tabindex="0" class={`li ${e.date === date() ? "on" : ""}`} onClick={() => openJournal(e.date)}>
+                  <div role="button" tabindex="0" class={`li ${e.date === date() ? "on" : ""}`} onClick={() => pick(e.date)}>
                     <div class="d">{relative(e.date)} <span>{e.mood ? MOODS[e.mood - 1] : ""}</span></div>
                     <div class="t">{e.title || "Untitled"}</div>
                     <div class="x">{e.excerpt}</div>
@@ -400,7 +408,7 @@ export default function Journal() {
             </div>
             <For each={found()} fallback={<Show when={!found.loading}><div class="empty">No matches</div></Show>}>
               {(h) => (
-                <div role="button" tabindex="0" class={`li ${h.date === date() ? "on" : ""}`} onClick={() => openJournal(h.date)}>
+                <div role="button" tabindex="0" class={`li ${h.date === date() ? "on" : ""}`} onClick={() => pick(h.date)}>
                   <div class="d">{dateWithYear(h.date)} <span>{h.mood ? MOODS[h.mood - 1] : ""}</span></div>
                   <div class="t">{h.title || "Untitled"}</div>
                   <div class="x">{h.excerpt.split(/(«[^»]*»)/).map((part) => (part.startsWith("«") ? <span class="hl">{part.slice(1, -1)}</span> : part))}</div>
@@ -414,7 +422,11 @@ export default function Journal() {
         </Show>
 
         {/* ---------- center: the entry ---------- */}
-        <div class="editor-col">
+        <Show when={openMode() !== "side"}>
+          <div class="editor-col ov-hold"><Show when={!overlay()}><div class="empty" style={{ "margin-top": "40px" }}>Pick a day to open its entry.</div></Show></div>
+        </Show>
+        <Show when={overlay()}><div class="rp-back" onClick={() => setOvOpen(false)} /></Show>
+        <div class={`editor-col ${openMode() !== "side" ? (overlay() ? `ov ov-${openMode()}` : "ov-off") : ""}`}>
           <Show when={entry()}>
             {(e) => (
               <div class="editor-inner">
@@ -422,6 +434,8 @@ export default function Journal() {
                   {longDate(e().date)} — Week {isoWeek(e().date)}
                   <Show when={e().date !== today()}><span class="faint" style={{ "text-transform": "none", "letter-spacing": 0, "font-weight": 400 }}>({relative(e().date)})</span></Show>
                   <ReadToggle class="spacer" />
+                  <OpenModeSwitch />
+                  <Show when={overlay()}><button class="icon-btn" title="Close (Esc)" onClick={() => setOvOpen(false)}><G c="✕" /></button></Show>
                   <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
                     { label: "Show file in Finder", icon: "📁", action: () => e().exists ? api.reveal(e().path) : toast("Not saved yet") },
                     { label: "Copy link to this day", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${e().date}]]`) },
@@ -513,7 +527,7 @@ export default function Journal() {
             }>
               <For each={related()} fallback={<div class="faint rel-intro">{related.loading ? "Looking…" : "Nothing close yet. Write a little more, or this may be a new thought."}</div>}>
                 {(r) => (
-                  <div role="button" tabindex="0" class="li rel" onClick={() => openJournal(r.date)} title={`Lines up with what you wrote here: “${r.now}”`}>
+                  <div role="button" tabindex="0" class="li rel" onClick={() => pick(r.date)} title={`Lines up with what you wrote here: “${r.now}”`}>
                     <div class="d">{dateWithYear(r.date)} — {distance(r.date, date())}<span class="rel-score">{closeness(r.score)}</span></div>
                     <Show when={r.title}><div class="t">{r.title}</div></Show>
                     <div class="x rel-then">“{r.then}”</div>
@@ -529,7 +543,7 @@ export default function Journal() {
             <div class="card-h"><G c="🔥" /> Streak<span class="more">best {stats()?.bestStreak ?? 0}</span></div>
             <div class="big">{stats()?.streak ?? 0} {stats()?.streak === 1 ? "day" : "days"}</div>
             <div class="faint" style={{ "font-size": "12px", "margin-bottom": "8px" }}>{stats()?.writtenToday ? "You wrote today ✓" : "Write today to keep it going"}</div>
-            <Show when={heat()}><Heatmap days={heat()!} color="var(--data, var(--accent))" cell={10} onPick={(d) => openJournal(d)} label={(d) => `${shortDate(d.date)}: ${d.ratio ? "written" : "no entry"}`} /></Show>
+            <Show when={heat()}><Heatmap days={heat()!} color="var(--data, var(--accent))" cell={10} onPick={(d) => pick(d)} label={(d) => `${shortDate(d.date)}: ${d.ratio ? "written" : "no entry"}`} /></Show>
           </div>
           </Show>
 
@@ -538,7 +552,7 @@ export default function Journal() {
             <div class="card-h"><G c="↺" /> Linked mentions<span class="more">{backlinks()?.length ?? 0}</span></div>
             <For each={backlinks()} fallback={<div class="faint" style={{ "font-size": "12px" }}>No links yet</div>}>
               {(b) => (
-                <div role="button" tabindex="0" class="li" onClick={() => (b.date ? openJournal(b.date) : followLink(b.title))}>
+                <div role="button" tabindex="0" class="li" onClick={() => (b.date ? pick(b.date) : followLink(b.title))}>
                   <div class="d">{b.module === "journal" ? shortDate(b.date!) : b.module}</div>
                   <div class="t">{b.title || b.date}</div>
                   <div class="x">{b.snippet}</div>
@@ -554,7 +568,7 @@ export default function Journal() {
               <div class="card-h"><G c="✦" /> On this day</div>
               <For each={otd()}>
                 {(o) => (
-                  <div role="button" tabindex="0" class="li" onClick={() => openJournal(o.date)}>
+                  <div role="button" tabindex="0" class="li" onClick={() => pick(o.date)}>
                     <div class="d">{parse(o.date).getFullYear()} — {MOODS[(o.mood ?? 3) - 1]}</div>
                     <div class="t">{o.title || "Untitled"}</div>
                     <div class="x">{o.excerpt}</div>

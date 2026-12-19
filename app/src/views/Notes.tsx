@@ -15,6 +15,7 @@ import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
 import { RecordCover } from "../components/RecordCover";
+import { OpenModeSwitch, openMode } from "../lib/openMode";
 import { LoginForm } from "../components/LoginForm";
 import { composeLogin, emptyLogin, parseLogin } from "../lib/logins";
 import { ChangeSoloDialog, ensureUnlocked, hideTitles, lockInfo, LockedNote, lockNow, requestSoloLock } from "../components/LockUI";
@@ -167,6 +168,12 @@ export default function Notes() {
   onCleanup(() => window.removeEventListener("cp-before-lock", beforeLock));
   createEffect(on(() => `${lockInfo().unlocked}:${lockInfo().soloOpen}`, () => { const p = note()?.path; if (p) load(p); }, { defer: true }));
   const [changingPw, setChangingPw] = createSignal(false);
+  // a note opened as a centered window or full screen floats over the list
+  const overlay = () => openMode() !== "side" && !!note();
+  const closeNote = async () => { await flush(); setRoute({ ...route(), note: undefined }); };
+  const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && overlay() && !document.querySelector(".modal, .ctx")) closeNote(); };
+  window.addEventListener("keydown", onEsc);
+  onCleanup(() => window.removeEventListener("keydown", onEsc));
   const lockThis = async () => {
     const n = note();
     if (!n || !(await ensureUnlocked())) return;
@@ -642,7 +649,11 @@ export default function Notes() {
         </Show>
 
         {/* ---------- center: the note ---------- */}
-        <div class="editor-col">
+        <Show when={overlay()}>
+          <div class="editor-col ov-hold"><NotesHome onNew={() => newNote()} /></div>
+          <div class="rp-back" onClick={closeNote} />
+        </Show>
+        <div class={`editor-col ${overlay() ? `ov ov-${openMode()}` : ""}`}>
           <Show when={note()} fallback={<NotesHome onNew={() => newNote()} />}>
             {(n) => (
               <div class="editor-inner">
@@ -658,6 +669,8 @@ export default function Notes() {
                     <Folder size={13} /> {folderOf(n().path).replace(/\//g, " / ") || "Top level"}
                   </button>
                   <ReadToggle class="spacer" />
+                  <OpenModeSwitch />
+                  <Show when={overlay()}><button class="icon-btn" title="Close (Esc)" onClick={closeNote}><G c="✕" /></button></Show>
                   <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
                     { label: "Continue this thought…", icon: "↳", action: continueThought },
                     { label: "Move to folder…", icon: "→", action: () => moveMenu(ev.clientX, ev.clientY, n().path) },
