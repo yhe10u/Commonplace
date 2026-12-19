@@ -1244,3 +1244,4 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .lg-meter { height: 5px; border-radius: 3px; background: var(--line); margin-top: 8px; overflow: hidden }
 .lg-meter i { display: block; height: 100%; background: var(--data, var(--accent)); transition: width .2s }
 .lg-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px }
+.lk-prefs { display: grid; gap: 6px; margin-top: 12px; font-size: 12.5px }

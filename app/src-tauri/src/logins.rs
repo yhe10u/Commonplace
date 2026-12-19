@@ -87,16 +87,16 @@ fn title_for(r: &Row) -> String {
 }
 
 /// Create a locked Login note. Needs the global lock set up and unlocked.
-pub fn create(v: &Vault, title: &str, f: &LoginFields, notes_text: &str) -> Result<notes::Note> {
+pub fn create(v: &Vault, title: &str, f: &LoginFields, notes_text: &str, hide_title: bool) -> Result<notes::Note> {
     if !lock::status(v).unlocked {
         bail!("Unlock locked notes first");
     }
     let n = notes::create_in(v, FOLDER, title, "login", &compose(f, notes_text), "")?;
-    lock::lock_note(v, &n.path)?;
-    notes::get(v, &n.path)
+    let path = lock::lock_note(v, &n.path, hide_title)?;
+    notes::get(v, &path)
 }
 
-pub fn import_csv(v: &Vault, path: &str) -> Result<ImportResult> {
+pub fn import_csv(v: &Vault, path: &str, hide_title: bool) -> Result<ImportResult> {
     if !lock::status(v).unlocked {
         bail!("Unlock locked notes first");
     }
@@ -108,7 +108,7 @@ pub fn import_csv(v: &Vault, path: &str) -> Result<ImportResult> {
             out.skipped += 1;
             continue;
         }
-        create(v, &title_for(&r), f, &r.notes)?;
+        create(v, &title_for(&r), f, &r.notes, hide_title)?;
         out.created += 1;
     }
     Ok(out)
@@ -154,11 +154,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let v = Vault::open(dir.path()).unwrap();
         lock::lock();
-        assert!(import_csv(&v, "/nonexistent.csv").is_err(), "locked vault refuses");
+        assert!(import_csv(&v, "/nonexistent.csv", false).is_err(), "locked vault refuses");
         lock::setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
         let csv_path = dir.path().join("export.csv");
         std::fs::write(&csv_path, "name,url,username,password,note\nGitHub,https://github.com,me,hunter2-pw,hello\n,,,,\nBlank pw,,,,x\nShop,https://shop.example,me@x.com,p@ss,\n").unwrap();
-        let res = import_csv(&v, csv_path.to_str().unwrap()).unwrap();
+        let res = import_csv(&v, csv_path.to_str().unwrap(), false).unwrap();
         assert_eq!(res, ImportResult { created: 2, skipped: 2 });
 
         let list = notes::list(&v, Some("login"), None).unwrap();

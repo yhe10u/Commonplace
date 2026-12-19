@@ -1,6 +1,6 @@
 // Locked notes: the global password, recovery key, unlock panel and auto-lock.
 // The keys themselves live in the Rust side; this file only asks for passwords and shows state.
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Fingerprint, Lock, LockOpen } from "lucide-solid";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { api, type Note } from "../lib/api";
@@ -14,6 +14,15 @@ const AUTO_KEY = "cp-autolock";
 export const AUTO_CHOICES = [1, 5, 15, 30];
 const readAuto = () => { const n = Number(localStorage.getItem(AUTO_KEY)); return AUTO_CHOICES.includes(n) ? n : 5; };
 export const [autoLockMinutes, setAutoLockSignal] = createSignal(readAuto());
+
+// two more per-Mac choices
+const flag = (key: string, dflt: boolean) => { const v = localStorage.getItem(key); return v === null ? dflt : v === "1"; };
+/** Newly locked notes also hide their title (the file is named by its id). */
+export const [hideTitles, setHideTitlesSignal] = createSignal(flag("cp-hide-titles", false));
+export const setHideTitles = (on: boolean) => { localStorage.setItem("cp-hide-titles", on ? "1" : "0"); setHideTitlesSignal(on); };
+/** Keep the window out of screenshots and screen recordings while any locked note is open. */
+export const [blockShots, setBlockShotsSignal] = createSignal(flag("cp-block-shots", true));
+export const setBlockShots = (on: boolean) => { localStorage.setItem("cp-block-shots", on ? "1" : "0"); setBlockShotsSignal(on); };
 export const setAutoLock = (m: number) => { localStorage.setItem(AUTO_KEY, String(m)); setAutoLockSignal(m); };
 
 /** Lock everything now. Open notes save first, so nothing typed is lost. */
@@ -31,6 +40,8 @@ export function useAutoLock() {
   let last = Date.now();
   const touch = () => { last = Date.now(); };
   const events = ["pointerdown", "keydown", "wheel", "pointermove"] as const;
+  // while a locked note is open, macOS is told not to include this window in screenshots or recordings
+  createEffect(() => { api.setContentProtected(blockShots() && (lockInfo().unlocked || lockInfo().soloOpen > 0)).catch(() => {}); });
   onMount(() => {
     refreshLock();
     events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
@@ -149,7 +160,7 @@ function SoloLockDialog(p: { path: string; onDone: (n: Note) => void; onClose: (
     if (pw() !== pw2()) return setErr("The two passwords don't match.");
     setBusy(true); setErr("");
     try {
-      const r = await api.noteLockSolo(p.path, pw(), rec());
+      const r = await api.noteLockSolo(p.path, pw(), rec(), hideTitles());
       await refreshLock();
       if (r.phrase) setDone({ note: r.note, phrase: r.phrase }); else p.onDone(r.note);
     } catch (e) { setErr(String(e).replace(/^Error: /, "")); } finally { setBusy(false); }
@@ -328,7 +339,7 @@ async function importLogins() {
   try {
     const path = await pickFile({ multiple: false, filters: [{ name: "Password export (CSV)", extensions: ["csv"] }] });
     if (typeof path !== "string") return;
-    const r = await api.loginsImport(path);
+    const r = await api.loginsImport(path, hideTitles());
     bump();
     toast(`Imported ${r.created} login${r.created === 1 ? "" : "s"}${r.skipped ? `, skipped ${r.skipped} empty` : ""}. Now delete that CSV file: it holds your passwords in plain text.`);
     api.reveal(path).catch(() => {});
@@ -366,6 +377,10 @@ export function LockSettings() {
           </label>
         </div>
       </Show>
+      <div class="lk-prefs">
+        <label class="check"><input type="checkbox" checked={hideTitles()} onChange={(e) => setHideTitles(e.currentTarget.checked)} /> Hide the title of notes I lock from now on <span class="faint">(the file is named by an id; the title is encrypted too)</span></label>
+        <label class="check"><input type="checkbox" checked={blockShots()} onChange={(e) => setBlockShots(e.currentTarget.checked)} /> Keep Commonplace out of screenshots and screen recordings while a locked note is open</label>
+      </div>
       <Show when={lockInfo().configured && lockInfo().bioAvailable}>
         <p class="faint" style={{ margin: "12px 0 0", "font-size": "12px" }}>
           Touch ID keeps the key in your login Keychain, so it is protected by your Mac login rather than only by your password. It asks for the password again after 48 hours, after a restart, or if your fingerprints change.

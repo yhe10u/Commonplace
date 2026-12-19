@@ -561,16 +561,16 @@ fn lock_change_password(state: State<AppState>, old: Option<String>, new: String
 }
 
 #[tauri::command]
-fn note_lock(state: State<AppState>, path: String) -> Res<notes::Note> {
+fn note_lock(state: State<AppState>, path: String, hide_title: bool) -> Res<notes::Note> {
     let v = state.vault()?;
-    lock::lock_note(&v, &path).map_err(err)?;
+    let path = lock::lock_note(&v, &path, hide_title).map_err(err)?;
     notes::get(&v, &path).map_err(err)
 }
 
 #[tauri::command]
 fn note_remove_lock(state: State<AppState>, path: String) -> Res<notes::Note> {
     let v = state.vault()?;
-    lock::remove_lock(&v, &path).map_err(err)?;
+    let path = lock::remove_lock(&v, &path).map_err(err)?;
     notes::get(&v, &path).map_err(err)
 }
 
@@ -611,13 +611,19 @@ async fn note_unlock_solo_bio(state: State<'_, AppState>, path: String) -> Res<n
 // ----- logins -----
 
 #[tauri::command]
-fn login_create(state: State<AppState>, title: String, fields: logins::LoginFields, notes: String) -> Res<notes::Note> {
-    logins::create(&*state.vault()?, &title, &fields, &notes).map_err(err)
+fn login_create(state: State<AppState>, title: String, fields: logins::LoginFields, notes: String, hide_title: bool) -> Res<notes::Note> {
+    logins::create(&*state.vault()?, &title, &fields, &notes, hide_title).map_err(err)
 }
 
 #[tauri::command]
-fn logins_import(state: State<AppState>, path: String) -> Res<logins::ImportResult> {
-    logins::import_csv(&*state.vault()?, &path).map_err(err)
+fn logins_import(state: State<AppState>, path: String, hide_title: bool) -> Res<logins::ImportResult> {
+    logins::import_csv(&*state.vault()?, &path, hide_title).map_err(err)
+}
+
+/// Keep the window out of screenshots and screen recordings (macOS: sharing type none).
+#[tauri::command]
+fn set_content_protected(window: tauri::WebviewWindow, on: bool) -> Res<()> {
+    window.set_content_protected(on).map_err(err)
 }
 
 /// Copy a password or code; the clipboard is cleared after `seconds` unless something else was copied.
@@ -634,9 +640,9 @@ struct SoloLocked {
 }
 
 #[tauri::command]
-fn note_lock_solo(state: State<AppState>, path: String, password: String, recovery: bool) -> Res<SoloLocked> {
+fn note_lock_solo(state: State<AppState>, path: String, password: String, recovery: bool, hide_title: bool) -> Res<SoloLocked> {
     let v = state.vault()?;
-    let phrase = lock::lock_note_solo(&v, &path, &password, recovery, seal::Kdf::STRONG).map_err(err)?;
+    let (path, phrase) = lock::lock_note_solo(&v, &path, &password, recovery, hide_title, seal::Kdf::STRONG).map_err(err)?;
     Ok(SoloLocked { note: notes::get(&v, &path).map_err(err)?, phrase })
 }
 
@@ -1313,6 +1319,7 @@ pub fn run() {
             login_create,
             logins_import,
             clipboard_copy_secret,
+            set_content_protected,
             lock_bio_enable,
             lock_bio_disable,
             lock_unlock_bio,

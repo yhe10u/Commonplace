@@ -110,6 +110,8 @@ pub fn list(v: &Vault, kind: Option<&str>, tag: Option<&str>) -> Result<Vec<Note
         let fm: serde_json::Value = serde_json::from_str(&fm).unwrap_or_default();
         let k = kind_of(&fm);
         let tags = tags_of(&fm);
+        // a hidden title shows once its key is open
+        let title = if fm.get("hide_title").and_then(|b| b.as_bool()) == Some(true) { crate::lock::readable_title(v, &path).unwrap_or(title) } else { title };
         if kind.is_some_and(|want| want != k) || tag.is_some_and(|t| !tags.iter().any(|x| x.eq_ignore_ascii_case(t))) {
             continue;
         }
@@ -179,7 +181,7 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
     Ok(Note {
         id: str_of(&fm, "id"),
         path: path.into(),
-        title: markdown::get_str(&doc.fm, "title").unwrap_or_else(|| journal::stem(path)),
+        title: crate::lock::title_of(&doc).unwrap_or_else(|| markdown::get_str(&doc.fm, "title").unwrap_or_else(|| journal::stem(path))),
         kind: kind_of(&fm),
         tags: tags_of(&fm),
         source: str_of(&fm, "source"),
@@ -202,7 +204,7 @@ pub fn now_id() -> String {
 /// A free `Notes/<folder>/<title>.md` path, adding " 2", " 3"… if the name is
 /// taken. Names stay unique across every folder, so `[[Title]]` links never
 /// become ambiguous.
-fn free_path(v: &Vault, title: &str, except: Option<&str>, folder: &str) -> String {
+pub(crate) fn free_path(v: &Vault, title: &str, except: Option<&str>, folder: &str) -> String {
     let base = markdown::safe_filename(title);
     let taken: HashSet<String> = {
         let db = v.db();
@@ -312,6 +314,12 @@ pub fn save(v: &Vault, n: &Note) -> Result<Note> {
     if !crate::lock::can_write(v, &n.path) {
         bail!("This note is locked. Unlock it first.");
     }
+    if crate::lock::is_hidden_file(v, &n.path) {
+        // the file name is just an id: a new title is sealed inside the note instead of renaming it
+        write_note(v, &n.path, n)?;
+        crate::lock::set_hidden_title(v, &n.path, n.title.trim())?;
+        return get(v, &n.path);
+    }
     let old_title = journal::stem(&n.path);
     let new_title = n.title.trim();
     let mut rel = n.path.clone();
@@ -323,6 +331,8 @@ pub fn save(v: &Vault, n: &Note) -> Result<Note> {
     let final_title = journal::stem(&rel);
     if final_title != old_title {
         v.rewrite_links(&old_title, &final_title, &rel)?;
+        // links inside locked notes can only be updated while those notes are open
+        crate::lock::rewrite_open_links(v, &old_title, &final_title, &rel)?;
     }
     get(v, &rel)
 }
