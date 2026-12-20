@@ -1,6 +1,7 @@
 import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
 import { Motion } from "solid-motionone";
 import { api } from "./lib/api";
+import type { View } from "./lib/store";
 import {
   applyTheme, builderFor, captureOpen, fail, logMediaOpen, setLogMediaOpen, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setSideMode, setVault, sideMode, startWatching, vault, readerOn, setReaderOn,
 } from "./lib/store";
@@ -46,7 +47,7 @@ export default function App() {
     onCleanup(unlisten);
     // menu-bar commands (e.g. "Today's journal")
     const { listen } = await import("@tauri-apps/api/event");
-    const un2 = await listen<{ view: string }>("navigate", (e) => (e.payload.view === "journal" ? openJournal() : go(e.payload.view as any)));
+    const un2 = await listen<{ view: string }>("navigate", (e) => (e.payload.view === "journal" ? openJournal() : go(e.payload.view as View)));
     onCleanup(un2);
     // the window's close button closes the vault and shows the start screen.
     // Leaving the pages makes them save what's unsaved; the vault closes after.

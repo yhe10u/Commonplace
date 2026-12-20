@@ -9,6 +9,7 @@ import { addDays, dateWithYear, distance, isoWeek, longDate, MONTHS, MOODS, pars
 import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, openJournal, route, toast } from "../lib/store";
 import Editor from "../components/Editor";
 import { readerOn, setReaderOn } from "../lib/store";
+import { persistedJSON, persistedSet } from "../lib/persisted";
 import { OpenModeSwitch, openMode } from "../lib/openMode";
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
@@ -47,17 +48,14 @@ const WIDGETS = [
 ] as const;
 type WidgetId = (typeof WIDGETS)[number]["id"];
 const COLS = { left: 250, right: 280 };
-const readJSON = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) ?? "{}") }; } catch { return d; } };
-const [cols, setCols] = createSignal(readJSON("cp-journal-cols", COLS));
-const [hidden, setHidden] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem("cp-journal-hidden") ?? "[]")));
+const [cols, saveCols, setCols] = persistedJSON("cp-journal-cols", COLS);
+const [hidden, setHidden] = persistedSet("cp-journal-hidden");
 const shown = (id: WidgetId) => !hidden().has(id);
 const toggleWidget = (id: WidgetId) => {
   const h = new Set(hidden());
   h.has(id) ? h.delete(id) : h.add(id);
   setHidden(h);
-  localStorage.setItem("cp-journal-hidden", JSON.stringify([...h]));
 };
-const saveCols = (c: typeof COLS) => { setCols(c); localStorage.setItem("cp-journal-cols", JSON.stringify(c)); };
 
 export default function Journal() {
   const date = () => route().date ?? today();

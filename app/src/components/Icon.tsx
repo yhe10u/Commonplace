@@ -6,6 +6,7 @@ import type { Component, JSX } from "solid-js";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import { CP_BY_EMOJI, CP_BY_NAME, normEmoji, type CpIcon } from "../lib/commonplaceIcons";
 import { currentIcon } from "../lib/migrate";
+import { persistedText } from "../lib/persisted";
 import { LUCIDE } from "../lib/lucideIcons";
 import type { IconPack } from "../lib/api";
 import {
@@ -36,9 +37,9 @@ export const hasIcon = (g?: string) => !!g && !!GLYPHS[g.trim()];
 // the icon style: Commonplace (default), Emoji, Lucide, or an imported pack.
 export type IconStyle = string; // "cp" | "emoji" | "lucide" | "pack:<name>"
 const STYLE_KEY = "cp-iconstyle";
-const [iconStyle, setStyleSignal] = createSignal<IconStyle>(localStorage.getItem(STYLE_KEY) ?? "cp");
+const [iconStyle, setIconStyle] = persistedText(STYLE_KEY, "cp");
 export { iconStyle };
-export const setIconStyle = (s: IconStyle) => { localStorage.setItem(STYLE_KEY, s); setStyleSignal(s); };
+export { setIconStyle };
 /** Icon packs imported into the open vault. */
 export const [iconPacks, setIconPacks] = createSignal<IconPack[]>([]);
 export const refreshIconPacks = async () => {

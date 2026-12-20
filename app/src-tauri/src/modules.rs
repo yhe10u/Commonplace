@@ -153,7 +153,7 @@ fn collection() -> String {
 }
 
 fn manifest_dir(root: &Path) -> std::path::PathBuf {
-    root.join(".commonplace/modules")
+    root.join(crate::vault::META).join("modules")
 }
 
 fn read_all(root: &Path) -> Vec<Module> {
@@ -335,7 +335,7 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
 pub fn delete(v: &Vault, id: &str) -> Result<()> {
     let src = manifest_dir(&v.root).join(format!("{id}.module.json"));
     if src.exists() {
-        let dest = v.root.join(".commonplace/trash").join(format!("{} {id}.module.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+        let dest = v.root.join(crate::vault::META).join("trash").join(format!("{} {id}.module.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
         fs::create_dir_all(dest.parent().unwrap())?;
         fs::rename(src, dest)?;
     }
@@ -461,7 +461,7 @@ fn free_path(v: &Vault, folder: &str, title: &str, except: Option<&str>) -> Stri
 fn write_values(v: &Vault, rel: &str, values: &Map<String, Json>, body: Option<&str>) -> Result<()> {
     let mut doc = v.read(rel).map(|s| markdown::parse(&s)).unwrap_or_default();
     if markdown::get(&doc.fm, "created").is_none() {
-        markdown::set(&mut doc.fm, "created", serde_yaml::Value::String(chrono::Local::now().format("%Y-%m-%d").to_string()));
+        markdown::set(&mut doc.fm, "created", serde_yaml::Value::String(markdown::today()));
     }
     for (k, val) in values {
         if k == "created" {

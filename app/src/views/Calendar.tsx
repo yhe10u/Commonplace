@@ -5,7 +5,7 @@ import { createEffect, createMemo, createResource, createSignal, For, on, onMoun
 import { Counts } from "../components/Counts";
 import { Ico } from "../components/Icon";
 import { api, type CalConfig, type CalEvent, type CalLayer, type GoogleCal, type GoogleSettings, type HeatDay, type LinkedCal } from "../lib/api";
-import { addDays, DAYS, isoWeek, MONTHS, MOODS, monthGrid, parse, shortDate, today, wd, weekStart, ymd } from "../lib/dates";
+import { addDays, DAYS, isoWeek, MONTHS, MOODS, monthGrid, pad, parse, shortDate, today, wd, weekStart, ymd } from "../lib/dates";
 import { bump, dataVersion, fail, followLink, openCollection, openJournal, route, setRoute, toast } from "../lib/store";
 import { Modal, openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
@@ -39,7 +39,6 @@ const toH = (t?: string) => { if (!t) return 0; const [h, m] = t.split(":").map(
 const fmtH = (h: number) => { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return `${(hh % 12) || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""}${hh < 12 ? "a" : "p"}`; };
 /** Hour label for the timeline's side, e.g. "9 AM", "12 PM". */
 const hourLabel = (h: number) => `${(h % 12) || 12} ${h < 12 || h === 24 ? "AM" : "PM"}`;
-const pad = (n: number) => String(n).padStart(2, "0");
 const hhmm = (h: number) => `${pad(Math.floor(h) % 24)}:${pad(Math.round((h % 1) * 60))}`;
 const nowH = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
 
@@ -676,7 +675,7 @@ function EventEditor(p: { ev?: CalEvent; draft?: Partial<CalEvent>; onClose: () 
               <span class="faint" style={{ "font-size": "12px" }}>until</span>
               <Show when={rep().until || untilOpen()} fallback={<button class="btn sm ghost" onClick={() => setUntilOpen(true)}>no end — ＋ set end date</button>}>
                 <input class="input" type="date" style={{ width: "150px" }} value={rep().until} min={e().date}
-                  ref={(el) => !rep().until && queueMicrotask(() => { el.focus(); try { (el as any).showPicker?.(); } catch {} })}
+                  ref={(el) => !rep().until && queueMicrotask(() => { el.focus(); try { el.showPicker?.(); } catch {} })}
                   onInput={(x) => setRep({ ...rep(), raw: undefined, until: x.currentTarget.value })}
                   onBlur={() => !rep().until && setUntilOpen(false)} />
                 <button class="icon-btn" title="No end date" onClick={() => { setRep({ ...rep(), raw: undefined, until: "" }); setUntilOpen(false); }}><G c="✕" /></button>

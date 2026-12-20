@@ -167,7 +167,7 @@ function DateEditor(p: { value: any; onChange: (v: any) => void; compact?: boole
     }>
       <span class="fe-row">
         <input class="fe-input" type="date" value={p.value ?? ""}
-          ref={(el) => editing() && !p.value && queueMicrotask(() => { el.focus(); try { (el as any).showPicker?.(); } catch {} })}
+          ref={(el) => editing() && !p.value && queueMicrotask(() => { el.focus(); try { el.showPicker?.(); } catch {} })}
           onChange={(e) => { p.onChange(e.currentTarget.value || null); setEditing(false); }}
           onBlur={() => !p.value && setEditing(false)} />
         <Show when={p.value && !p.compact}><button class="icon-btn" title="Clear" onClick={() => p.onChange(null)}><G c="✕" /></button></Show>

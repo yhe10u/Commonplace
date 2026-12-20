@@ -1,8 +1,9 @@
 // Every keyboard shortcut in Commonplace as a list you can fold: the whole
 // card, or one group at a time. What's folded is remembered.
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { ChevronDown } from "lucide-solid";
 import { Counts } from "./Counts";
+import { persistedJSON } from "../lib/persisted";
 
 type Row = [keys: string, what: string, note?: string];
 export const SHORTCUT_GROUPS: { name: string; rows: Row[] }[] = [
@@ -22,10 +23,8 @@ export const SHORTCUT_GROUPS: { name: string; rows: Row[] }[] = [
   { name: "Command palette", rows: [["↑ ↓", "Choose"], ["↩", "Run"], ["Esc", "Close"]] },
 ];
 
-const KEY = "cp-shortcuts-fold-2";
-const load = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}"); } catch { return {}; } };
-const [closed, setClosedSignal] = createSignal<Record<string, boolean>>(load());
-const toggle = (k: string) => { const n = { ...closed(), [k]: !closed()[k] }; setClosedSignal(n); localStorage.setItem(KEY, JSON.stringify(n)); };
+const [closed, setClosedSignal] = persistedJSON<Record<string, boolean>>("cp-shortcuts-fold-2", {});
+const toggle = (k: string) => setClosedSignal({ ...closed(), [k]: !closed()[k] });
 
 /** "⇧⌘X" → ⇧ ⌘ X as separate keys; "← →" → two keys; "⌥⌘1 – 3" → ⌥ ⌘ 1 – 3. */
 function Keys(p: { keys: string }) {

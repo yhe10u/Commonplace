@@ -2,22 +2,20 @@
 // can hide. Each page keeps its own choices in localStorage.
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { G } from "./Icon";
+import { persistedJSON, persistedSet } from "../lib/persisted";
 
 export type Widget = { id: string; label: string; side: "left" | "right" };
 type Cols = { left: number; right: number };
 
 export function makeLayout(key: string, widgets: readonly Widget[], defaults: Cols) {
-  const read = (): Cols => { try { return { ...defaults, ...JSON.parse(localStorage.getItem(`cp-${key}-cols`) ?? "{}") }; } catch { return defaults; } };
-  const [cols, setCols] = createSignal(read());
-  const [hidden, setHidden] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem(`cp-${key}-hidden`) ?? "[]")));
+  const [cols, saveCols, setCols] = persistedJSON<Cols>(`cp-${key}-cols`, defaults);
+  const [hidden, setHidden] = persistedSet(`cp-${key}-hidden`);
   const shown = (id: string) => !hidden().has(id);
   const toggle = (id: string) => {
     const h = new Set(hidden());
     h.has(id) ? h.delete(id) : h.add(id);
     setHidden(h);
-    localStorage.setItem(`cp-${key}-hidden`, JSON.stringify([...h]));
   };
-  const saveCols = (c: Cols) => { setCols(c); localStorage.setItem(`cp-${key}-cols`, JSON.stringify(c)); };
   const showSide = (side: "left" | "right") => widgets.some((w) => w.side === side && shown(w.id));
   const resize = (side: "left" | "right") => (e: PointerEvent) => {
     e.preventDefault();
