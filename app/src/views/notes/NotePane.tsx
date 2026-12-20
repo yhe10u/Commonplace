@@ -8,7 +8,7 @@ import { readerOn, setReaderOn } from "../../lib/store";
 import { kindColor } from "../../components/Graph";
 import { openMenu } from "../../components/ui";
 import { RecordCover } from "../../components/RecordCover";
-import { OpenModeSwitch, openMode } from "../../lib/openMode";
+import { OpenModeSwitch, OverlayBackdrop, OverlayClose, overlayClass } from "../../lib/openMode";
 import { LoginForm } from "../../components/LoginForm";
 import { composeLogin } from "../../lib/logins";
 import { ChangeSoloDialog, lockInfo, LockedNote, lockNow } from "../../components/LockUI";
@@ -24,9 +24,9 @@ export function NotePane(p: { s: NotesState }) {
     <>
     <Show when={overlay()}>
       <div class="editor-col ov-hold"><NotesHome onNew={() => newNote()} /></div>
-      <div class="rp-back" onClick={closeNote} />
     </Show>
-    <div class={`editor-col ${overlay() ? `ov ov-${openMode()}` : ""}`}>
+    <OverlayBackdrop show={overlay()} onClick={closeNote} />
+    <div class={`editor-col ${overlayClass(overlay())}`}>
       <Show when={note()} fallback={<NotesHome onNew={() => newNote()} />}>
         {(n) => (
           <div class="editor-inner">
@@ -43,7 +43,7 @@ export function NotePane(p: { s: NotesState }) {
               </button>
               <ReadToggle class="spacer" />
               <OpenModeSwitch />
-              <Show when={overlay()}><button class="icon-btn" title="Close (Esc)" onClick={closeNote}><G c="✕" /></button></Show>
+              <OverlayClose show={overlay()} onClick={closeNote} />
               <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
                 { label: "Continue this thought…", icon: "↳", action: continueThought },
                 { label: "Move to folder…", icon: "→", action: () => moveMenu(ev.clientX, ev.clientY, n().path) },

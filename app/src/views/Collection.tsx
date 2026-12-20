@@ -19,7 +19,7 @@ import { ViewEditor } from "./Builder";
 import { startPointerDrag } from "../lib/drag";
 import LookupDialog, { BulkFillDialog, providerName } from "../components/Lookup";
 import { G } from "../components/Icon";
-import { OpenModeSwitch, openMode } from "../lib/openMode";
+import { OpenModeSwitch, openMode, OverlayBackdrop, useOverlay } from "../lib/openMode";
 
 export default function Collection() {
   const id = () => route().module ?? "";
@@ -655,9 +655,12 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
   };
   const [backlinks] = createResource(() => (rec() ? `${rec()!.path}|${dataVersion()}` : null), (k) => api.backlinks(k.split("|")[0]));
 
+  const closePanel = () => { flushBody(); p.onClose(); };
+  const overlay = useOverlay(() => true, closePanel);
+
   return (
     <>
-    <Show when={openMode() !== "side"}><div class="rp-back" onClick={() => { flushBody(); p.onClose(); }} /></Show>
+    <OverlayBackdrop show={overlay()} onClick={closePanel} />
     <div class={`rpanel rp-${openMode()}`}>
       <Show when={rec()}>
         {(r) => (
@@ -673,7 +676,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
                 { sep: true, label: "" },
                 { label: "Delete", icon: "🗑", danger: true, action: remove },
               ])}><G c="⋯" /></button>
-              <button class="icon-btn" onClick={() => { flushBody(); p.onClose(); }} title="Close"><G c="✕" /></button>
+              <button class="icon-btn" onClick={closePanel} title="Close (Esc)"><G c="✕" /></button>
             </div>
             <Show when={coverFieldOf(p.module)}>{(cf) => <RecordCover field={cf()} value={r().values[cf().key]} color={p.module.color} onChange={(v) => setValue(cf().key, v)} />}</Show>
             <input class="title-input" style={{ "font-size": "26px" }} value={title()} onInput={(e) => setTitle(e.currentTarget.value)} onBlur={commitTitle}
