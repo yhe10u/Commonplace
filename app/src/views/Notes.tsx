@@ -2,7 +2,7 @@
 // captures, backlinks, unlinked mentions, Luhmann sequences and a local graph.
 import { createEffect, createMemo, createResource, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { Counts } from "../components/Counts";
-import { api, type Note, type NoteKind, type NoteSummary, type Template } from "../lib/api";
+import { api, type Field, type Note, type NoteKind, type NoteSummary, type Template } from "../lib/api";
 import { addDays, dateWithYear, distance, isoWeek, MONTHS, parse, relative, shortDate, today, weekStart, ymd } from "../lib/dates";
 import {
   bump, dataVersion, externalChange, fail, followLink, openJournal, openHabit, openNote, route, setCaptureOpen, setRoute, toast,
@@ -10,6 +10,7 @@ import {
 import Editor from "../components/Editor";
 import Reader, { ReadToggle, type ReaderApi } from "../components/Reader";
 import { readerOn, setReaderOn } from "../lib/store";
+import { persistedSet } from "../lib/persisted";
 import LocalGraph, { GRAPH_LEGEND, kindColor } from "../components/Graph";
 import GraphView from "../components/GraphView";
 import { openMenu } from "../components/ui";
@@ -61,7 +62,7 @@ const layout = makeLayout("notes", WIDGETS, { left: 260, right: 280 });
 
 /** Create a note and open it. It starts from `template`, or from the one set
  *  for new notes (Blank unless you picked another). */
-const COVER_FIELD = { key: "cover", name: "cover", type: "url" } as const as any;
+const COVER_FIELD = { key: "cover", name: "cover", type: "url" } as Field;
 export const newNote = async (kind: NoteKind = "permanent", folder?: string, template?: string) => {
   try {
     const name = template ?? (await api.templates("note")).find((t) => t.isDefault)?.name ?? "Blank";
@@ -86,8 +87,7 @@ export const folderOf = (path: string) => {
 const folderName = (f: string) => f.split("/").pop() || "Notes";
 
 // which folders are folded shut (open is the default), kept between launches
-const [closed, setClosedSignal] = createSignal<Set<string>>(new Set(JSON.parse(localStorage.getItem("cp-notes-closed") ?? "[]")));
-const saveClosed = (s: Set<string>) => { setClosedSignal(s); localStorage.setItem("cp-notes-closed", JSON.stringify([...s])); };
+const [closed, saveClosed] = persistedSet("cp-notes-closed");
 const toggleFolder = (f: string) => { const s = new Set(closed()); s.has(f) ? s.delete(f) : s.add(f); saveClosed(s); };
 const openFolder = (f: string) => {
   // open f and every folder above it

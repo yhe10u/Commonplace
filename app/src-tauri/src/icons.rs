@@ -16,7 +16,7 @@ pub struct Icon { pub name: String, pub src: String }
 #[derive(Serialize, Clone)]
 pub struct Pack { pub name: String, pub icons: Vec<Icon> }
 
-fn packs_dir(vault_root: &Path) -> std::path::PathBuf { vault_root.join(".commonplace/icons") }
+fn packs_dir(vault_root: &Path) -> std::path::PathBuf { vault_root.join(crate::vault::META).join("icons") }
 
 /// "Heart Filled.svg" → "heart-filled"
 fn icon_name(stem: &str) -> String {

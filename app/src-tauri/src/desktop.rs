@@ -104,7 +104,7 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
     let mut b = TrayIconBuilder::with_id("commonplace").tooltip("Commonplace").menu(&menu).show_menu_on_left_click(true);
     // the Commonplace mark as a template image, so macOS tints it to match the menu bar
     match tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png")) {
-        Ok(icon) => b = b.icon(icon).icon_as_template(true),
+        Ok(icon) => b = b.icon_templated(icon),
         Err(_) => if let Some(icon) = app.default_window_icon() { b = b.icon(icon.clone()); },
     }
     b.on_menu_event(|app, e| match e.id.as_ref() {

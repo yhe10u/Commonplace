@@ -1,11 +1,10 @@
 // UI sounds: clips from UI SFX (code MIT, sounds CC0; github.com/romainsimon/uisfx),
 // the "minimal" pack, bundled in public/sounds. Off unless turned on in Settings.
-import { createSignal } from "solid-js";
+import { persistedFlag } from "./persisted";
 
 export type Sfx = "check" | "uncheck" | "success" | "delete" | "open" | "close" | "copy" | "streak" | "error" | "drop" | "toggle-on";
-export const [soundOn, setSoundOnSignal] = createSignal(localStorage.getItem("cp-sound") === "on");
+export const [soundOn, setSoundOnSignal] = persistedFlag("cp-sound", false);
 export const setSoundOn = (on: boolean) => {
-  localStorage.setItem("cp-sound", on ? "on" : "off");
   setSoundOnSignal(on);
   if (on) sfx("toggle-on");
 };

@@ -1,5 +1,6 @@
 import { toast as sonner } from "solid-sonner";
 import { sfx } from "./sound";
+import { persistedChoice, persistedFlag, persistedText } from "./persisted";
 // App-wide state: vault, routing, theme, toasts, and a data version that
 // every view watches so it refetches after changes (ours or external edits).
 import { createSignal } from "solid-js";
@@ -50,9 +51,7 @@ export const fail = (e: unknown) => toast(String(e), "error");
 // ---------- theme ----------
 export type ThemePref = "light" | "dark" | "system";
 const mq = window.matchMedia("(prefers-color-scheme: light)");
-export const [themePref, setThemePrefSignal] = createSignal<ThemePref>(
-  (localStorage.getItem("cp-theme") as ThemePref) || "system",
-);
+export const [themePref, setThemePrefSignal] = persistedChoice<ThemePref>("cp-theme", ["light", "dark", "system"], "system");
 /** Themes ("skins"). Some have a fixed light or dark look; the others follow Light / Auto / Dark. */
 export type Skin = "default" | "minimal" | "paper" | "xp" | "aqua" | "tile" | "terminal";
 export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "dark" }[] = [
@@ -64,7 +63,7 @@ export const SKINS: { id: Skin; name: string; desc: string; scheme?: "light" | "
   { id: "tile", name: "Tile", desc: "Flat colour squares, bold type", scheme: "dark" },
   { id: "terminal", name: "Terminal", desc: "Phosphor green on black", scheme: "dark" },
 ];
-export const [skin, setSkinSignal] = createSignal<Skin>((localStorage.getItem("cp-skin") as Skin) || "default");
+export const [skin, setSkinSignal] = persistedChoice<Skin>("cp-skin", SKINS.map((s) => s.id), "default");
 export const skinScheme = () => SKINS.find((s) => s.id === skin())?.scheme;
 /** Typefaces for the Commonplace theme. All ship with macOS, so nothing is downloaded. */
 export const FONTS: { id: string; name: string; desc: string; stack: string }[] = [
@@ -81,9 +80,8 @@ export const FONTS: { id: string; name: string; desc: string; stack: string }[] 
   { id: "optima", name: "Optima", desc: "Flared, between serif and sans", stack: 'Optima, Candara, system-ui, sans-serif' },
   { id: "mono", name: "SF Mono", desc: "Typewriter-like monospace", stack: 'ui-monospace, "SF Mono", Menlo, monospace' },
 ];
-export const [font, setFontSignal] = createSignal<string>(localStorage.getItem("cp-font") || "georgia");
+export const [font, setFontSignal] = persistedText("cp-font", "georgia");
 export const setFont = (id: string) => {
-  localStorage.setItem("cp-font", id);
   setFontSignal(id);
   applyTheme();
 };
@@ -101,12 +99,10 @@ export const applyTheme = (pref: ThemePref = themePref()) => {
   getCurrentWindow().setTheme(fixed ?? (pref === "system" ? null : pref)).catch(() => {});
 };
 export const setThemePref = (pref: ThemePref) => {
-  localStorage.setItem("cp-theme", pref);
   setThemePrefSignal(pref);
   applyTheme(pref);
 };
 export const setSkin = (s: Skin) => {
-  localStorage.setItem("cp-skin", s);
   setSkinSignal(s);
   applyTheme();
 };
@@ -151,17 +147,11 @@ export const SIDE_MODES: { id: SideMode; label: string }[] = [
   { id: "collapsed", label: "Keep collapsed" },
   { id: "auto", label: "Open on hover" },
 ];
-const sideSaved = localStorage.getItem("cp-side") as SideMode | null;
-export const [sideMode, setSideModeSignal] = createSignal<SideMode>(sideSaved && ["open", "collapsed", "auto"].includes(sideSaved) ? sideSaved : "open");
-export const setSideMode = (m: SideMode) => { setSideModeSignal(m); localStorage.setItem("cp-side", m); };
+export const [sideMode, setSideMode] = persistedChoice<SideMode>("cp-side", SIDE_MODES.map((m) => m.id), "open");
 /** The formatting bar above the editor in Journal, Notes and collection pages. */
-export const [showToolbar, setShowToolbarSignal] = createSignal(localStorage.getItem("cp-toolbar") !== "off");
-export const setShowToolbar = (on: boolean) => { setShowToolbarSignal(on); localStorage.setItem("cp-toolbar", on ? "on" : "off"); };
+export const [showToolbar, setShowToolbar] = persistedFlag("cp-toolbar", true);
 
 /** Reader view: notes and journal pages shown as clean, rendered text instead of the editor. */
-export const [readerOn, setReaderOnSignal] = createSignal(localStorage.getItem("cp-reader") === "on");
-export const setReaderOn = (on: boolean) => { setReaderOnSignal(on); localStorage.setItem("cp-reader", on ? "on" : "off"); };
+export const [readerOn, setReaderOn] = persistedFlag("cp-reader", false);
 export type ReaderSize = "sm" | "md" | "lg";
-const rs = localStorage.getItem("cp-reader-size");
-export const [readerSize, setReaderSizeSignal] = createSignal<ReaderSize>(rs === "sm" || rs === "lg" ? rs : "md");
-export const setReaderSize = (s: ReaderSize) => { setReaderSizeSignal(s); localStorage.setItem("cp-reader-size", s); };
+export const [readerSize, setReaderSize] = persistedChoice<ReaderSize>("cp-reader-size", ["sm", "md", "lg"], "md");

@@ -263,6 +263,11 @@ pub fn safe_filename(name: &str) -> String {
     if s.is_empty() { "Untitled".into() } else { s }
 }
 
+/// Today's date as YYYY-MM-DD, in local time.
+pub fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
 pub fn slug(name: &str) -> String {
     let mut s = String::new();
     for c in name.to_lowercase().chars() {

@@ -280,7 +280,7 @@ fn write_note(v: &Vault, rel: &str, n: &Note) -> Result<()> {
     markdown::set(fm, "cover", markdown::str_val(n.cover.trim()));
     markdown::set(fm, "seq", markdown::str_val(n.seq.trim()));
     if markdown::get(fm, "created").is_none() {
-        let created = if n.created.is_empty() { chrono::Local::now().format("%Y-%m-%d").to_string() } else { n.created.clone() };
+        let created = if n.created.is_empty() { markdown::today() } else { n.created.clone() };
         markdown::set(fm, "created", Value::String(created));
     }
     if crate::seal::Sealed::looks_sealed(&doc.body) {

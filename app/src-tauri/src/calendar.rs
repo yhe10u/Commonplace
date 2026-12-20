@@ -738,7 +738,7 @@ fn build_event(p: &HashMap<String, Vec<(String, String)>>) -> Option<IcsEvent> {
 static ICS_CACHE: LazyLock<Mutex<HashMap<String, (std::time::SystemTime, Vec<IcsEvent>)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn cache_path(v: &Vault, id: &str) -> std::path::PathBuf {
-    v.root.join(".commonplace/cache/ics").join(format!("{}.ics", markdown::slug(id)))
+    v.root.join(crate::vault::META).join("cache/ics").join(format!("{}.ics", markdown::slug(id)))
 }
 
 fn load_ics(v: &Vault, id: &str) -> Vec<IcsEvent> {

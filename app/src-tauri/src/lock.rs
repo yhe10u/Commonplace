@@ -62,10 +62,6 @@ pub fn status(v: &Vault) -> Status {
     }
 }
 
-pub fn is_unlocked() -> bool {
-    master().is_some()
-}
-
 /// Forget the master key (zeroed as it is dropped). Open notes stay on screen until the app reloads them.
 pub fn lock() {
     set_master(None);
@@ -88,7 +84,7 @@ fn solo_drop(id: &str) {
 
 /// Slow down guessing after repeated wrong passwords (the stretching already costs a moment per try).
 fn throttle() {
-    let mut f = FAILS.lock().unwrap_or_else(|e| e.into_inner());
+    let f = FAILS.lock().unwrap_or_else(|e| e.into_inner());
     if let (n, Some(at)) = (f.0, f.1) {
         if n >= 4 {
             let wait = Duration::from_secs((1u64 << (n - 4).min(5)).min(30));
@@ -230,10 +226,6 @@ fn note_id(doc: &mut markdown::Doc) -> String {
             id
         }
     }
-}
-
-pub fn is_sealed_file(v: &Vault, rel: &str) -> bool {
-    v.read(rel).is_some_and(|s| Sealed::looks_sealed(&markdown::parse(&s).body))
 }
 
 const HIDDEN_TITLE: &str = "Locked note";

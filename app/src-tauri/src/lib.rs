@@ -1175,7 +1175,7 @@ fn list_apps() -> Vec<system::AppEntry> {
 
 #[tauri::command]
 async fn app_icon(state: State<'_, AppState>, path: String) -> Res<Option<String>> {
-    let cache = state.vault()?.root.join(".commonplace/cache");
+    let cache = state.vault()?.root.join(vault::META).join("cache");
     Ok(system::app_icon(&path, &cache))
 }
 

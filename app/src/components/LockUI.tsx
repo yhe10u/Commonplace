@@ -5,25 +5,20 @@ import { Fingerprint, Lock, LockOpen } from "lucide-solid";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { api, type Note } from "../lib/api";
 import { bump, fail, toast } from "../lib/store";
+import { persistedFlag, persistedNumber } from "../lib/persisted";
 import { Modal } from "./ui";
 
 export const [lockInfo, setLockInfo] = createSignal({ configured: false, unlocked: false, soloOpen: 0, bioAvailable: false, bioEnabled: false });
 export const refreshLock = async () => { try { setLockInfo(await api.lockStatus()); } catch { /* no vault yet */ } };
 
-const AUTO_KEY = "cp-autolock";
 export const AUTO_CHOICES = [1, 5, 15, 30];
-const readAuto = () => { const n = Number(localStorage.getItem(AUTO_KEY)); return AUTO_CHOICES.includes(n) ? n : 5; };
-export const [autoLockMinutes, setAutoLockSignal] = createSignal(readAuto());
+export const [autoLockMinutes, setAutoLock] = persistedNumber("cp-autolock", AUTO_CHOICES, 5);
 
-// two more per-Mac choices
-const flag = (key: string, dflt: boolean) => { const v = localStorage.getItem(key); return v === null ? dflt : v === "1"; };
+// two more per-Mac choices, stored as 1 and 0
 /** Newly locked notes also hide their title (the file is named by its id). */
-export const [hideTitles, setHideTitlesSignal] = createSignal(flag("cp-hide-titles", false));
-export const setHideTitles = (on: boolean) => { localStorage.setItem("cp-hide-titles", on ? "1" : "0"); setHideTitlesSignal(on); };
+export const [hideTitles, setHideTitles] = persistedFlag("cp-hide-titles", false, ["1", "0"]);
 /** Keep the window out of screenshots and screen recordings while any locked note is open. */
-export const [blockShots, setBlockShotsSignal] = createSignal(flag("cp-block-shots", true));
-export const setBlockShots = (on: boolean) => { localStorage.setItem("cp-block-shots", on ? "1" : "0"); setBlockShotsSignal(on); };
-export const setAutoLock = (m: number) => { localStorage.setItem(AUTO_KEY, String(m)); setAutoLockSignal(m); };
+export const [blockShots, setBlockShots] = persistedFlag("cp-block-shots", true, ["1", "0"]);
 
 /** Lock everything now. Open notes save first, so nothing typed is lost. */
 export async function lockNow() {

@@ -508,7 +508,7 @@ const VIEW_ICON: Record<string, string> = { table: "☰", board: "▥", gallery:
  *  laid out the way its first view shows them. */
 function TemplatePreview(p: { t: Module }) {
   const view = () => p.t.views[0];
-  const rows = () => (p.t.examples ?? []).map((e, i) => ({ path: String(i), title: e.title, values: e.values, body: null, updated: 0 } as any));
+  const rows = () => (p.t.examples ?? []).map((e, i) => ({ path: String(i), title: e.title, values: e.values, body: null, updated: 0, excerpt: "", module: p.t.id }));
   const cols = () => {
     const keys = view()?.fields?.length ? view()!.fields : p.t.fields.map((f) => f.key);
     return keys.map((k) => p.t.fields.find((f) => f.key === k)).filter((f): f is Field => !!f && f.key !== view()?.groupBy).slice(0, 4);

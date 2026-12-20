@@ -5,7 +5,7 @@
 //!
 //! Deliberately has no delete tools: Claude can read, create and update.
 
-use crate::{calendar, habits, index, journal, lookup, modules, notes, vault::Vault};
+use crate::{calendar, habits, index, journal, lookup, markdown, modules, notes, vault::Vault};
 use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Map, Value as Json};
 use std::io::{BufRead, Write};
@@ -16,9 +16,6 @@ Everything is Markdown files in their vault. Start with get_overview to see coll
 Dates are YYYY-MM-DD in the user's local time. Link pages with [[Page name]]. \
 Prefer appending over rewriting the user's writing. There are no delete tools.";
 
-fn today() -> String {
-    chrono::Local::now().format("%Y-%m-%d").to_string()
-}
 
 fn config_vault() -> Option<PathBuf> {
     let home = std::env::var("HOME").ok()?;
@@ -145,7 +142,7 @@ fn arg<'a>(a: &'a Json, k: &str) -> Option<&'a str> {
     a.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty())
 }
 fn date_arg(a: &Json) -> Result<String> {
-    let d = arg(a, "date").map(String::from).unwrap_or_else(today);
+    let d = arg(a, "date").map(String::from).unwrap_or_else(markdown::today);
     journal::parse_date(&d)?;
     Ok(d)
 }
@@ -203,7 +200,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
         }
         "habits_status" => {
             let list = habits::list(v)?;
-            let s = habits::summary(v, &today())?;
+            let s = habits::summary(v, &markdown::today())?;
             let rows: Vec<Json> = list
                 .iter()
                 .filter(|h| !h.archived)
@@ -214,7 +211,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
                         "streak": st.map(|x| x.streak), "best": st.map(|x| x.best), "rate30": st.and_then(|x| x.rate30)})
                 })
                 .collect();
-            Ok(json!({"today": today(), "dueToday": s.today_due, "doneToday": s.today_done, "perfectDays": s.perfect_days, "habits": rows}))
+            Ok(json!({"today": markdown::today(), "dueToday": s.today_due, "doneToday": s.today_done, "perfectDays": s.perfect_days, "habits": rows}))
         }
         "habit_log" => {
             let key = arg(a, "habit").ok_or_else(|| anyhow!("habit is required"))?;
@@ -252,7 +249,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
                 order: habits::list(v)?.len() as i64,
                 notes: None,
             };
-            let h = habits::save(v, &h, &today())?;
+            let h = habits::save(v, &h, &markdown::today())?;
             Ok(json!(format!("Created habit “{}” (id {})", h.name, h.id)))
         }
         "collection_get" => Ok(serde_json::to_value(modules::get(v, arg(a, "id").ok_or_else(|| anyhow!("id is required"))?)?)?),
@@ -309,7 +306,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
         "record_from_lookup" => record_from_lookup(v, a),
         "lookup" => Ok(serde_json::to_value(lookup::search(arg(a, "provider").unwrap_or("books"), arg(a, "query").unwrap_or(""), tmdb_key().as_deref())?)?),
         "calendar_events" => {
-            let from = arg(a, "from").map(String::from).unwrap_or_else(today);
+            let from = arg(a, "from").map(String::from).unwrap_or_else(markdown::today);
             let to = arg(a, "to").map(String::from).unwrap_or_else(|| (chrono::Local::now().date_naive() + chrono::Duration::days(7)).format("%Y-%m-%d").to_string());
             let evs = calendar::events(v, &from, &to)?;
             Ok(json!(evs.into_iter().map(|e| json!({"title": e.title, "date": e.date, "endDate": e.end_date, "start": e.start, "end": e.end, "allDay": e.all_day, "calendar": e.calendar, "location": e.location, "recurring": e.recurring})).collect::<Vec<_>>()))
@@ -368,11 +365,11 @@ fn collection_id(v: &Vault, c: Option<&str>) -> Result<String> {
 
 fn overview(v: &Vault) -> Result<Json> {
     let mods = modules::list(v)?;
-    let js = journal::stats(v, &today())?;
+    let js = journal::stats(v, &markdown::today())?;
     let nc = notes::counts(v)?;
     let cal = calendar::config(v);
     Ok(json!({
-        "today": today(),
+        "today": markdown::today(),
         "weekday": chrono::Local::now().format("%A").to_string(),
         "vault": v.root.to_string_lossy(),
         "journal": {"entries": js.entries, "streak": js.streak, "writtenToday": js.written_today, "moodAvg30": js.mood_avg_30},

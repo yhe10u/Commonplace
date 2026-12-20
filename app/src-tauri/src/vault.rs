@@ -53,12 +53,12 @@ pub struct ChangeEvent {
 impl Vault {
     pub fn open(root: &Path) -> Result<Vault> {
         crate::migrate::vault(root);
-        fs::create_dir_all(root.join(".commonplace/layouts"))
+        fs::create_dir_all(root.join(META).join("layouts"))
             .with_context(|| format!("cannot create vault at {}", root.display()))?;
         for dir in ["Journal", "Notes", "Calendar", "Habits/_log", "Templates", "Attachments"] {
             fs::create_dir_all(root.join(dir))?;
         }
-        let conn = index::open(&root.join(".commonplace/index.db"))?;
+        let conn = index::open(&root.join(META).join("index.db"))?;
         let registry = crate::modules::load_registry(root);
         index::full_scan(&conn, root, &registry)?;
         Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), touched: Mutex::new(Default::default()), watcher: Mutex::new(None) })
@@ -150,7 +150,7 @@ impl Vault {
         if abs.exists() {
             let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
             let name = abs.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let dest = self.root.join(".commonplace/trash").join(format!("{stamp} {name}"));
+            let dest = self.root.join(META).join("trash").join(format!("{stamp} {name}"));
             fs::create_dir_all(dest.parent().unwrap())?;
             fs::rename(&abs, dest)?;
         }
@@ -305,12 +305,12 @@ impl Vault {
     // ---------- small JSON stores under .commonplace ----------
 
     pub fn read_json(&self, rel: &str) -> Option<serde_json::Value> {
-        serde_json::from_str(&fs::read_to_string(self.root.join(".commonplace").join(rel)).ok()?).ok()
+        serde_json::from_str(&fs::read_to_string(self.root.join(META).join(rel)).ok()?).ok()
     }
 
     pub fn write_json(&self, rel: &str, value: &serde_json::Value) -> Result<()> {
-        self.touch(&format!(".commonplace/{rel}"));
-        let p = self.root.join(".commonplace").join(rel);
+        self.touch(&format!("{META}/{rel}"));
+        let p = self.root.join(META).join(rel);
         if let Some(dir) = p.parent() {
             fs::create_dir_all(dir)?;
         }
