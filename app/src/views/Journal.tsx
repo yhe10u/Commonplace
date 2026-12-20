@@ -132,7 +132,7 @@ export default function Journal() {
   createEffect(on(externalChange, (c) => {
     const e = entry();
     if (!e || !c.paths.includes(e.path)) return;
-    if (dirty) return toast("This entry changed on disk. Your unsaved edits were kept.");
+    if (dirty) return toast("This entry changed on disk. Your unsaved edits were kept, and the other version is saved in the vault's history (.commonplace/history).");
     load(e.date);
   }, { defer: true }));
 

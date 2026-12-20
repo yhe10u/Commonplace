@@ -39,6 +39,8 @@ export default function App() {
       setConfig(info.config);
       setDefaultPath(info.defaultVaultPath);
       setVault(info.vault);
+      // say why, instead of showing the start screen as if the vault were gone
+      if (info.vaultError) fail(info.vaultError);
     } catch (e) {
       fail(e);
     }

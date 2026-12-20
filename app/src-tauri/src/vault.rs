@@ -10,6 +10,7 @@ use notify_debouncer_mini::{
 use rusqlite::Connection;
 use serde::Serialize;
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
@@ -32,6 +33,9 @@ pub struct Vault {
     /// Paths this process wrote in the last few seconds. Watcher events for
     /// any other path come from outside (an editor, sync, or the Claude server).
     touched: Mutex<std::collections::HashMap<String, std::time::Instant>>,
+    /// A fingerprint of each file's text as this process last read or wrote it. If the file on disk
+    /// differs when we are about to overwrite it, something else changed it in between.
+    known: Mutex<HashMap<String, u64>>,
     watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
 }
 
@@ -58,10 +62,21 @@ impl Vault {
         for dir in ["Journal", "Notes", "Calendar", "Habits/_log", "Templates", "Attachments"] {
             fs::create_dir_all(root.join(dir))?;
         }
-        let conn = index::open(&root.join(META).join("index.db"))?;
+        let db_path = root.join(META).join("index.db");
         let registry = crate::modules::load_registry(root);
-        index::full_scan(&conn, root, &registry)?;
-        Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), touched: Mutex::new(Default::default()), watcher: Mutex::new(None) })
+        // The index only caches what the files say, so a damaged one is thrown away and rebuilt
+        // instead of stopping the vault from opening.
+        let conn = match index::open(&db_path).and_then(|c| index::full_scan(&c, root, &registry).map(|_| c)) {
+            Ok(c) => c,
+            Err(first) => {
+                eprintln!("The search index was damaged ({first}); rebuilding it from the files");
+                index::reset_files(&db_path)?;
+                let c = index::open(&db_path)?;
+                index::full_scan(&c, root, &registry)?;
+                c
+            }
+        };
+        Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), touched: Mutex::new(Default::default()), known: Mutex::new(HashMap::new()), watcher: Mutex::new(None) })
     }
 
     pub fn info(&self) -> VaultInfo {
@@ -102,15 +117,88 @@ impl Vault {
     }
 
     pub fn rebuild_index(&self) -> Result<index::ScanStats> {
-        index::rebuild(&self.db(), &self.root, &self.registry())
+        // (the lock is released before the fallback takes it again)
+        let first = {
+            let db = self.db();
+            index::rebuild(&db, &self.root, &self.registry())
+        };
+        match first {
+            Ok(s) => Ok(s),
+            Err(first) => {
+                // the index itself is damaged: start it again from nothing
+                eprintln!("The search index was damaged ({first}); starting it again");
+                let db_path = self.root.join(META).join("index.db");
+                index::reset_files(&db_path)?;
+                let fresh = index::open(&db_path)?;
+                let stats = index::full_scan(&fresh, &self.root, &self.registry())?;
+                *self.db() = fresh;
+                Ok(stats)
+            }
+        }
     }
 
     pub fn abs(&self, rel: &str) -> PathBuf {
         self.root.join(rel)
     }
 
+    /// Read a file to look at it (checks, listings). This does not count as the app having loaded it.
     pub fn read(&self, rel: &str) -> Option<String> {
         fs::read_to_string(self.abs(rel)).ok()
+    }
+
+    /// Read a file the app is going to show for editing, or change and write back. From here on, a write
+    /// that finds the file different on disk knows something else changed it in between.
+    pub fn load(&self, rel: &str) -> Option<String> {
+        let text = fs::read_to_string(self.abs(rel)).ok()?;
+        self.remember(rel, &text);
+        Some(text)
+    }
+
+    fn remember(&self, rel: &str, text: &str) {
+        self.known.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.to_string(), fingerprint(text));
+    }
+
+    /// About to overwrite `rel`: if it changed on disk since this process last read or wrote it (an edit
+    /// from Obsidian, a sync, or Claude), keep that version under `.commonplace/history/` first, so the
+    /// newer text being saved never silently destroys the outside change.
+    fn keep_outside_version(&self, rel: &str) {
+        if rel.starts_with(META) {
+            return;
+        }
+        let Some(known) = self.known.lock().unwrap_or_else(|e| e.into_inner()).get(rel).copied() else { return };
+        let Ok(old) = fs::read_to_string(self.abs(rel)) else { return };
+        if fingerprint(&old) == known {
+            return;
+        }
+        let dir = self.root.join(META).join("history").join(rel);
+        let ext = Path::new(rel).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "txt".into());
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f");
+        let saved = fs::create_dir_all(&dir).and_then(|_| fs::write(dir.join(format!("{stamp}.{ext}")), &old));
+        match saved {
+            Ok(()) => {
+                // keep the newest 25 versions of any one file
+                if let Ok(rd) = fs::read_dir(&dir) {
+                    let mut all: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+                    all.sort();
+                    let extra = all.len().saturating_sub(25);
+                    for p in all.into_iter().take(extra) {
+                        let _ = fs::remove_file(p);
+                    }
+                }
+            }
+            Err(e) => eprintln!("could not keep the outside version of {rel}: {e}"),
+        }
+    }
+
+    /// Forget a file's saved versions (a note that just became locked must not leave plain copies behind).
+    pub fn drop_history(&self, rel: &str) {
+        if rel.is_empty() || rel.contains("..") || rel.starts_with('/') {
+            return;
+        }
+        let dir = self.root.join(META).join("history").join(rel);
+        if dir.is_dir() {
+            let _ = fs::remove_dir_all(dir);
+        }
     }
 
     /// Write a file atomically (temp file + rename), then index it right away so
@@ -137,15 +225,18 @@ impl Vault {
             "{}.commonplace-tmp",
             abs.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default()
         ));
+        self.keep_outside_version(rel);
         self.touch(rel);
         fs::write(&tmp, content)?;
         fs::rename(&tmp, &abs)?;
+        self.remember(rel, content);
         index::reindex_file(&self.db(), &self.root, rel, &self.registry())?;
         Ok(())
     }
 
     pub fn remove_to_trash(&self, rel: &str) -> Result<()> {
         self.touch(rel);
+        self.known.lock().unwrap_or_else(|e| e.into_inner()).remove(rel);
         let abs = self.abs(rel);
         if abs.exists() {
             let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
@@ -166,6 +257,12 @@ impl Vault {
         self.touch(from);
         self.touch(to);
         fs::rename(a, b)?;
+        {
+            let mut k = self.known.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(f) = k.remove(from) {
+                k.insert(to.to_string(), f);
+            }
+        }
         index::remove_file(&self.db(), from)?;
         self.index(to)?;
         Ok(())
@@ -225,7 +322,7 @@ impl Vault {
         let mut n = 0;
         for rel in files {
             let rel = rel.to_string_lossy().to_string();
-            let Some(src) = self.read(&rel) else { continue };
+            let Some(src) = self.load(&rel) else { continue };
             let mut doc = markdown::parse(&src);
             let mut changed = markdown::rewrite_links_in_fm(&mut doc.fm, old, new);
             if let Some(body) = markdown::rewrite_links(&doc.body, old, new) {
@@ -315,10 +412,24 @@ impl Vault {
             fs::create_dir_all(dir)?;
         }
         let tmp = p.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_string_pretty(value)?)?;
+        {
+            // written to disk before the rename, so a power cut cannot leave an empty file
+            use std::io::Write;
+            let mut f = fs::File::create(&tmp)?;
+            f.write_all(serde_json::to_string_pretty(value)?.as_bytes())?;
+            f.sync_all()?;
+        }
         fs::rename(tmp, p)?;
         Ok(())
     }
+}
+
+/// A quick fingerprint of a file's text, for noticing that it changed underneath us.
+fn fingerprint(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
 }
 
 // ---------- app-level config (outside any vault) ----------
@@ -340,4 +451,102 @@ pub fn write_config(app: &AppHandle, value: &serde_json::Value) -> Result<()> {
     fs::create_dir_all(p.parent().unwrap())?;
     fs::write(p, serde_json::to_string_pretty(value)?)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn history_texts(v: &Vault, rel: &str) -> Vec<String> {
+        let dir = v.root.join(META).join("history").join(rel);
+        fs::read_dir(dir).map(|rd| rd.flatten().filter_map(|e| fs::read_to_string(e.path()).ok()).collect()).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_change_made_outside_is_kept_when_a_stale_copy_is_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let n = crate::notes::create(&v, "Shared", "permanent", "original", "").unwrap();
+        let mut mine = crate::notes::get(&v, &n.path).unwrap(); // the app opens it
+        // another program edits the file while the app still holds the older text
+        let raw = fs::read_to_string(v.abs(&n.path)).unwrap();
+        fs::write(v.abs(&n.path), raw.replace("original", "EDITED ELSEWHERE")).unwrap();
+        mine.body = "original plus my typing".into();
+        crate::notes::save(&v, &mine).unwrap();
+        // the app's text is what the note says now ...
+        assert!(crate::notes::get(&v, &n.path).unwrap().body.contains("my typing"));
+        // ... and the outside version is still there to recover
+        assert!(history_texts(&v, &n.path).iter().any(|t| t.contains("EDITED ELSEWHERE")), "the outside edit was lost");
+    }
+
+    #[test]
+    fn ordinary_saves_leave_no_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let n = crate::notes::create(&v, "Plain", "permanent", "one", "").unwrap();
+        let mut a = crate::notes::get(&v, &n.path).unwrap();
+        for i in 0..5 {
+            a.body = format!("edit {i}");
+            crate::notes::save(&v, &a).unwrap();
+        }
+        assert!(history_texts(&v, &n.path).is_empty(), "our own saves must not look like outside changes");
+        // reloading after an outside change, then saving, is also not a conflict
+        let raw = fs::read_to_string(v.abs(&n.path)).unwrap();
+        fs::write(v.abs(&n.path), raw.replace("edit 4", "edit 4 from outside")).unwrap();
+        let mut b = crate::notes::get(&v, &n.path).unwrap();
+        assert!(b.body.contains("from outside"));
+        b.body.push_str(" and more");
+        crate::notes::save(&v, &b).unwrap();
+        assert!(history_texts(&v, &n.path).is_empty());
+    }
+
+    #[test]
+    fn history_keeps_the_newest_25_versions_of_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        v.write("Notes/Many.md", "---\nid: m\n---\nstart").unwrap();
+        for i in 0..32 {
+            fs::write(v.abs("Notes/Many.md"), format!("---\nid: m\n---\noutside {i}")).unwrap();
+            v.write("Notes/Many.md", &format!("---\nid: m\n---\napp {i}")).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+        let kept = history_texts(&v, "Notes/Many.md");
+        assert!(kept.len() <= 25 && kept.len() >= 20, "kept {}", kept.len());
+        assert!(kept.iter().any(|t| t.contains("outside 31")), "the newest outside version is kept");
+    }
+
+    #[test]
+    fn a_damaged_index_is_rebuilt_when_the_vault_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let v = Vault::open(dir.path()).unwrap();
+            crate::notes::create(&v, "Kept", "permanent", "body", "").unwrap();
+        }
+        fs::write(dir.path().join(".commonplace/index.db"), vec![0xffu8; 4096]).unwrap();
+        let _ = fs::remove_file(dir.path().join(".commonplace/index.db-wal"));
+        let _ = fs::remove_file(dir.path().join(".commonplace/index.db-shm"));
+        let v = Vault::open(dir.path()).expect("a damaged index must not stop the vault opening");
+        let notes = crate::notes::list(&v, None, None).unwrap();
+        assert!(notes.iter().any(|n| n.title == "Kept"), "the note is back in the rebuilt index");
+        // the note files themselves were never touched
+        assert!(fs::read_to_string(dir.path().join("Notes/Kept.md")).unwrap().contains("body"));
+    }
+
+    #[test]
+    fn a_truncated_index_is_rebuilt_too() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let v = Vault::open(dir.path()).unwrap();
+            for i in 0..30 {
+                crate::notes::create(&v, &format!("Note {i}"), "permanent", &"text ".repeat(200), "").unwrap();
+            }
+        }
+        let db = dir.path().join(".commonplace/index.db");
+        let bytes = fs::read(&db).unwrap();
+        fs::write(&db, &bytes[..bytes.len() / 2]).unwrap();
+        let _ = fs::remove_file(dir.path().join(".commonplace/index.db-wal"));
+        let _ = fs::remove_file(dir.path().join(".commonplace/index.db-shm"));
+        let v = Vault::open(dir.path()).expect("a half-written index must not stop the vault opening");
+        assert_eq!(crate::notes::list(&v, None, None).unwrap().len(), 30);
+    }
 }

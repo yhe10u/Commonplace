@@ -245,7 +245,7 @@ pub fn set_checkin(v: &Vault, date: &str, habit: &str, value: Option<f64>, note:
     let d = parse_date(date)?;
     let rel = format!("Habits/_log/{:04}-{:02}.csv", d.year(), d.month());
     let mut rows: Vec<Checkin> = vec![];
-    if let Some(src) = v.read(&rel) {
+    if let Some(src) = v.load(&rel) {
         let mut rdr = csv::ReaderBuilder::new().flexible(true).trim(csv::Trim::All).from_reader(src.as_bytes());
         for r in rdr.records().flatten() {
             let (Some(dt), Some(h)) = (r.get(0), r.get(1)) else { continue };

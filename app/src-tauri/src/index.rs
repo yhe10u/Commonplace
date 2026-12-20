@@ -56,6 +56,19 @@ pub fn open(db_path: &Path) -> Result<Connection> {
 
 /// Folders that are never part of a vault's content even if a vault is created
 /// somewhere unusual (e.g. inside a code project): dependencies and build output.
+/// Delete the index files (the database and its write-ahead log), so the next `open` starts empty.
+pub fn reset_files(db_path: &Path) -> Result<()> {
+    for ext in ["", "-wal", "-shm", "-journal"] {
+        let p = PathBuf::from(format!("{}{ext}", db_path.display()));
+        match fs::remove_file(&p) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
+}
+
 pub const IGNORED_DIRS: [&str; 4] = ["node_modules", "target", "dist", "build"];
 
 /// A directory is a tool cache if it carries the standard CACHEDIR.TAG marker
