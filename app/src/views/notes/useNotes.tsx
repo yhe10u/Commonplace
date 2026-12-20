@@ -7,7 +7,7 @@ import { type ReaderApi } from "../../components/Reader";
 import { readerOn } from "../../lib/store";
 import { openMenu } from "../../components/ui";
 import { ask, askText } from "../../components/Dialog";
-import { openMode } from "../../lib/openMode";
+import { useOverlay } from "../../lib/openMode";
 import { emptyLogin, parseLogin } from "../../lib/logins";
 import { ensureUnlocked, hideTitles, lockInfo, requestSoloLock } from "../../components/LockUI";
 import { FILTERS, layout, newNote } from "./model";
@@ -85,11 +85,8 @@ export function useNotes() {
   createEffect(on(() => `${lockInfo().unlocked}:${lockInfo().soloOpen}`, () => { const p = note()?.path; if (p) load(p); }, { defer: true }));
   const [changingPw, setChangingPw] = createSignal(false);
   // a note opened as a centered window or full screen floats over the list
-  const overlay = () => openMode() !== "side" && !!note();
   const closeNote = async () => { await flush(); setRoute({ ...route(), note: undefined }); };
-  const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && overlay() && !document.querySelector(".modal, .ctx")) closeNote(); };
-  window.addEventListener("keydown", onEsc);
-  onCleanup(() => window.removeEventListener("keydown", onEsc));
+  const overlay = useOverlay(() => !!note(), closeNote);
   const lockThis = async () => {
     const n = note();
     if (!n || !(await ensureUnlocked())) return;
@@ -254,7 +251,7 @@ export function useNotes() {
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));
   const hl = (s: string) => s.split(/(«[^»]*»)/).map((part) => (part.startsWith("«") ? <span class="hl">{part.slice(1, -1)}</span> : part));
-  return { ...f, ...c, ...fo, filter, note, setNote, titleDraft, setTitleDraft, editorKey, setEditorKey, status, setStatus, tagDraft, setTagDraft, refs, reveal, flush, change, load, beforeLock, changingPw, setChangingPw, overlay, closeNote, onEsc, lockThis, lockSolo, removeLock, commitTitle, kindFilter, list, counts, templates, editing, setEditing, applyTemplate, templateMenu, newLogin, newMenu, isLogin, login, words, setKind, addTag, addCover, remove, continueThought, linkMention, openAny, onKey, hl, shown, showSide, wrap, Handle, Menu };
+  return { ...f, ...c, ...fo, filter, note, setNote, titleDraft, setTitleDraft, editorKey, setEditorKey, status, setStatus, tagDraft, setTagDraft, refs, reveal, flush, change, load, beforeLock, changingPw, setChangingPw, overlay, closeNote, lockThis, lockSolo, removeLock, commitTitle, kindFilter, list, counts, templates, editing, setEditing, applyTemplate, templateMenu, newLogin, newMenu, isLogin, login, words, setKind, addTag, addCover, remove, continueThought, linkMention, openAny, onKey, hl, shown, showSide, wrap, Handle, Menu };
 }
 
 export type NotesState = ReturnType<typeof useNotes>;

@@ -10,7 +10,7 @@ import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, ope
 import Editor from "../components/Editor";
 import { readerOn, setReaderOn } from "../lib/store";
 import { persistedJSON, persistedSet } from "../lib/persisted";
-import { OpenModeSwitch, openMode } from "../lib/openMode";
+import { OpenModeSwitch, openMode, OverlayBackdrop, OverlayClose, overlayClass, useOverlay } from "../lib/openMode";
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
 import TemplateEditor from "../components/TemplateEditor";
@@ -302,11 +302,8 @@ export default function Journal() {
   const nav = (n: number) => openJournal(addDays(date(), n));
   // as a centered window or full screen the entry opens when you pick one, and closes back to the list
   const [ovOpen, setOvOpen] = createSignal(!!route().date);
-  const overlay = () => openMode() !== "side" && ovOpen();
+  const overlay = useOverlay(ovOpen, () => setOvOpen(false));
   const pick = (d: string) => { setOvOpen(true); openJournal(d); };
-  const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && overlay() && !document.querySelector(".modal, .ctx")) setOvOpen(false); };
-  window.addEventListener("keydown", onEsc);
-  onCleanup(() => window.removeEventListener("keydown", onEsc));
 
   const onKey = (e: KeyboardEvent) => {
     if (!e.metaKey) return;
@@ -423,8 +420,8 @@ export default function Journal() {
         <Show when={openMode() !== "side"}>
           <div class="editor-col ov-hold"><Show when={!overlay()}><div class="empty" style={{ "margin-top": "40px" }}>Pick a day to open its entry.</div></Show></div>
         </Show>
-        <Show when={overlay()}><div class="rp-back" onClick={() => setOvOpen(false)} /></Show>
-        <div class={`editor-col ${openMode() !== "side" ? (overlay() ? `ov ov-${openMode()}` : "ov-off") : ""}`}>
+        <OverlayBackdrop show={overlay()} onClick={() => setOvOpen(false)} />
+        <div class={`editor-col ${overlayClass(overlay(), true)}`}>
           <Show when={entry()}>
             {(e) => (
               <div class="editor-inner">
@@ -433,7 +430,7 @@ export default function Journal() {
                   <Show when={e().date !== today()}><span class="faint" style={{ "text-transform": "none", "letter-spacing": 0, "font-weight": 400 }}>({relative(e().date)})</span></Show>
                   <ReadToggle class="spacer" />
                   <OpenModeSwitch />
-                  <Show when={overlay()}><button class="icon-btn" title="Close (Esc)" onClick={() => setOvOpen(false)}><G c="✕" /></button></Show>
+                  <OverlayClose show={overlay()} onClick={() => setOvOpen(false)} />
                   <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
                     { label: "Show file in Finder", icon: "📁", action: () => e().exists ? api.reveal(e().path) : toast("Not saved yet") },
                     { label: "Copy link to this day", icon: "⧉", action: () => navigator.clipboard.writeText(`[[${e().date}]]`) },
