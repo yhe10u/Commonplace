@@ -1,16 +1,17 @@
 // Markdown editor: CodeMirror 6 with styled headings, [[wikilinks]] (⌘-click to
 // follow, autocomplete after `[[`) and clickable task checkboxes.
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
-import { EditorState, RangeSetBuilder, StateField, type Range } from "@codemirror/state";
+import { EditorState, RangeSetBuilder, StateEffect, StateField, type Range } from "@codemirror/state";
 import {
   Decoration, type DecorationSet, EditorView, keymap, MatchDecorator, placeholder, ViewPlugin, type ViewUpdate, WidgetType,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
-import { HighlightStyle, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, indentUnit, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { autocompletion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { tags as t } from "@lezer/highlight";
 import { api } from "../lib/api";
+import { BULLET_STYLES, bulletStyle, glyphFor, setBulletStyle } from "../lib/bullets";
 import { toast } from "../lib/store";
 import { openMenu } from "./ui";
 import { sfx } from "../lib/sound";
@@ -99,6 +100,9 @@ function Toolbar(p: { view: () => EditorView | undefined; block: Block; marks: S
   const styleMenu = (e: MouseEvent) => openMenu(e, BLOCKS.map((b) => ({
     label: `${b.label}${b.keys ? `   ${b.keys}` : ""}`, icon: p.block === b.id ? "✓" : " ", action: () => { const v = p.view(); if (v) setBlock(v, b.id); },
   })));
+  const bulletMenu = (e: MouseEvent) => openMenu(e, BULLET_STYLES.map((s) => ({
+    label: `${s.glyphs[0]}  ${s.label}`, icon: bulletStyle() === s.id ? "✓" : " ", action: () => setBulletStyle(s.id),
+  })));
   const insertMenu = (e: MouseEvent) => openMenu(e, [
     { label: "Link to a page   [[", icon: "⟦", action: () => { const v = p.view(); if (v) insertWikilink(v); } },
     { label: "Web link", icon: "↗", action: () => { const v = p.view(); if (v) insertLink(v); } },
@@ -124,6 +128,7 @@ function Toolbar(p: { view: () => EditorView | undefined; block: Block; marks: S
       <B title="Inline code (⌘E)" on={p.marks.has("`")} act={(v) => toggleMark(v, "`")}><Code size={S} /></B>
       <i class="tb-sep" />
       <B title="Bulleted list (⇧⌘8)" on={p.block === "bullet"} act={(v) => setBlock(v, "bullet")}><List size={S} /></B>
+      <button class="tb-style tb-bs" title="Bullet style" onMouseDown={keep} onClick={bulletMenu}><ChevronDown size={12} /></button>
       <B title="Numbered list (⇧⌘7)" on={p.block === "number"} act={(v) => setBlock(v, "number")}><ListOrdered size={S} /></B>
       <B title="Checklist (⇧⌘9)" on={p.block === "task"} act={(v) => setBlock(v, "task")}><ListTodo size={S} /></B>
       <B title="Quote" on={p.block === "quote"} act={(v) => setBlock(v, "quote")}><TextQuote size={S} /></B>
@@ -138,6 +143,47 @@ function Toolbar(p: { view: () => EditorView | undefined; block: Block; marks: S
     </div>
   );
 }
+
+// ---------- bullet styles ----------
+// A list marker (-, * or +) is drawn as the chosen glyph, by nesting level. The text stays `-`.
+const refreshBullets = StateEffect.define<null>();
+class BulletWidget extends WidgetType {
+  constructor(readonly glyph: string) { super(); }
+  eq(o: BulletWidget) { return o.glyph === this.glyph; }
+  toDOM() { const el = document.createElement("span"); el.className = "cm-bullet"; el.textContent = this.glyph; return el; }
+}
+function bulletDecos(view: EditorView) {
+  const b = new RangeSetBuilder<Decoration>();
+  if (bulletStyle() === "raw") return b.finish();
+  const doc = view.state.doc;
+  for (const { from, to } of view.visibleRanges) {
+    syntaxTree(view.state).iterate({
+      from, to,
+      enter(n) {
+        if (n.name !== "ListMark") return;
+        const mark = doc.sliceString(n.from, n.to);
+        if (!/^[-*+]$/.test(mark)) return;
+        if (/^ \[[ xX]\]/.test(doc.sliceString(n.to, n.to + 4))) return; // a checklist item keeps its checkbox
+        const line = doc.lineAt(n.from);
+        const lead = /^[\t ]*/.exec(line.text)![0];
+        const tabs = (lead.match(/\t/g) ?? []).length, spaces = lead.length - tabs;
+        const depth = tabs + (spaces >= 4 ? Math.floor(spaces / 4) : Math.floor(spaces / 2));
+        b.add(n.from, n.to, Decoration.replace({ widget: new BulletWidget(glyphFor(depth)) }));
+      },
+    });
+  }
+  return b.finish();
+}
+const bullets = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) { this.decorations = bulletDecos(view); }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(refreshBullets)))) this.decorations = bulletDecos(u.view);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
 
 // ---------- task checkboxes ----------
 class TaskWidget extends WidgetType {
@@ -318,6 +364,7 @@ export default function Editor(p: EditorProps) {
     wikilinks,
     highlights,
     tasks,
+    bullets,
     embeds,
     blockIds,
     autocompletion({ override: [linkCompletions], icons: false }),
@@ -374,6 +421,9 @@ export default function Editor(p: EditorProps) {
   const makeState = (doc: string) => EditorState.create({ doc, extensions: extensions() });
   const copy = (t: string) => { navigator.clipboard.writeText(t); sfx("copy"); toast(`Copied ${t}. Paste it anywhere to link here.`); };
   followEmbed = (t) => p.onFollow(t);
+
+  // changing the bullet style redraws the bullets in the open note
+  createEffect(() => { bulletStyle(); view?.dispatch({ effects: refreshBullets.of(null) }); });
 
   onMount(() => {
     view = new EditorView({ state: makeState(p.value), parent: host });
