@@ -1261,3 +1261,29 @@ li.task.done > span:last-child { color: var(--faint); text-decoration: line-thro
 .editor-col.ov-full { inset: 0; padding: 40px max(26px, calc((100vw - 880px) / 2)) 60px }
 .editor-col.ov .editor-inner { max-width: none }
 [data-skin="xp"] .editor-col.ov { border: 3px solid #0a46b6 }
+/* bullet styles */
+.cm-bullet { display: inline-block; width: 1.1em; text-align: center; color: var(--muted); font-family: var(--sans); cursor: text }
+.tb-bs { padding: 0 3px !important; margin-left: -4px; min-width: 0 }
+.opt-bl { color: var(--muted); letter-spacing: .15em; margin-right: 2px }
+.reader.bs-dot ul > li::marker { content: "•  " }
+.reader.bs-dot ul ul > li::marker { content: "◦  " }
+.reader.bs-dot ul ul ul > li::marker { content: "▪  " }
+.reader.bs-dash ul > li::marker { content: "–  " }
+.reader.bs-dash ul ul > li::marker { content: "–  " }
+.reader.bs-dash ul ul ul > li::marker { content: "–  " }
+.reader.bs-arrow ul > li::marker { content: "➤  " }
+.reader.bs-arrow ul ul > li::marker { content: "▸  " }
+.reader.bs-arrow ul ul ul > li::marker { content: "›  " }
+.reader.bs-diamond ul > li::marker { content: "◆  " }
+.reader.bs-diamond ul ul > li::marker { content: "◇  " }
+.reader.bs-diamond ul ul ul > li::marker { content: "▪  " }
+.reader.bs-star ul > li::marker { content: "✦  " }
+.reader.bs-star ul ul > li::marker { content: "✧  " }
+.reader.bs-star ul ul ul > li::marker { content: "·  " }
+.reader.bs-square ul > li::marker { content: "■  " }
+.reader.bs-square ul ul > li::marker { content: "□  " }
+.reader.bs-square ul ul ul > li::marker { content: "▪  " }
+.reader.bs-circle ul > li::marker { content: "●  " }
+.reader.bs-circle ul ul > li::marker { content: "○  " }
+.reader.bs-circle ul ul ul > li::marker { content: "◦  " }
+.reader[class*="bs-"] ul > li.task-list-item::marker, .reader[class*="bs-"] li:has(> input[type=checkbox])::marker { content: "" }

@@ -9,6 +9,7 @@ import { ask, askText } from "../components/Dialog";
 import { ChevronDown } from "lucide-solid";
 import { Counts } from "../components/Counts";
 import { LockSettings } from "../components/LockUI";
+import { BULLET_STYLES, bulletStyle, setBulletStyle } from "../lib/bullets";
 import Shortcuts from "../components/Shortcuts";
 import { getVersion } from "@tauri-apps/api/app";
 import { setSoundOn, soundOn } from "../lib/sound";
@@ -160,6 +161,18 @@ export default function Settings() {
                   {(t) => (
                     <button class={`opt ${skin() === t.id ? "on" : ""}`} title={t.desc} onClick={() => setSkin(t.id)}>
                       <span class="opt-sw">{SWATCH[t.id].slice(0, 3).map((c) => <i style={{ background: c }} />)}</span>{t.name}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+            <div class="look-row">
+              <span class="look-k">Bullets</span>
+              <div class="opt-list">
+                <For each={BULLET_STYLES}>
+                  {(b) => (
+                    <button class={`opt ${bulletStyle() === b.id ? "on" : ""}`} title={`Lists in journal and notes: ${b.glyphs.join(" ")}`} onClick={() => setBulletStyle(b.id)}>
+                      <span class="opt-bl">{b.glyphs.join(" ")}</span> {b.label}
                     </button>
                   )}
                 </For>

@@ -1,6 +1,7 @@
 // Reader view: a page shown as clean rendered text. Double-click (or press
 // Write) to go back to editing. Links work: [[page links]] open the page,
 // web links open in the browser, ![[embeds]] show the embedded text.
+import { bulletStyle } from "../lib/bullets";
 import { createEffect, createMemo, on, Show } from "solid-js";
 import { api } from "../lib/api";
 import { readingStats, renderMarkdown } from "../lib/reader";
@@ -67,7 +68,7 @@ export default function Reader(p: { value: string; onFollow: (target: string) =>
   const dbl = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("a, .rd-embed")) p.onEdit(); };
 
   return (
-    <article class={`reader rd-${readerSize()}`} onClick={click} onDblClick={dbl}>
+    <article class={`reader rd-${readerSize()} bs-${bulletStyle()}`} onClick={click} onDblClick={dbl}>
       <Show when={p.value.trim()} fallback={<p class="rd-empty faint">{p.empty ?? "Nothing written yet."} Press Write, or double-click, to start.</p>}>
         <div ref={box} class="rd-body" />
         <div class="rd-meta faint">{stats().words} words — {stats().minutes} min read</div>
