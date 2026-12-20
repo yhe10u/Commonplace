@@ -8,7 +8,7 @@ import { bump, fail, toast } from "../lib/store";
 import { persistedFlag, persistedNumber } from "../lib/persisted";
 import { Modal } from "./ui";
 
-export const [lockInfo, setLockInfo] = createSignal({ configured: false, unlocked: false, soloOpen: 0, bioAvailable: false, bioEnabled: false });
+export const [lockInfo, setLockInfo] = createSignal({ configured: false, unlocked: false, soloOpen: 0, bioAvailable: false, bioEnabled: false, damaged: false });
 export const refreshLock = async () => { try { setLockInfo(await api.lockStatus()); } catch { /* no vault yet */ } };
 
 export const AUTO_CHOICES = [1, 5, 15, 30];
@@ -349,6 +349,9 @@ export function LockSettings() {
       <p class="faint" style={{ margin: "0 0 12px", "font-size": "12.5px" }}>
         Lock a note from its ⋯ menu, with this password or one of its own. The text is encrypted; the title and tags stay readable. Locked notes are left out of search, the graph and what Claude can read.
       </p>
+      <Show when={lockInfo().damaged}>
+        <p class="rel-err" style={{ margin: "0 0 12px" }}>The lock file in this vault (.commonplace/keys.json) is damaged and has no good copy. Your locked notes are untouched. Restore keys.json from a backup of the vault; setting up again would make them permanently unreadable.</p>
+      </Show>
       <Show when={lockInfo().configured} fallback={<button class="btn pri" onClick={async () => { if (await requestSetup()) toast("Locked notes are ready. Lock a note from its ⋯ menu."); }}><Lock size={14} /> Set up locked notes</button>}>
         <div class="acts" style={{ "flex-wrap": "wrap" }}>
           <span class="lk-state">{lockInfo().unlocked ? <><LockOpen size={14} /> Unlocked</> : <><Lock size={14} /> Locked</>}</span>

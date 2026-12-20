@@ -14,6 +14,8 @@ pub struct InitInfo {
     config: Json,
     vault: Option<VaultInfo>,
     default_vault_path: String,
+    /// Why the remembered vault could not be opened, when it could not.
+    vault_error: Option<String>,
 }
 
 pub(super) fn open_vault(app: &AppHandle, state: &AppState, path: &PathBuf, sample: bool, remember: bool) -> Res<VaultInfo> {
@@ -118,23 +120,31 @@ pub fn vault_close(state: State<AppState>) {
 pub fn app_init(app: AppHandle, state: State<AppState>) -> Res<InitInfo> {
     let config = vault::read_config(&app);
     let mut info = state.vault.read().unwrap().as_ref().map(|v| v.info());
+    let mut vault_error = None;
     // COMMONPLACE_VAULT=/path opens that vault for this run only (testing, a second vault)
     // without changing which vault the app remembers.
     if info.is_none() {
         if let Ok(p) = std::env::var("COMMONPLACE_VAULT") {
-            info = open_vault(&app, &state, &PathBuf::from(p), false, false).ok();
+            match open_vault(&app, &state, &PathBuf::from(&p), false, false) {
+                Ok(i) => info = Some(i),
+                Err(e) => vault_error = Some(format!("Could not open {p}: {e}")),
+            }
         }
     }
     if info.is_none() {
         if let Some(p) = config.get("lastVault").and_then(|p| p.as_str()) {
             let p = PathBuf::from(p);
             if crate::vault::is_vault(&p) {
-                info = open_vault(&app, &state, &p, false, true).ok();
+                match open_vault(&app, &state, &p, false, true) {
+                    Ok(i) => info = Some(i),
+                    // say why, instead of showing the start screen as if the vault were gone
+                    Err(e) => vault_error = Some(format!("Could not open “{}”: {e}", p.display())),
+                }
             }
         }
     }
     let home = std::env::var("HOME").unwrap_or_default();
-    Ok(InitInfo { config: vault::read_config(&app), vault: info, default_vault_path: format!("{home}/Documents/Commonplace Vault") })
+    Ok(InitInfo { config: vault::read_config(&app), vault: info, default_vault_path: format!("{home}/Documents/Commonplace Vault"), vault_error })
 }
 
 #[tauri::command]

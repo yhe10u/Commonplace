@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { sfx } from "./sound";
 
 export interface VaultInfo { path: string; name: string }
-export interface InitInfo { config: Record<string, any>; vault: VaultInfo | null; defaultVaultPath: string }
+export interface InitInfo { config: Record<string, any>; vault: VaultInfo | null; defaultVaultPath: string; vaultError?: string | null }
 
 export interface Entry {
   date: string; path: string; exists: boolean; title: string;
@@ -195,7 +195,7 @@ export const api = {
   noteFolderDelete: (folder: string) => invoke<void>("note_folder_delete", { folder }).then((r) => { sfx("delete"); return r; }),
   noteMove: (path: string, folder: string) => invoke<string>("note_move", { path, folder }),
   noteSave: (note: Note) => invoke<Note>("note_save", { note }),
-  lockStatus: () => invoke<{ configured: boolean; unlocked: boolean; soloOpen: number; bioAvailable: boolean; bioEnabled: boolean }>("lock_status"),
+  lockStatus: () => invoke<{ configured: boolean; unlocked: boolean; soloOpen: number; bioAvailable: boolean; bioEnabled: boolean; damaged: boolean }>("lock_status"),
   lockSetup: (password: string) => invoke<string>("lock_setup", { password }),
   lockUnlock: (password: string) => invoke<void>("lock_unlock", { password }),
   lockUnlockRecovery: (phrase: string) => invoke<void>("lock_unlock_recovery", { phrase }),

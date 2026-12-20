@@ -21,6 +21,8 @@ static SOLO: Mutex<Vec<(String, Key)>> = Mutex::new(Vec::new());
 static FAILS: Mutex<(u32, Option<Instant>)> = Mutex::new((0, None));
 
 const KEYS_FILE: &str = "keys.json";
+/// A copy of the last good lock file, so one damaged file never costs you every locked note.
+const KEYS_BACKUP: &str = "keys.json.bak";
 pub const MIN_PASSWORD: usize = 8;
 
 #[derive(Serialize, Debug)]
@@ -34,6 +36,8 @@ pub struct Status {
     pub bio_available: bool,
     /// Touch ID is turned on for the global lock.
     pub bio_enabled: bool,
+    /// The lock file is there but unreadable, and there is no good copy to restore.
+    pub damaged: bool,
 }
 
 fn master() -> Option<Key> {
@@ -44,21 +48,80 @@ fn set_master(k: Option<Key>) {
     *MASTER.lock().unwrap_or_else(|e| e.into_inner()) = k;
 }
 
-pub fn keystore(v: &Vault) -> Option<Keystore> {
-    v.read_json(KEYS_FILE).and_then(|j| serde_json::from_value(j).ok())
+enum KeyFile {
+    Missing,
+    Valid(Keystore),
+    Damaged,
 }
 
+fn read_keyfile(v: &Vault, name: &str) -> KeyFile {
+    match std::fs::read_to_string(v.root.join(crate::vault::META).join(name)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => KeyFile::Missing,
+        Err(_) => KeyFile::Damaged,
+        Ok(text) => match serde_json::from_str::<Keystore>(&text) {
+            Ok(k) => KeyFile::Valid(k),
+            Err(_) => KeyFile::Damaged,
+        },
+    }
+}
+
+/// The lock file. A damaged one is put back from its copy, when the copy is good.
+pub fn keystore(v: &Vault) -> Option<Keystore> {
+    match read_keyfile(v, KEYS_FILE) {
+        KeyFile::Valid(k) => {
+            // a lock file made before copies were kept gets its copy the first time it is seen good
+            let meta = v.root.join(crate::vault::META);
+            if !meta.join(KEYS_BACKUP).exists() {
+                let _ = std::fs::copy(meta.join(KEYS_FILE), meta.join(KEYS_BACKUP));
+            }
+            Some(k)
+        }
+        KeyFile::Missing => None,
+        KeyFile::Damaged => match read_keyfile(v, KEYS_BACKUP) {
+            KeyFile::Valid(k) => {
+                eprintln!("The lock file was damaged; restoring it from its copy");
+                if let Ok(json) = serde_json::to_value(&k) {
+                    let _ = v.write_json(KEYS_FILE, &json);
+                }
+                Some(k)
+            }
+            _ => None,
+        },
+    }
+}
+
+/// Write the lock file, read it back to be sure it is good, and keep a copy beside it.
 fn save_keystore(v: &Vault, ks: &Keystore) -> Result<()> {
-    v.write_json(KEYS_FILE, &serde_json::to_value(ks)?)
+    let meta = v.root.join(crate::vault::META);
+    let previous = std::fs::read(meta.join(KEYS_FILE)).ok();
+    v.write_json(KEYS_FILE, &serde_json::to_value(ks)?)?;
+    if !matches!(read_keyfile(v, KEYS_FILE), KeyFile::Valid(_)) {
+        // never leave a lock file that cannot be read again
+        if let Some(old) = previous {
+            let _ = std::fs::write(meta.join(KEYS_FILE), old);
+        }
+        bail!("Could not save the lock file, so nothing was changed. Check that the vault folder is writable and has free space.");
+    }
+    let _ = std::fs::copy(meta.join(KEYS_FILE), meta.join(KEYS_BACKUP));
+    Ok(())
+}
+
+/// Notes sealed under the global lock. Their keys live only in the lock file.
+fn global_locked_notes(v: &Vault) -> i64 {
+    v.db()
+        .query_row("SELECT COUNT(*) FROM files WHERE path LIKE 'Notes/%' AND fm LIKE '%\"locked\":\"global\"%'", [], |r| r.get(0))
+        .unwrap_or(0)
 }
 
 pub fn status(v: &Vault) -> Status {
+    let configured = keystore(v).is_some();
     Status {
-        configured: keystore(v).is_some(),
+        configured,
         unlocked: master().is_some(),
         solo_open: SOLO.lock().unwrap_or_else(|e| e.into_inner()).len(),
         bio_available: biometric::available(),
         bio_enabled: global_account(v).is_some_and(|a| biometric::enabled(&a)),
+        damaged: !configured && matches!(read_keyfile(v, KEYS_FILE), KeyFile::Damaged),
     }
 }
 
@@ -117,6 +180,14 @@ fn check_password(p: &str) -> Result<()> {
 pub fn setup(v: &Vault, password: &str, kdf: Kdf) -> Result<String> {
     if keystore(v).is_some() {
         bail!("Locked notes are already set up");
+    }
+    // Setting up again would replace the key file, and with it the keys to every note already locked.
+    if matches!(read_keyfile(v, KEYS_FILE), KeyFile::Damaged) {
+        bail!("The lock file in this vault (.commonplace/keys.json) is damaged, and there is no good copy of it. Nothing was changed. Restore keys.json from a backup of the vault; setting up again would make your locked notes permanently unreadable.");
+    }
+    let locked = global_locked_notes(v);
+    if locked > 0 {
+        bail!("{locked} note{} in this vault {} locked, but the lock file (.commonplace/keys.json) is missing. Nothing was changed. Restore it from a backup of the vault; setting up again would make {} permanently unreadable.", if locked == 1 { "" } else { "s" }, if locked == 1 { "is" } else { "are" }, if locked == 1 { "it" } else { "them" });
     }
     check_password(password)?;
     let (ks, phrase, key) = Keystore::create(password, kdf)?;
@@ -532,11 +603,17 @@ pub fn change_solo_password(v: &Vault, rel: &str, old: Option<&str>, new: &str, 
 /// Remove everything the index knew about a note's old plaintext: the "Thought this before" passages
 /// (stored as text) under any of its paths, then the write-ahead log, so nothing lingers in index.db.
 fn scrub_index(v: &Vault, paths: &[&str]) {
-    let db = v.db();
-    for p in paths {
-        let _ = db.execute("DELETE FROM ideas WHERE path = ?1", [p]); // the table only exists once that feature is on
+    {
+        let db = v.db();
+        for p in paths {
+            let _ = db.execute("DELETE FROM ideas WHERE path = ?1", [p]); // the table only exists once that feature is on
+        }
+        let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
     }
-    let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+    // earlier plain-text versions kept in the history must not outlive the lock either
+    for p in paths {
+        v.drop_history(p);
+    }
 }
 
 /// The unlocked keys are process-wide, so tests that use them take turns (shared with other modules' tests).
@@ -766,6 +843,100 @@ mod tests {
         // and nothing is left to read for meaning later: the indexed body is empty
         let body: String = v.db().query_row("SELECT body FROM files WHERE path=?1", [&path], |r| r.get(0)).unwrap();
         assert!(crate::ideas::passages(&body).is_empty());
+        lock();
+    }
+
+    #[test]
+    fn a_damaged_lock_file_is_restored_from_its_copy() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        let n = crate::notes::create(&v, "Secret", "permanent", "swordfish", "").unwrap();
+        setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
+        lock_note(&v, &n.path, false).unwrap();
+        lock();
+        // the lock file gets truncated (a sync tool, a crash, a manual edit)
+        std::fs::write(v.abs(".commonplace/keys.json"), "{ \"trunc").unwrap();
+        assert!(status(&v).configured, "restored from the copy kept beside it");
+        unlock(&v, "a long enough passphrase").unwrap();
+        assert!(crate::notes::get(&v, &n.path).unwrap().body.contains("swordfish"), "the locked note still opens");
+        lock();
+    }
+
+    #[test]
+    fn setup_never_replaces_a_damaged_lock_file() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        let n = crate::notes::create(&v, "Secret", "permanent", "swordfish", "").unwrap();
+        setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
+        lock_note(&v, &n.path, false).unwrap();
+        lock();
+        // damaged, and the copy is gone too
+        std::fs::write(v.abs(".commonplace/keys.json"), "{ \"trunc").unwrap();
+        std::fs::remove_file(v.abs(".commonplace/keys.json.bak")).unwrap();
+        let st = status(&v);
+        assert!(!st.configured && st.damaged, "reported as damaged");
+        let err = setup(&v, "another passphrase here", Kdf::FAST).unwrap_err().to_string();
+        assert!(err.contains("damaged"), "{err}");
+        // the damaged file is exactly as it was, so a restored copy can still be dropped in
+        assert_eq!(std::fs::read_to_string(v.abs(".commonplace/keys.json")).unwrap(), "{ \"trunc");
+    }
+
+    #[test]
+    fn setup_refuses_when_notes_are_locked_but_the_lock_file_is_missing() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        let n = crate::notes::create(&v, "Secret", "permanent", "swordfish", "").unwrap();
+        setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
+        lock_note(&v, &n.path, false).unwrap();
+        lock();
+        std::fs::remove_file(v.abs(".commonplace/keys.json")).unwrap();
+        std::fs::remove_file(v.abs(".commonplace/keys.json.bak")).unwrap();
+        let err = setup(&v, "another passphrase here", Kdf::FAST).unwrap_err().to_string();
+        assert!(err.contains("1 note") && err.contains("missing"), "{err}");
+        assert!(!v.abs(".commonplace/keys.json").exists(), "nothing was written");
+    }
+
+    #[test]
+    fn an_older_lock_file_gets_its_copy_when_first_seen() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
+        std::fs::remove_file(v.abs(".commonplace/keys.json.bak")).unwrap(); // as a vault from before copies were kept
+        assert!(status(&v).configured);
+        assert!(v.abs(".commonplace/keys.json.bak").exists());
+        lock();
+    }
+
+    #[test]
+    fn a_first_setup_still_works_in_a_vault_without_locked_notes() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        crate::notes::create(&v, "Plain", "permanent", "nothing secret", "").unwrap();
+        assert!(!status(&v).damaged);
+        setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
+        assert!(v.abs(".commonplace/keys.json.bak").exists(), "a copy is kept from the start");
+        lock();
+    }
+
+    #[test]
+    fn locking_a_note_removes_its_saved_plain_versions() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        let n = crate::notes::create(&v, "Router", "permanent", "password hunter2", "").unwrap();
+        let _ = crate::notes::get(&v, &n.path).unwrap();
+        // an outside edit then an app save leaves a plain version in the history
+        std::fs::write(v.abs(&n.path), std::fs::read_to_string(v.abs(&n.path)).unwrap().replace("hunter2", "hunter3")).unwrap();
+        v.write(&n.path, &std::fs::read_to_string(v.abs(&n.path)).unwrap().replace("hunter3", "hunter4")).unwrap();
+        assert!(v.abs(&format!(".commonplace/history/{}", n.path)).exists(), "a plain version was kept");
+        setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
+        lock_note(&v, &n.path, false).unwrap();
+        assert!(!v.abs(&format!(".commonplace/history/{}", n.path)).exists(), "locking removed the plain copies");
         lock();
     }
 }

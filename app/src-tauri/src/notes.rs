@@ -172,7 +172,7 @@ pub fn tags(v: &Vault) -> Result<Vec<(String, i64)>> {
 }
 
 pub fn get(v: &Vault, path: &str) -> Result<Note> {
-    let src = v.read(path).ok_or_else(|| anyhow!("Note not found: {path}"))?;
+    let src = v.load(path).ok_or_else(|| anyhow!("Note not found: {path}"))?;
     let doc = markdown::parse(&src);
     let fm = markdown::fm_to_json(&doc.fm);
     let updated = v.db().query_row("SELECT mtime FROM files WHERE path=?1", [path], |r| r.get(0)).unwrap_or(0);

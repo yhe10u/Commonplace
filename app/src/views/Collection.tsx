@@ -593,7 +593,12 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
     } catch (e) { fail(e); p.onClose(); }
   };
   createEffect(on(() => p.path, (path) => { if (path !== rec()?.path) load(path); }));
-  createEffect(on(externalChange, (c) => { const r = rec(); if (r && c.paths.includes(r.path) && !bodyDirty) load(r.path); }, { defer: true }));
+  createEffect(on(externalChange, (c) => {
+    const r = rec();
+    if (!r || !c.paths.includes(r.path)) return;
+    if (bodyDirty) return toast("This record changed on disk. Your unsaved notes were kept, and the other version is saved in the vault's history (.commonplace/history).");
+    load(r.path);
+  }, { defer: true }));
   // values changed elsewhere in the app (e.g. filled by Look up) → refresh fields, keep typed notes
   createEffect(on(dataVersion, async () => {
     const r = rec();

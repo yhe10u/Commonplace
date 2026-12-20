@@ -424,7 +424,7 @@ pub fn records(v: &Vault, id: &str) -> Result<Vec<Record>> {
 }
 
 pub fn record_get(v: &Vault, path: &str) -> Result<Record> {
-    let src = v.read(path).ok_or_else(|| anyhow!("Record not found: {path}"))?;
+    let src = v.load(path).ok_or_else(|| anyhow!("Record not found: {path}"))?;
     let doc = markdown::parse(&src);
     let module = v
         .registry()

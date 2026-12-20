@@ -126,7 +126,7 @@ export function useNotes() {
   createEffect(on(externalChange, (c) => {
     const n = note();
     if (!n || !c.paths.includes(n.path)) return;
-    if (dirty) return toast("This note changed on disk. Your unsaved edits were kept.");
+    if (dirty) return toast("This note changed on disk. Your unsaved edits were kept, and the other version is saved in the vault's history (.commonplace/history).");
     load(n.path);
   }, { defer: true }));
 
