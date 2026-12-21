@@ -86,6 +86,10 @@ export function useNotes() {
   const [changingPw, setChangingPw] = createSignal(false);
   // a note opened as a centered window or full screen floats over the list
   const closeNote = async () => { await flush(); setRoute({ ...route(), note: undefined }); };
+  // in a popup or full screen the list is out of reach, so the header steps to the neighbouring note
+  const at = () => (list() ?? []).findIndex((x) => x.path === note()?.path);
+  const hasStep = (d: number) => at() >= 0 && !!(list() ?? [])[at() + d];
+  const step = (d: number) => { const t = (list() ?? [])[at() + d]; if (t) openNote(t.path, filter()); };
   const overlay = useOverlay(() => !!note(), closeNote);
   const lockThis = async () => {
     const n = note();
@@ -251,7 +255,7 @@ export function useNotes() {
   onMount(() => window.addEventListener("keydown", onKey));
   onCleanup(() => window.removeEventListener("keydown", onKey));
   const hl = (s: string) => s.split(/(«[^»]*»)/).map((part) => (part.startsWith("«") ? <span class="hl">{part.slice(1, -1)}</span> : part));
-  return { ...f, ...c, ...fo, filter, note, setNote, titleDraft, setTitleDraft, editorKey, setEditorKey, status, setStatus, tagDraft, setTagDraft, refs, reveal, flush, change, load, beforeLock, changingPw, setChangingPw, overlay, closeNote, lockThis, lockSolo, removeLock, commitTitle, kindFilter, list, counts, templates, editing, setEditing, applyTemplate, templateMenu, newLogin, newMenu, isLogin, login, words, setKind, addTag, addCover, remove, continueThought, linkMention, openAny, onKey, hl, shown, showSide, wrap, Handle, Menu };
+  return { ...f, ...c, ...fo, filter, note, setNote, titleDraft, setTitleDraft, editorKey, setEditorKey, status, setStatus, tagDraft, setTagDraft, refs, reveal, flush, change, load, beforeLock, changingPw, setChangingPw, overlay, closeNote, hasStep, step, lockThis, lockSolo, removeLock, commitTitle, kindFilter, list, counts, templates, editing, setEditing, applyTemplate, templateMenu, newLogin, newMenu, isLogin, login, words, setKind, addTag, addCover, remove, continueThought, linkMention, openAny, onKey, hl, shown, showSide, wrap, Handle, Menu };
 }
 
 export type NotesState = ReturnType<typeof useNotes>;

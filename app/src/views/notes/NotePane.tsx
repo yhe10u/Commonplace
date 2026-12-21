@@ -1,5 +1,5 @@
 // The middle column: the open note's header, title, tags, text and footer, or the welcome page.
-import { For, Show } from "solid-js";
+import { createEffect, For, on, Show } from "solid-js";
 import { api, type NoteKind } from "../../lib/api";
 import { fail, followLink, toast } from "../../lib/store";
 import Editor from "../../components/Editor";
@@ -8,40 +8,42 @@ import { readerOn, setReaderOn } from "../../lib/store";
 import { kindColor } from "../../components/Graph";
 import { openMenu } from "../../components/ui";
 import { RecordCover } from "../../components/RecordCover";
-import { OpenModeSwitch, OverlayBackdrop, OverlayClose, overlayClass } from "../../lib/openMode";
+import { OpenModeSwitch, OverlayBackdrop, OverlayClose, overlayClass, OverlayTools } from "../../lib/openMode";
 import { LoginForm } from "../../components/LoginForm";
 import { composeLogin } from "../../lib/logins";
 import { ChangeSoloDialog, lockInfo, LockedNote, lockNow } from "../../components/LockUI";
 import { G } from "../../components/Icon";
-import { Folder } from "lucide-solid";
+import { ChevronDown, Folder } from "lucide-solid";
 import { KIND_LABEL, KIND_HELP, COVER_FIELD, newNote, folderOf } from "./model";
 import type { NotesState } from "./useNotes";
 import { NotesHome } from "./NotesHome";
 
 export function NotePane(p: { s: NotesState }) {
-  const { note, titleDraft, setTitleDraft, editorKey, status, tagDraft, setTagDraft, refs, change, load, changingPw, setChangingPw, overlay, closeNote, lockThis, lockSolo, removeLock, commitTitle, login, words, setKind, addTag, addCover, remove, continueThought, moveMenu } = p.s;
+  const { note, titleDraft, setTitleDraft, editorKey, status, tagDraft, setTagDraft, refs, change, load, changingPw, setChangingPw, overlay, closeNote, hasStep, step, lockThis, lockSolo, removeLock, commitTitle, login, words, setKind, addTag, addCover, remove, continueThought, moveMenu } = p.s;
+  // a different note starts at the top
+  let scroller: HTMLDivElement | undefined;
+  createEffect(on(() => note()?.path, () => { if (scroller) scroller.scrollTop = 0; }));
   return (
     <>
     <Show when={overlay()}>
       <div class="editor-col ov-hold"><NotesHome onNew={() => newNote()} /></div>
     </Show>
     <OverlayBackdrop show={overlay()} onClick={closeNote} />
-    <div class={`editor-col ${overlayClass(overlay())}`}>
+    <div class={`editor-col ${note() ? "pin" : ""} ${overlayClass(overlay())}`} role={overlay() ? "dialog" : undefined} aria-modal={overlay() ? "true" : undefined} aria-label={overlay() ? "Note" : undefined}>
       <Show when={note()} fallback={<NotesHome onNew={() => newNote()} />}>
         {(n) => (
           <div class="editor-inner">
             <div class="jdate">
-              <span class="kind-seg">
-                <Show when={n().kind === "login"}><button class="on" style={{ "--kc": kindColor("login") }} title={KIND_HELP.login}>Login</button></Show>
-                <For each={n().kind === "login" ? [] : (Object.keys(KIND_LABEL) as NoteKind[]).filter((k) => k !== "login")}>
-                  {(k) => <button class={n().kind === k ? "on" : ""} style={{ "--kc": kindColor(k) }} onClick={() => setKind(k)} title={KIND_HELP[k]}>{KIND_LABEL[k]}</button>}
-                </For>
-              </span>
+              <button class="nf-chip kind-chip" style={{ "--kc": kindColor(n().kind) }} title={KIND_HELP[n().kind]} disabled={n().kind === "login"}
+                onClick={(ev) => openMenu(ev, (Object.keys(KIND_LABEL) as NoteKind[]).filter((k) => k !== "login").map((k) => ({ label: KIND_LABEL[k], icon: n().kind === k ? "✓" : " ", action: () => setKind(k) })))}>
+                <i class="kdot" style={{ background: kindColor(n().kind) }} /> {KIND_LABEL[n().kind]} <Show when={n().kind !== "login"}><ChevronDown size={12} /></Show>
+              </button>
               <Show when={n().seq}><span class="seq" title="Sequence number">{n().seq}</span></Show>
               <button class="nf-chip" title="Move to another folder" onClick={(e) => moveMenu(e.clientX, e.clientY, n().path)}>
                 <Folder size={13} /> {folderOf(n().path).replace(/\//g, " / ") || "Top level"}
               </button>
               <ReadToggle class="spacer" />
+              <OverlayTools show={overlay()} prev={() => step(-1)} next={() => step(1)} canPrev={hasStep(-1)} canNext={hasStep(1)} prevTitle="Previous note" nextTitle="Next note" />
               <OpenModeSwitch />
               <OverlayClose show={overlay()} onClick={closeNote} />
               <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
@@ -66,6 +68,7 @@ export function NotePane(p: { s: NotesState }) {
                 { label: "Delete note", icon: "🗑", danger: true, action: remove },
               ])}><G c="⋯" /></button>
             </div>
+            <div class="ov-scroll" ref={scroller}>
             <Show when={n().cover}>
               <RecordCover field={COVER_FIELD} value={n().cover} onChange={(v) => change({ cover: v ?? "" }, true)} />
             </Show>
@@ -121,6 +124,9 @@ export function NotePane(p: { s: NotesState }) {
               placeholder="Write one idea in your own words. Type [[ to link another note, a day, or a habit. Right-click a paragraph to copy a link to it; ![[Note]] on its own line shows a note inline."
             />
             </div>
+            </Show>
+            </div>
+            <Show when={!(n().lock && !n().readable)}>
             <div class="jfoot">
               <span>{words()} words</span>
               <span>{status()}</span>
