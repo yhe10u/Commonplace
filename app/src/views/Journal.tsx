@@ -10,7 +10,7 @@ import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, ope
 import Editor from "../components/Editor";
 import { readerOn, setReaderOn } from "../lib/store";
 import { persistedJSON, persistedSet } from "../lib/persisted";
-import { OpenModeSwitch, openMode, OverlayBackdrop, OverlayClose, overlayClass, useOverlay } from "../lib/openMode";
+import { OpenModeSwitch, openMode, OverlayBackdrop, OverlayClose, overlayClass, OverlayTools, useOverlay } from "../lib/openMode";
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
 import TemplateEditor from "../components/TemplateEditor";
@@ -302,6 +302,9 @@ export default function Journal() {
   const nav = (n: number) => openJournal(addDays(date(), n));
   // as a centered window or full screen the entry opens when you pick one, and closes back to the list
   const [ovOpen, setOvOpen] = createSignal(!!route().date);
+  // a different day starts at the top
+  let scroller: HTMLDivElement | undefined;
+  createEffect(on(date, () => { if (scroller) scroller.scrollTop = 0; }));
   const overlay = useOverlay(ovOpen, () => setOvOpen(false));
   const pick = (d: string) => { setOvOpen(true); openJournal(d); };
 
@@ -421,7 +424,7 @@ export default function Journal() {
           <div class="editor-col ov-hold"><Show when={!overlay()}><div class="empty" style={{ "margin-top": "40px" }}>Pick a day to open its entry.</div></Show></div>
         </Show>
         <OverlayBackdrop show={overlay()} onClick={() => setOvOpen(false)} />
-        <div class={`editor-col ${overlayClass(overlay(), true)}`}>
+        <div class={`editor-col ${entry() ? "pin" : ""} ${overlayClass(overlay(), true)}`} role={overlay() ? "dialog" : undefined} aria-modal={overlay() ? "true" : undefined} aria-label={overlay() ? "Journal entry" : undefined}>
           <Show when={entry()}>
             {(e) => (
               <div class="editor-inner">
@@ -429,6 +432,7 @@ export default function Journal() {
                   {longDate(e().date)} — Week {isoWeek(e().date)}
                   <Show when={e().date !== today()}><span class="faint" style={{ "text-transform": "none", "letter-spacing": 0, "font-weight": 400 }}>({relative(e().date)})</span></Show>
                   <ReadToggle class="spacer" />
+                  <OverlayTools show={overlay()} prev={() => nav(-1)} next={() => nav(1)} prevTitle="Previous day" nextTitle="Next day" />
                   <OpenModeSwitch />
                   <OverlayClose show={overlay()} onClick={() => setOvOpen(false)} />
                   <button class="icon-btn" title="More" onClick={(ev) => openMenu(ev, [
@@ -438,6 +442,7 @@ export default function Journal() {
                     { label: "Delete entry", icon: "🗑", danger: true, action: remove },
                   ])}><G c="⋯" /></button>
                 </div>
+                <div class="ov-scroll" ref={scroller}>
                 <input class="title-input" placeholder="Give today a title…" value={e().title} onInput={(ev) => change({ title: ev.currentTarget.value })} />
                 <div class="props">
                   <span class="pk">🙂 Mood</span>
@@ -483,6 +488,7 @@ export default function Journal() {
                   placeholder="Write about your day. Type [[ to link a day or a habit."
                   ref={(a) => (editorApi = a)}
                 />
+                </div>
                 </div>
                 <div class="jfoot">
                   <span>{words()} words</span>
