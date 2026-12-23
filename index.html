@@ -128,7 +128,7 @@
       <div class="make-in">
         <div class="make-head">
           <h2 data-letter>What you can make</h2>
-          <p>Start from a template or build your own. See the same records as a table, a board or a gallery. Pick one to see the file behind it.</p>
+          <p>Start from a template or build your own. Look at the same records seven ways, and pick one to see the file behind it.</p>
         </div>
         <div class="bench">
           <div class="templates" id="templates" role="group" aria-label="Template"></div>
@@ -139,9 +139,13 @@
                 <button type="button" data-view="table" aria-pressed="true">Table</button>
                 <button type="button" data-view="board" aria-pressed="false">Board</button>
                 <button type="button" data-view="gallery" aria-pressed="false">Gallery</button>
+                <button type="button" data-view="list" aria-pressed="false">List</button>
+                <button type="button" data-view="calendar" aria-pressed="false">Calendar</button>
+                <button type="button" data-view="timeline" aria-pressed="false">Timeline</button>
+                <button type="button" data-view="chart" aria-pressed="false">Chart</button>
               </div>
             </div>
-            <div class="records" id="records" data-view="table"></div>
+            <div class="ruled" id="ruled" data-view="table"><div id="scaf"></div><div class="records" id="records" data-view="table"></div></div>
           </div>
           <div class="file" data-torn="card">
             <p class="file-name" id="fileName"></p>
