@@ -59,7 +59,7 @@ window.CP_PAPER = (() => {
       c.width = Math.ceil(long * k); c.height = Math.ceil((d + PAD) * k); c.style.width = `${long}px`; c.style.height = `${d + PAD}px`; c.style.left = `${-long / 2}px`; c.style.top = `${-PAD}px`; c.style.transformOrigin = `50% ${PAD}px`;
       x.scale(k, k); x.shadowColor = "rgba(0,5,5,.62)"; x.shadowBlur = 32 * k; x.shadowOffsetX = -4 * k; x.shadowOffsetY = -6 * k; x.fillStyle = COLORS[n][1]; x.fill(line(0, 300 + n)); x.shadowColor = "transparent";
       const p = line(4.5, 340 + n); x.fillStyle = COLORS[n][0]; x.fill(p);
-      if (grain.naturalWidth) { const g = x.createPattern(grain, "repeat"); g.setTransform(new DOMMatrix([0.86, 0.1, -0.1, 0.86, n * 200, 0])); x.globalAlpha = 0.55; x.fillStyle = g; x.fill(p); }
+      if (grain.complete && grain.naturalWidth) { const g = x.createPattern(grain, "repeat"); g.setTransform(new DOMMatrix([0.86, 0.1, -0.1, 0.86, n * 200, 0])); x.globalAlpha = 0.55; x.fillStyle = g; x.fill(p); }
     });
     painted = true; place(...pose);
   }

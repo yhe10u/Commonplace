@@ -8,10 +8,32 @@
   const om = window.OpenMograph, pages = window.CP_PAGES, { K, reduce, clock } = pages;
   const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
+  // ---------- real screens ----------
+  // A clip is fetched when its section is near and plays while its print is on the table.
+  // The still under it is the clip's last frame: it is all there is without motion, or if the clip can't play.
+  const plain = reduce || navigator.connection?.saveData || !CSS.supports("height", "1svh"), narrow = matchMedia("(max-width: 899px) and (min-height: 561px), (max-width: 899px) and (orientation: portrait)");
+  function shotOf(el) {
+    if (!el) return null;
+    const box = $(".screen", el), s = { el, on: false }; let v = null, again = 0, size = "";
+    s.near = () => {
+      const want = narrow.matches ? "-phone" : ""; if (plain || (v && size === want)) return;
+      v?.remove(); size = want; const n = v = document.createElement("video");
+      n.muted = true; n.playsInline = true; n.preload = "auto"; n.setAttribute("aria-hidden", "true"); n.tabIndex = -1; n.disablePictureInPicture = true;
+      n.addEventListener("playing", () => n.classList.add("going"));
+      n.addEventListener("ended", () => { again = setTimeout(() => s.on && n === v && n.play().catch(() => {}), 3200); }); // rest on the result, then once more
+      n.src = `assets/screens/${el.dataset.clip}${want}.mp4`; box.append(n); if (s.on) n.play().catch(() => {});
+    };
+    s.show = (on) => {
+      if (s.on === on) return; s.on = on; el.classList.toggle("on", on); pages.touch(); clearTimeout(again); if (on) s.near(); if (!v) return;
+      if (on) { v.currentTime = 0; v.play().catch(() => {}); } else v.pause();
+    };
+    return s;
+  }
+
   // ---------- scroll position -> arrangement ----------
   // Each section holds its arrangement while its text is pinned; the change
   // happens in the gap between one section and the next.
-  const stops = $$("[data-stop]").map((el) => ({ el, k: K[el.dataset.stop], copy: $(".copy, .hero-copy, .download-in", el), from: 0, to: 0 }));
+  const stops = $$("[data-stop]").map((el) => ({ el, k: K[el.dataset.stop], copy: $(".copy, .hero-copy, .download-in", el), from: 0, to: 0, shot: shotOf($(".shot", el)) }));
   const make = $("#make"), main = $("main"), story = { p: 0 };
   const nav = $(".nav"), links = $$(".nav nav a[href^='#']:not(.btn)");
   let V = innerHeight;
@@ -76,6 +98,10 @@
       if (s.a !== a) {
         const up = s.el.matches(".yours") ? 0 : 1 - Math.ceil(near * 5) / 5; // picked up off the table, or laid down on it
         s.a = a; s.copy.style.opacity = om.clamp01(a * 1.7); s.copy.style.transform = up ? `translateY(${-26 * up}px) rotate(${(-2.2 * up).toFixed(2)}deg)` : ""; s.copy.style.pointerEvents = a < 0.05 ? "none" : ""; s.copy.classList.toggle("on", a > 0.9 && !reduce);
+      }
+      if (s.shot) { // first the paper, then the app itself; the print is lifted off before the pages leave
+        const y = scrollY, end = Math.min(s.to, s.free) - V * 0.03; if (y > s.from - V * 1.6 && y < s.to) s.shot.near();
+        s.shot.show(Math.abs(p - s.k) < 0.12 && y > s.from + (end - s.from) * 0.34 && y < end);
       }
       if (a > 0.4 && s.draw) { s.draw.forEach((d) => d.play()); s.draw = null; }
     }

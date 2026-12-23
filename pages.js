@@ -460,10 +460,12 @@ window.CP_PAGES = (() => {
       const g = marks.habits, o = project(0, 0, 0), size = Math.max(11.5, Math.min(14, g.p * 0.78));
       ctx.globalAlpha = a;
       g.months.forEach(([m, x, y], i) => { if (!small || i % 2 === 0) text(m, o.x + x, o.y + y, `${size}px ${SERIF}`, rgb(SOFT)); });
-      text(`${small ? "" : "Read 20 minutes: "}${year < 1 ? g.sum[Math.floor(year * HI)] : g.done} days this year, ${year < 1 ? g.streak[Math.floor(year * HI)] : g.run} in a row`, o.x + g.x, o.y + g.y + (small ? Math.max(2, 20 - g.p * 1.2) - 5 : 10), `${small ? 14 : 17}px ${SERIF}`, rgb(PAPER));
+      if (!document.querySelector("#habits .shot.on")) // the print of the app would cut this line in half
+        text(`${small ? "" : "Read 20 minutes: "}${year < 1 ? g.sum[Math.floor(year * HI)] : g.done} days this year, ${year < 1 ? g.streak[Math.floor(year * HI)] : g.run} in a row`, o.x + g.x, o.y + g.y + (small ? Math.max(2, 20 - g.p * 1.2) - 5 : 10), `${small ? 14 : 17}px ${SERIF}`, rgb(PAPER));
       ctx.globalAlpha = 1;
     },
     collections(a) {
+      if (document.querySelector("#collections .shot.on")) return; // these too
       for (const [k, [name, n, x, y, z, first]] of marks.collections.entries()) {
         const s = small ? name.split(" ")[0] : `${n} ${name.toLowerCase()}`, size = small ? 12 : 15;
         if (k < 2) { // a back pile: its label steps aside while the pile in front is raised

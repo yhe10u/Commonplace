@@ -109,6 +109,19 @@ p, dd { text-wrap: pretty }
 .copy a, .doc a:not(.btn), .fine a { text-decoration: underline 1.5px var(--link); text-underline-offset: .2em }
 .copy a:hover, .fine a:hover, .doc a:not(.btn):hover { text-decoration-thickness: 3px }
 
+/* real screens: a print of the app, laid over the paper scene it belongs to */
+.step:has(.shot) { height: 330vh }
+.shot { --wash: rgba(243, 249, 248, .5); --face: #dcebe9; --lip: #fff; position: absolute; right: calc(var(--gut) * .4); top: max(52svh, 50svh + 37px); width: min(100vw - var(--gut) * 1.4 - min(34vw, 560px) - 28px, 1080px, (100svh - 190px) * 1.6); padding: 11px 11px 0; color: var(--ink); opacity: 0; transform: translateY(-50%) translate(22px, -46px) rotate(4deg) scale(1.05); transition: transform .4s steps(5), opacity .16s steps(2) }
+.shot.on { opacity: 1; transform: translateY(-50%) rotate(var(--lie, -.5deg)) }
+@supports not (height: 1svh) { html.js .shot { display: none } }
+.step:nth-of-type(even) .shot { --lie: .6deg }
+.shot:not(.papered) { background: var(--face) }
+.shot > .torn { filter: var(--lift) }
+.screen { position: relative; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 2px; background: #0d1a1a }
+.screen img, .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block }
+.screen video { opacity: 0 } .screen video.going { opacity: 1 }
+.shot figcaption { font-size: var(--t2); line-height: 1.3; padding: 10px 6px 12px }
+
 /* templates: a big sheet of pale paper laid over the table */
 .make { position: relative; z-index: 2; --face: var(--day); --lip: #fff; --wash: rgba(243, 249, 248, .62); margin: 10px 0; color: var(--ink); padding: clamp(124px, 17vh, 176px) var(--gut) clamp(96px, 13vh, 150px); min-height: 110vh }
 .make:not(.papered) { background: var(--day) }
@@ -241,6 +254,11 @@ dd { color: var(--muted); font-size: var(--t3); margin: 3px 0 18px }
   .hero .fine { margin-top: 14px }
   .step { height: 190vh }
   .pin { align-items: flex-start; padding-top: 55svh; padding-bottom: 20px }
+  .step:has(.shot) { height: 300vh }
+  .shot { --split: 55svh; right: calc(var(--gut) - 8px); left: calc(var(--gut) - 8px); width: auto; max-width: 560px; margin: 0 auto; top: 74px; height: calc(var(--split) - 100px); display: flex; flex-direction: column; padding: 8px 8px 0; transform: translate(14px, -34px) rotate(3deg) scale(1.04) }
+  .shot.on { transform: rotate(var(--lie, -.5deg)) }
+  .screen { flex: 1; aspect-ratio: auto; min-height: 0 } .screen img, .screen video { object-position: 50% 30% }
+  .shot figcaption { font-size: 15px; padding: 6px 4px 8px }
   .copy { width: 100%; max-width: 560px }
   .copy > p { margin-top: 12px; max-width: none }
   .copy .story { font-size: clamp(20px, 5.6vw, 27px); line-height: 1.42; max-width: none }
@@ -282,7 +300,7 @@ dd { color: var(--muted); font-size: var(--t3); margin: 3px 0 18px }
 @media (max-width: 899px) { .btn.big { padding-inline: 18px; max-width: 100% } }
 @media (max-width: 359px) { .btn.big { font-size: 18px } }
 @media (max-width: 899px) and (max-height: 720px) {
-  .pin { padding-top: 50svh } .copy > .tab { display: none }
+  .pin { padding-top: 50svh } .copy > .tab { display: none } .shot { --split: 50svh }
   .about .pin { padding-top: 44svh } .about .copy > p { font-size: 16px; line-height: 1.5 }
   .download h2 { font-size: 34px } .btn.big { min-height: 50px; padding: 10px 24px } .download-in > .btn { margin: 14px 0 12px } .download-in { padding-bottom: 20px }
 }
@@ -298,6 +316,9 @@ dd { color: var(--muted); font-size: var(--t3); margin: 3px 0 18px }
   .copy { width: 38vw }
   .about .pin { padding-top: 66px } .about .copy > p { line-height: 1.38; margin-top: 9px }
   .copy .story { font-size: 18px }
+  .shot, .shot.on { left: auto; right: calc(var(--gut) * .4); top: calc(50svh + 30px); height: auto; margin: 0; max-width: none; width: min(100vw - var(--gut) * 1.4 - 38vw - 16px, (100svh - 126px) * 1.6); display: block }
+  .shot { transform: translateY(-50%) translate(14px, -34px) rotate(3deg) } .shot.on { transform: translateY(-50%) rotate(var(--lie, -.5deg)) }
+  .screen { aspect-ratio: 16 / 10 } .shot figcaption { font-size: 14px; padding: 5px 4px 7px }
   .yours .pin { padding: 80px var(--gut) 20px }
   .yours .copy { width: 38vw; padding: 0 } .yours .copy > .torn { display: none }
 }
@@ -318,15 +339,17 @@ dd { color: var(--muted); font-size: var(--t3); margin: 3px 0 18px }
   .step .pin, .yours .pin { position: static; height: auto; min-height: 0; padding: 40px var(--gut) }
   .hero { padding-top: 80px }
   .copy, .yours .copy, .hero-copy { width: 100% }
+  .step:has(.shot) { height: auto } .step .pin { display: block } .shot, .shot.on { position: relative; inset: auto; opacity: 1; transform: none; width: 100%; max-width: 900px; height: auto; margin: 24px 0 0; display: block } .screen { aspect-ratio: 16 / 10 }
   .copy, .hero-copy, .download-in { opacity: 1 !important; transform: none !important; pointer-events: auto !important }
 }
 
 /* without scripts the page is plain text on the brand colour */
 html:not(.js) #pages, html:not(.js) #table, html:not(.js) .torn, html:not(.js) .bench { display: none }
-html:not(.js) .btn, html:not(.js) .make, html:not(.js) .doc-main { background: var(--face) } html:not(.js) .copy > .tab { background: var(--tab) }
+html:not(.js) .btn, html:not(.js) .make, html:not(.js) .doc-main, html:not(.js) .shot { background: var(--face) } html:not(.js) .copy > .tab { background: var(--tab) }
 html:not(.js) .nav { position: absolute } html:not(.js) .about main { padding-top: 56px }
 html:not(.js) .step, html:not(.js) .download { height: auto; min-height: 0 }
 html:not(.js) .step .pin { position: static; height: auto; min-height: 0; padding: 40px var(--gut) }
+html:not(.js) .step .pin { display: block } html:not(.js) .shot { position: static; opacity: 1; transform: none; width: 100%; max-width: 900px; height: auto; margin: 24px 0 0; display: block } html:not(.js) .screen { aspect-ratio: 16 / 10 }
 html:not(.js) h1, html:not(.js) h2 { font-size: 44px; line-height: 1.15 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -344,7 +367,7 @@ html:not(.js) h1, html:not(.js) h2 { font-size: 44px; line-height: 1.15 }
 @media print {
   :root { --text: #111; --muted: #333; --faint: #555; --bg: #fff; --line: #bbb }
   html, body { background: #fff }
-  #pages, #table, .torn, .copy > .tab, .nav, .skip, .bench, .sheet { display: none !important }
+  #pages, #table, .torn, .copy > .tab, .nav, .skip, .bench, .sheet, .shot { display: none !important }
   .step, .hero, .download, .yours { height: auto !important; min-height: 0 !important }
   .pin, .doc-side { position: static !important; height: auto !important; min-height: 0 !important; padding: 12px 0 !important }
   .copy, .hero-copy, .download-in, .lede, .ctas, .fine, #story * { opacity: 1 !important; transform: none !important; width: auto !important; max-width: none !important; background: none !important }
