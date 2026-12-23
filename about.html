@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About Commonplace</title>
+  <meta name="description" content="Where commonplace books come from, and why this one is a folder of plain files.">
+  <meta name="theme-color" content="#0e1b1b">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="assets/table.webp" as="image">
+  <script>
+    document.documentElement.classList.add("js");
+    // if anything fails to load, fall back to the plain page
+    addEventListener("error", (e) => { if (e.target === window ? !window.CP_READY : e.target.tagName === "SCRIPT") document.documentElement.classList.remove("js"); }, true);
+  </script>
+</head>
+<body class="about" data-scenes="book collections notes files mark">
+  <a class="skip" href="#open">Skip the animation</a>
+  <canvas id="pages" aria-hidden="true"></canvas>
+
+  <header class="nav past" data-torn="bar b">
+    <a class="brand" href="index.html" aria-label="Commonplace, home"><img src="assets/lockup-light.svg" alt="" width="184" height="26"><img src="assets/lockup-ink.svg" alt="" width="184" height="26"></a>
+    <nav aria-label="Main">
+      <a href="index.html#journal">Tour</a>
+      <a href="index.html#make">Templates</a>
+      <a href="about.html" aria-current="page">About</a>
+      <a href="https://github.com/yhe10u/Commonplace">GitHub</a>
+      <a class="btn sm" href="index.html#download">Download</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="step" id="old" data-stop="book">
+      <div class="pin"><div class="copy">
+        <h1 data-letter>A very old kind of notebook</h1>
+        <p>For centuries, readers kept commonplace books: notebooks for the quotes, ideas, recipes and lists worth holding on to. In the early 1500s, teachers such as Erasmus and Vives told their students to read with one at hand.</p>
+        <p>The name comes from the Latin <i lang="la">locus communis</i>, a common place.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="headings" data-stop="collections">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>Everything under a heading</h2>
+        <p>What made them useful was the sorting. Each page had a heading, so a thought could be found again. John Locke published <a href="https://publicdomainreview.org/collection/john-lockes-method-for-common-place-books-1685">an index for his</a> that fits on two pages.</p>
+        <p>In Commonplace, collections, tags and search do that job.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="cards" data-stop="notes">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>Cards that point to cards</h2>
+        <p>The sociologist Niklas Luhmann kept <a href="https://www.uni-bielefeld.de/fakultaeten/soziologie/forschung/luhmann-archiv/">about 90,000 notes</a> in a slip box. Each card had its own number, and cards pointed to each other.</p>
+        <p>Commonplace borrows from that. Notes link by name, show what links back, and can carry a number like <code>1a2</code>.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="why" data-stop="files">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>Why it's a folder</h2>
+        <p>Old notebooks still open. So Commonplace keeps what you write in ordinary files in a folder you choose, mostly Markdown, with habit check-ins as CSV.</p>
+        <p>If you stop using the app, you keep everything, and any text editor can read it.</p>
+      </div></div>
+    </section>
+
+    <section class="download" id="open" data-stop="mark">
+      <div class="download-in">
+        <h2 data-letter>Made in the open</h2>
+        <div class="ctas">
+          <a class="btn big" href="https://github.com/yhe10u/Commonplace">See the code on GitHub</a>
+          <a class="btn big ghost" href="index.html#download">Download for Mac</a>
+        </div>
+        <p>Commonplace is free software made by yhe10u, built with Tauri and SolidJS.</p>
+        <p class="fine">Found a problem or have an idea? <a href="https://github.com/yhe10u/Commonplace/issues">Open an issue</a>.</p>
+      </div>
+      <footer class="foot">
+      <p>Free and open source, under the GPL.</p>
+      <nav aria-label="Footer"><a href="about.html" aria-current="page">About</a><a href="privacy.html">Privacy</a><a href="https://github.com/yhe10u/Commonplace">GitHub</a><a href="https://github.com/yhe10u/Commonplace/releases">Releases</a></nav>
+    </footer>
+    </section>
+  </main>
+
+  <script src="vendor/open-mograph.min.js"></script>
+  <script src="vendor/anime.min.js"></script>
+  <script src="paper.js"></script>
+  <script src="lettering.js"></script>
+  <script src="graph.js"></script>
+  <script src="pages.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

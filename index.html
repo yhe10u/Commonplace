@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commonplace: a commonplace book for your whole life</title>
+  <meta name="description" content="Journal, habits, linked notes, collections and calendar in one private folder of plain Markdown files on your Mac.">
+  <meta name="theme-color" content="#0e1b1b">
+  <meta property="og:title" content="Commonplace">
+  <meta property="og:description" content="A commonplace book for your whole life. Free and open source, for Mac.">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="assets/table.webp" as="image">
+  <script>
+    document.documentElement.classList.add("js");
+    // if anything fails to load, fall back to the plain page
+    addEventListener("error", (e) => { if (e.target === window ? !window.CP_READY : e.target.tagName === "SCRIPT") document.documentElement.classList.remove("js"); }, true);
+  </script>
+</head>
+<body>
+  <a class="skip" href="#make">Skip the animation</a>
+  <canvas id="pages" aria-hidden="true"></canvas>
+
+  <header class="nav" data-torn="bar b">
+    <a class="brand" href="#top" aria-label="Commonplace, back to top"><img src="assets/lockup-light.svg" alt="" width="184" height="26"><img src="assets/lockup-ink.svg" alt="" width="184" height="26"></a>
+    <nav aria-label="Main">
+      <a href="#journal">Tour</a>
+      <a href="#make">Templates</a>
+      <a href="about.html">About</a>
+      <a href="https://github.com/yhe10u/Commonplace">GitHub</a>
+      <a class="btn sm" href="#download">Download</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero" data-stop="wheel">
+      <div class="hero-copy">
+        <h1 data-letter>A commonplace book for your whole life</h1>
+        <p class="lede">Journal, habits, linked notes, your own collections and a calendar, kept together in one private folder of plain Markdown files on your Mac.</p>
+        <div class="ctas">
+          <a class="btn" href="#download">Download for Mac</a>
+          <a class="btn ghost" href="#book">Follow the pink page</a>
+        </div>
+        <p class="fine">Free and open source. For Apple silicon Macs, macOS 11 or later.</p>
+        <p class="fine quick"><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="https://github.com/yhe10u/Commonplace">GitHub</a></p>
+      </div>
+    </section>
+
+    <section class="step" id="book" data-stop="book">
+      <div class="pin"><div class="copy">
+        <p class="story" id="story">For centuries, thinkers kept commonplace books: one notebook for quotes, ideas, lists and the links between them. Commonplace is that notebook, rebuilt for the way you live now.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="journal" data-stop="journal">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>One page a day</h2>
+        <p class="tab" data-torn="tab">Journal</p>
+        <p>Every day gets its own page in the journal, with mood, energy, tags and templates. When you don’t know how to start, there’s a prompt.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="habits" data-stop="habits">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>Watch the days add up</h2>
+        <p class="tab" data-torn="tab">Habits</p>
+        <p>Set habits for every day, some days or a number of times a week. Check them off, count them up, and see your streaks and your whole year at once.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="notes" data-stop="notes">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>Ideas that find each other</h2>
+        <p class="tab" data-torn="tab">Linked notes</p>
+        <p>Link notes and entries with <code>[[double brackets]]</code>. Turn on “Thought this before” and Commonplace also shows where you had a similar idea, even months ago and in different words. The matching runs on your Mac.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="collections" data-stop="collections">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>Keep track of anything</h2>
+        <p class="tab" data-torn="tab">Collections</p>
+        <p>Books, people, recipes, workouts, money. Make a collection, give it the fields you want, and every record becomes a page you can link to.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="calendar" data-stop="calendar">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>The year on one wall</h2>
+        <p class="tab" data-torn="tab">Calendar</p>
+        <p>See a year, a month, a week or a day. Drag to block out time, keep your to‑do list alongside, sync with Google Calendar, or follow a read-only iCal feed.</p>
+      </div></div>
+    </section>
+
+    <section class="step" id="home" data-stop="home">
+      <div class="pin"><div class="copy">
+        <h2 data-letter>A front page you arrange</h2>
+        <p class="tab" data-torn="tab">Home</p>
+        <p>Home is a grid of widgets: today’s habits, charts, to‑dos, a journal prompt, your apps. Move them where you like, or start from a ready-made layout.</p>
+      </div></div>
+    </section>
+
+    <section class="make" id="make" data-torn="page tb">
+      <div class="make-in">
+        <div class="make-head">
+          <h2 data-letter>What you can make</h2>
+          <p>Start from a template or build your own. See the same records as a table, a board or a gallery. Pick one to see the file behind it.</p>
+        </div>
+        <div class="bench">
+          <div class="templates" id="templates" role="group" aria-label="Template"></div>
+          <div class="records-wrap">
+            <div class="records-bar">
+              <p id="summary" aria-live="polite"></p>
+              <div class="seg" id="views" role="group" aria-label="View">
+                <button type="button" data-view="table" aria-pressed="true">Table</button>
+                <button type="button" data-view="board" aria-pressed="false">Board</button>
+                <button type="button" data-view="gallery" aria-pressed="false">Gallery</button>
+              </div>
+            </div>
+            <div class="records" id="records" data-view="table"></div>
+          </div>
+          <div class="file" data-torn="card">
+            <p class="file-name" id="fileName"></p>
+            <pre id="fileBody" role="region" tabindex="0" aria-label="The record's Markdown file"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="step yours" id="yours" data-stop="files">
+      <div class="pin"><div class="copy" data-torn="page tb">
+        <h2 data-letter>It's only files</h2>
+        <p class="tab" data-torn="tab">Your vault</p>
+        <p>Your vault is a folder you choose. Open it in Obsidian or any text editor and it still makes sense, with or without Commonplace.</p>
+        <dl>
+          <dt>No account, no server</dt>
+          <dd>Your writing is saved on your Mac. Commonplace goes online only for things you add or turn on, such as a book search or a synced calendar. <a href="privacy.html">See the full list</a>.</dd>
+          <dt>Edit anywhere</dt>
+          <dd>Change a file in another app and Commonplace picks it up. The search index can be rebuilt from your files at any time.</dd>
+          <dt>One-click backup</dt>
+          <dd>Zip your vault whenever you like, or keep it in a folder you already back up.</dd>
+        </dl>
+      </div></div>
+    </section>
+
+    <section class="download" id="download" data-stop="mark">
+      <div class="download-in">
+        <h2 data-letter>Start your commonplace book</h2>
+        <a class="btn big" href="https://github.com/yhe10u/Commonplace/releases/download/v0.1.1/Commonplace_0.1.1_aarch64.dmg">Download Commonplace 0.1.1</a>
+        <p>For Macs with Apple silicon (M1 or newer), macOS 11 or later.</p>
+        <p class="fine">The first time you open it, macOS asks you to confirm in <span class="path">System Settings &gt; Privacy &amp; Security &gt; Open Anyway</span>.</p>
+      </div>
+      <footer class="foot">
+      <p>Free and open source, under the GPL.</p>
+      <nav aria-label="Footer"><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="https://github.com/yhe10u/Commonplace">GitHub</a><a href="https://github.com/yhe10u/Commonplace/releases">Releases</a></nav>
+    </footer>
+    </section>
+  </main>
+
+  <script src="vendor/open-mograph.min.js"></script>
+  <script src="vendor/anime.min.js"></script>
+  <script src="paper.js"></script>
+  <script src="lettering.js"></script>
+  <script src="graph.js"></script>
+  <script src="pages.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

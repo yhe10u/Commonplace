@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy: Commonplace</title>
+  <meta name="description" content="What Commonplace keeps on your Mac, when it goes online, and what is sent.">
+  <meta name="theme-color" content="#0e1b1b">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="assets/table.webp" as="image">
+  <script>
+    document.documentElement.classList.add("js");
+    // if anything fails to load, fall back to the plain page
+    addEventListener("error", (e) => { if (e.target === window ? !window.CP_READY : e.target.tagName === "SCRIPT") document.documentElement.classList.remove("js"); }, true);
+  </script>
+</head>
+<body>
+  <a class="skip" href="#text">Skip to the text</a>
+
+  <header class="nav solid doc-nav" data-torn="bar b">
+    <a class="brand" href="index.html" aria-label="Commonplace, home"><img src="assets/lockup-light.svg" alt="" width="184" height="26"><img src="assets/lockup-ink.svg" alt="" width="184" height="26"></a>
+    <nav aria-label="Main">
+      <a href="index.html#journal">Tour</a>
+      <a href="index.html#make">Templates</a>
+      <a href="about.html">About</a>
+      <a href="https://github.com/yhe10u/Commonplace">GitHub</a>
+      <a class="btn sm" href="index.html#download">Download</a>
+    </nav>
+  </header>
+
+  <main class="doc" id="top">
+    <div class="doc-side">
+      <h1 data-letter>Privacy</h1>
+      <p>For Commonplace 0.1.1. Last updated December 23, 2026.</p>
+      <div class="sheet" data-torn="card" aria-hidden="true"><svg viewBox="0 0 132 172"><path style="--l:0" pathLength="100" d="M18 30H72"/><path style="--l:1" pathLength="100" d="M18 48H112"/><path style="--l:2" pathLength="100" d="M18 66H106"/><path style="--l:3" pathLength="100" d="M18 84H114"/><path style="--l:4" pathLength="100" d="M18 102H100"/><path style="--l:5" pathLength="100" d="M18 120H110"/><path style="--l:6" pathLength="100" d="M18 138H66"/></svg></div>
+    </div>
+
+    <div class="doc-main" id="text" data-torn="page">
+      <p class="story">What you write is saved in a folder on your Mac. Commonplace has no account, no analytics and no server of its own. A few features use the internet, and they are all listed here.</p>
+
+      <h2>What is kept on your Mac</h2>
+      <ul>
+        <li><b>Your vault.</b> Everything you write is saved as ordinary files in the folder you choose. The files are not encrypted, so anyone who can use your Mac account can read them. The suggested place is your Documents folder. If your Mac syncs Documents to iCloud, or you choose a folder in iCloud Drive, Dropbox or a similar service, that service has a copy too.</li>
+        <li><b>A hidden folder inside the vault,</b> called <code>.commonplace</code>. It holds a search index with a copy of your text, your layouts, deleted pages, downloaded copies of calendars you subscribe to, and the addresses and account email of calendars you connect.</li>
+        <li><b>App settings,</b> outside the vault: your recent vaults, view preferences such as the theme, your name if you enter it, and a TMDB key if you add one. These are not encrypted either.</li>
+        <li><b>Google sign-in details,</b> if you connect a calendar. The secret and the sign-in token are in the macOS Keychain.</li>
+      </ul>
+
+      <h2>When Commonplace goes online</h2>
+      <p>A new vault sends nothing. These are the things that do, once you use them:</p>
+      <table>
+        <thead><tr><th scope="col">When you</th><th scope="col">What is sent</th><th scope="col">Where it goes</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Add or look up a book, film, show, game or album</th><td>What you type, while you type it. If you look up something already in a collection, its title. If you add a TMDB key, film searches send that key too, so TMDB can link them to your account.</td><td>Open Library, AniList, TVmaze, Wikidata, MusicBrainz and Wikipedia, or TMDB if you add a key. “All” asks every one of them. Covers come from their picture hosts.</td></tr>
+          <tr><th scope="row">Connect Google Calendar</th><td>The events in calendars you link: titles, times, places, notes and repeats. That includes events you already have in the matching Commonplace calendar, which is the one with the same name, or “Google” for your main one, unless you change it. Changes and deletions go both ways.</td><td>Google, straight from your Mac, using a Google project you set up yourself</td></tr>
+          <tr><th scope="row">Subscribe to a calendar</th><td>A request for the address you paste</td><td>Whoever hosts that calendar</td></tr>
+          <tr><th scope="row">Turn on “Thought this before”</th><td>A request for a language model of about 23 MB. None of your writing is sent.</td><td>Hugging Face</td></tr>
+          <tr><th scope="row">Show a picture or cover that has a web address</th><td>A request for that picture</td><td>The site it’s on</td></tr>
+          <tr><th scope="row">Add a website tile</th><td>A request for the site’s icon, starting while you type the address</td><td>That site, and possibly another one that matches a half-typed address</td></tr>
+        </tbody>
+      </table>
+      <p>Every site you contact can see your IP address, and some can see that the request came from Commonplace. What they do with it is up to their own policies.</p>
+      <p>Some of these repeat without asking again. Linked Google calendars sync about every ten minutes while a vault is open. Subscribed calendars refresh when you open the Calendar page, at most about once an hour, and that can include ones you have switched off. Remove a subscription to stop its requests. Pictures with a web address, and site icons on Home, can load again each time they are shown. The language model is downloaded again if it is missing.</p>
+
+      <h2>If you connect Claude</h2>
+      <p>This is off until you set it up. Once connected, Claude can read your whole vault, and add to it or change it. If a folder in your vault is a link you made to another place, Claude can add to that place too. If you still have version 0.1.0, please update: a fault in it, fixed in 0.1.1, lets Claude open and change other text files that your Mac account can reach, outside the vault. What it reads goes to Anthropic through your own Claude account. Claude can also search the catalogues above, and an event it adds to a linked calendar is sent to Google.</p>
+      <p>Commonplace gives Claude no way to delete a page, but it can replace or clear what is on one, and no earlier version is kept. To disconnect Claude Desktop, remove the <code>commonplace</code> entry from its settings file and restart it. For Claude Code, run <code>claude mcp remove commonplace --scope user</code> in Terminal. Connecting Claude Desktop also leaves a copy of its earlier settings beside that file, ending in <code>.before-commonplace</code>, which you can delete.</p>
+
+      <h2>Deleting things</h2>
+      <ul>
+        <li>Pages you delete move to <code>.commonplace/trash</code> in your vault and stay there until you empty it in Finder. To-dos you delete and check-ins you clear are removed right away.</li>
+        <li>Deleting a habit keeps its past check-ins in <code>Habits/_log</code>, and deleting a collection keeps its pages in their folder. The last copy of a calendar you unsubscribe from stays in <code>.commonplace/cache/ics</code>. Remove those files in Finder if you want them gone.</li>
+        <li>If you delete an event from a linked Google calendar, or move it out of one, it is normally deleted on Google too. If most of a calendar’s events disappear at once, Commonplace leaves them on Google, and an event changed on Google in the meantime comes back. Check Google Calendar if it matters.</li>
+        <li>Signing out of Google stops the sync and removes the sign-in token from your Mac. Your Google project’s client secret stays in the Keychain, and the IDs of linked calendars, which can include your email address, stay in the vault. To end the permission itself, also remove it in your <a href="https://myaccount.google.com/connections">Google Account</a>. Events already copied stay in your vault.</li>
+        <li>A backup is an ordinary zip file. It is not encrypted. It includes the trash, your account email if you connected Google, and the addresses of calendars you subscribe to. Anyone who has a private calendar address can read that calendar, so be careful who you give a backup to. Folders named <code>build</code>, <code>dist</code>, <code>target</code> or <code>node_modules</code> are left out.</li>
+        <li>Removing the app leaves your vault, any Keychain items, and the <code>io.github.yhe10u.commonplace</code> folders in your Library, under Application Support (settings and the language model), WebKit (view preferences) and Caches (which can hold pictures). If you turned them on, it also leaves the login item and the entry in Claude Desktop’s settings.</li>
+      </ul>
+
+      <h2>This website</h2>
+      <p>These pages set no cookies, have no analytics and load nothing from other sites. The site is hosted on GitHub Pages, so GitHub can see and log your IP address when you visit. Downloads and the source code are on GitHub too, which has <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">its own privacy statement</a>.</p>
+
+      <h2>Questions and changes</h2>
+      <p>This page was written by reading the app’s source code, and <a href="https://github.com/yhe10u/Commonplace">you can read it too</a>. If something here is wrong or unclear, <a href="https://github.com/yhe10u/Commonplace/issues">open an issue</a>. Issues are public, so leave out anything private. If a new version handles your data differently, this page will change with it.</p>
+    </div>
+  </main>
+
+  <footer class="foot">
+      <p>Free and open source, under the GPL.</p>
+      <nav aria-label="Footer"><a href="about.html">About</a><a href="privacy.html" aria-current="page">Privacy</a><a href="https://github.com/yhe10u/Commonplace">GitHub</a><a href="https://github.com/yhe10u/Commonplace/releases">Releases</a></nav>
+    </footer>
+
+  <script src="vendor/anime.min.js"></script>
+  <script src="paper.js"></script>
+  <script src="lettering.js"></script>
+  <script src="doc.js"></script>
+</body>
+</html>
