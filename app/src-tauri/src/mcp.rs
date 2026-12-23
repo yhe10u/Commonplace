@@ -277,6 +277,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
         }
         "record_create" => {
             let id = collection_id(v, arg(a, "collection"))?;
+            v.page(&modules::get(v, &id)?.folder)?;
             let vals = a["values"].as_object().cloned().unwrap_or_default();
             let mut r = modules::record_create(v, &id, arg(a, "title").ok_or_else(|| anyhow!("title is required"))?, &vals)?;
             if let Some(n) = a["notes"].as_str() {
@@ -294,7 +295,16 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
                     modules::records(v, &id)?.into_iter().find(|r| r.title.eq_ignore_ascii_case(t)).map(|r| r.path).ok_or_else(|| anyhow!("No record “{t}”"))?
                 }
             };
+            v.page(&path)?;
             let mut r = modules::record_get(v, &path)?;
+            if r.module.is_empty() {
+                // the collection may have been made in the app since this server started
+                v.reload_modules()?;
+                r = modules::record_get(v, &path)?;
+            }
+            if r.module.is_empty() || !path.ends_with(".md") {
+                bail!("That file is not a record in a collection");
+            }
             for (k, val) in a["values"].as_object().cloned().unwrap_or_default() {
                 r.values.insert(k, val);
             }
@@ -411,9 +421,7 @@ fn read_page(v: &Vault, a: &Json) -> Result<Json> {
         }
         _ => bail!("Give a path or a name"),
     };
-    if path.contains("..") || path.starts_with('/') || path.starts_with(".commonplace") {
-        bail!("That path is outside the vault's pages");
-    }
+    v.page(&path)?;
     let text = v.read(&path).ok_or_else(|| anyhow!("No file at {path}"))?;
     let keys = [journal::stem(&path)];
     let links: Vec<String> = index::backlinks(&v.db(), &keys, &path)?.into_iter().map(|(p, ..)| p).collect();
@@ -425,6 +433,7 @@ fn read_page(v: &Vault, a: &Json) -> Result<Json> {
 fn record_from_lookup(v: &Vault, a: &Json) -> Result<Json> {
     let id = collection_id(v, arg(a, "collection"))?;
     let m = modules::get(v, &id)?;
+    v.page(&m.folder)?;
     let l = m.lookup.clone().ok_or_else(|| anyhow!("{} has no lookup source. Set one in the collection's builder (or with collection_save).", m.name))?;
     let items = lookup::search(&l.provider, arg(a, "query").ok_or_else(|| anyhow!("query is required"))?, tmdb_key().as_deref())?;
     let pick = a["pick"].as_u64().unwrap_or(0) as usize;
@@ -479,3 +488,179 @@ fn record_from_lookup(v: &Vault, a: &Json) -> Result<Json> {
     Ok(json!({"added": r.title, "path": r.path, "values": r.values, "otherResults": items.iter().skip(1).take(4).map(|i| format!("{}{}", i.title, i.year.map(|y| format!(" ({y})")).unwrap_or_default())).collect::<Vec<_>>()}))
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    use std::path::Path;
+
+    const PRIVATE: &str = "---\nsecret: hunter2\n---\nkeep me";
+
+    /// A folder holding a vault with a Books collection and one record, next to a file that is not the vault's.
+    fn setup() -> (tempfile::TempDir, Vault) {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("outside")).unwrap();
+        fs::write(dir.path().join("outside/other.md"), PRIVATE).unwrap();
+        let v = Vault::open(&dir.path().join("vault")).unwrap();
+        let manifest = json!({"name": "Books", "fields": [{"name": "Year", "type": "number"}]});
+        call(&v, "collection_save", &json!({"manifest": manifest})).unwrap();
+        call(&v, "record_create", &json!({"collection": "Books", "title": "Dune", "values": {"year": 1}, "notes": "body"})).unwrap();
+        (dir, v)
+    }
+
+    /// Every way a path can point somewhere other than a page, or give a page a second name.
+    fn bad_paths(dir: &Path, v: &Vault) -> Vec<String> {
+        symlink(dir.join("outside"), v.root.join("Books/away")).unwrap();
+        symlink(dir.join("outside/other.md"), v.root.join("Books/link.md")).unwrap();
+        symlink(v.root.join(crate::vault::META), v.root.join("Books/meta")).unwrap();
+        fs::write(v.root.join(".commonplace/calendars.json"), r#"{"url": "hunter2"}"#).unwrap();
+        fs::write(v.root.join(".commonplace/private.md"), PRIVATE).unwrap();
+        let absolute = dir.join("outside/other.md").to_string_lossy().to_string();
+        [
+            absolute.as_str(),
+            "../outside/other.md",
+            "Books/../../outside/other.md",
+            "Books/../Books/Dune.md",
+            ".commonplace/calendars.json",
+            "./.commonplace/calendars.json",
+            ".Commonplace/calendars.json",
+            "\u{feff}.commonplace/calendars.json",
+            "Books/../.commonplace/private.md",
+            "Books/./../.commonplace/private.md",
+            "Books/away/other.md",
+            "Books/link.md",
+            "Books/meta/private.md",
+            "./Books/Dune.md",
+            "Books/./Dune.md",
+            "Books//Dune.md",
+        ]
+        .map(String::from)
+        .to_vec()
+    }
+
+    fn files_under(dir: &Path) -> Vec<String> {
+        let mut all: Vec<String> = walkdir::WalkDir::new(dir).into_iter().flatten().map(|e| e.path().to_string_lossy().to_string()).collect();
+        all.sort();
+        all
+    }
+
+    #[test]
+    fn record_update_refuses_paths_that_are_not_records() {
+        let (dir, v) = setup();
+        let before = v.read("Books/Dune.md").unwrap();
+        let mut allowed = vec![];
+        for p in bad_paths(dir.path(), &v) {
+            if let Ok(got) = call(&v, "record_update", &json!({"path": p, "values": {"year": 2}, "append_notes": "added"})) {
+                allowed.push(format!("{p} -> {got}"));
+            }
+        }
+        assert!(allowed.is_empty(), "allowed:\n{}", allowed.join("\n"));
+        for f in [dir.path().join("outside/other.md"), v.root.join(".commonplace/private.md")] {
+            assert_eq!(fs::read_to_string(&f).unwrap(), PRIVATE, "{f:?} was changed");
+        }
+        assert_eq!(v.read("Books/Dune.md").unwrap(), before);
+    }
+
+    #[test]
+    fn read_page_refuses_paths_that_are_not_pages() {
+        let (dir, v) = setup();
+        let mut allowed = vec![];
+        for p in bad_paths(dir.path(), &v) {
+            if let Ok(got) = call(&v, "read_page", &json!({"path": p})) {
+                allowed.push(format!("{p} -> {got}"));
+            }
+        }
+        assert!(allowed.is_empty(), "allowed:\n{}", allowed.join("\n"));
+    }
+
+    #[test]
+    fn a_collection_folder_stays_inside_the_vault() {
+        let (dir, v) = setup();
+        symlink(dir.path().join("outside"), v.root.join("Linked")).unwrap();
+        let mut before = files_under(dir.path());
+        for (n, folder) in ["..", ".", ".commonplace", ".Commonplace", "\u{feff}..", "../outside", "/", "Linked"].iter().enumerate() {
+            let name = format!("Escape {n}");
+            let _ = call(&v, "collection_save", &json!({"manifest": {"name": name, "folder": folder, "fields": []}}));
+            let _ = call(&v, "record_create", &json!({"collection": name, "title": "Planted", "values": {}}));
+        }
+        let vault = v.root.to_string_lossy().to_string();
+        let mut after = files_under(dir.path());
+        let ours = |p: &String| p.starts_with(&format!("{vault}/")) && !p.starts_with(&format!("{vault}/.commonplace/")) || p.ends_with(".module.json") || p.contains("/.commonplace/index.db");
+        before.retain(|p| !ours(p));
+        after.retain(|p| !ours(p));
+        assert_eq!(before, after, "something was written outside the vault's pages");
+    }
+
+    /// A collection that an earlier version saved with a folder outside the vault can't be written through.
+    #[test]
+    fn an_old_collection_that_points_outside_is_not_followed() {
+        let (dir, v) = setup();
+        symlink(dir.path().join("outside"), v.root.join("Linked")).unwrap();
+        for (n, folder) in ["..", "../outside", ".commonplace", "Linked"].iter().enumerate() {
+            let id = format!("old{n}");
+            fs::write(v.root.join(format!(".commonplace/modules/{id}.module.json")), json!({"id": id, "name": id, "kind": "collection", "folder": folder, "lookup": {"provider": "none"}}).to_string()).unwrap();
+            v.reload_modules().unwrap();
+            assert!(call(&v, "record_create", &json!({"collection": id, "title": "Planted", "values": {}})).is_err(), "{folder}");
+            // refused for its folder, before anything is looked up online
+            let e = call(&v, "record_from_lookup", &json!({"collection": id, "query": "Planted"})).unwrap_err().to_string();
+            assert!(e.contains("the vault's pages"), "{folder}: {e}");
+        }
+        assert!(!files_under(dir.path()).iter().any(|p| p.contains("Planted")));
+    }
+
+    #[test]
+    fn records_are_still_updated_by_title_and_by_path() {
+        let (_dir, v) = setup();
+        call(&v, "record_update", &json!({"collection": "Books", "title": "dune", "values": {"year": 1965}})).unwrap();
+        assert!(v.read("Books/Dune.md").unwrap().contains("year: 1965"));
+        call(&v, "record_update", &json!({"path": "Books/Dune.md", "values": {"year": 1966}, "append_notes": "more"})).unwrap();
+        let text = v.read("Books/Dune.md").unwrap();
+        assert!(text.contains("year: 1966") && text.contains("body") && text.contains("more"), "{text}");
+
+        // spaces, accents, dots inside a name, and sub-folders are ordinary
+        fs::create_dir_all(v.root.join("Books/Ciencia ficción")).unwrap();
+        for p in ["Books/Cien años de soledad.md", "Books/Ciencia ficción/L'Étranger… vol. 2.md", "Books/日本語 ノート.md", "Books/Wait... what.md"] {
+            fs::write(v.root.join(p), "---\nyear: 1\n---\nbody").unwrap();
+            call(&v, "record_update", &json!({"path": p, "values": {"year": 1967}})).unwrap();
+            let page = call(&v, "read_page", &json!({"path": p})).unwrap();
+            assert!(page["markdown"].as_str().unwrap().contains("year: 1967"), "{p}: {page}");
+        }
+        assert_eq!(call(&v, "records_list", &json!({"collection": "Books"})).unwrap().as_array().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn record_update_leaves_pages_that_are_not_records_alone() {
+        let (_dir, v) = setup();
+        for p in ["Journal/2026/12/2026-12-14.md", "Notes/Plan.md", "Tasks.md", "Habits/_log/2026-12.csv", "Books/list.txt"] {
+            fs::create_dir_all(v.abs(p).parent().unwrap()).unwrap();
+            fs::write(v.abs(p), "plain text").unwrap();
+            assert!(call(&v, "record_update", &json!({"path": p, "values": {"year": 2}, "append_notes": "x"})).is_err(), "{p}");
+            assert_eq!(fs::read_to_string(v.abs(p)).unwrap(), "plain text", "{p}");
+        }
+    }
+
+    #[test]
+    fn a_collection_made_in_the_app_later_can_be_updated() {
+        for by_path in [true, false] {
+            let (_dir, claude) = setup();
+            let app = Vault::open(&claude.root).unwrap();
+            call(&app, "collection_save", &json!({"manifest": {"name": "Films", "fields": [{"name": "Year", "type": "number"}]}})).unwrap();
+            call(&app, "record_create", &json!({"collection": "Films", "title": "Alien", "values": {"year": 1}})).unwrap();
+            let which = if by_path { json!({"path": "Films/Alien.md", "values": {"year": 1979}}) } else { json!({"collection": "Films", "title": "Alien", "values": {"year": 1979}}) };
+            call(&claude, "record_update", &which).unwrap();
+            assert!(claude.read("Films/Alien.md").unwrap().contains("year: 1979"));
+        }
+    }
+
+    #[test]
+    fn a_title_that_starts_with_a_dot_makes_an_ordinary_page() {
+        let (_dir, v) = setup();
+        for title in [".hack//SIGN", "...And Justice for All", ".NET notes", ".."] {
+            call(&v, "record_create", &json!({"collection": "Books", "title": title, "values": {"year": 2}})).unwrap();
+            call(&v, "record_update", &json!({"collection": "Books", "title": title, "values": {"year": 2002}})).unwrap_or_else(|e| panic!("{title}: {e}"));
+            call(&v, "note_create", &json!({"title": format!("{title} note"), "body": "x", "tags": ["a"]})).unwrap_or_else(|e| panic!("{title}: {e}"));
+        }
+    }
+}
