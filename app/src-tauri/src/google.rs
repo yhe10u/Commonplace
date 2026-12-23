@@ -1256,6 +1256,21 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_event_file_is_sent_once() {
+        for p in ["Calendar/.2026-12-20 Draft.md", "Calendar/.old/2026-12-20 Draft.md"] {
+            let (_d, v) = setup();
+            let mut g = Fake::default();
+            fs::create_dir_all(v.abs(p).parent().unwrap()).unwrap();
+            fs::write(v.abs(p), "---\ntitle: Draft\ndate: 2026-12-20\ncalendar: Google\n---\n").unwrap();
+            for _ in 0..3 {
+                sync_with(&v, &mut g).unwrap();
+            }
+            assert_eq!(g.events.len(), 1, "{p}: {:?}", g.log);
+            assert!(gid(&find(&v, "Draft").unwrap().1).is_some());
+        }
+    }
+
+    #[test]
     fn two_way_sync() {
         let (_d, v) = setup();
         let mut g = Fake::default();

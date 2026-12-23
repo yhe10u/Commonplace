@@ -296,7 +296,8 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
         m.lookup = None;
     }
     fs::create_dir_all(manifest_dir(&v.root))?;
-    fs::create_dir_all(v.abs(&m.folder))?;
+    // (an existing collection keeps its folder, which the user may have replaced with a link of their own)
+    fs::create_dir_all(if existing.is_some() { v.inside(&m.folder)? } else { v.page(&m.folder)? })?;
     v.write_json(&format!("modules/{}.module.json", m.id), &serde_json::to_value(&m)?)?;
     v.reload_modules()?;
     get(v, &m.id)
