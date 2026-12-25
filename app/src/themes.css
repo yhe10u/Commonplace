@@ -95,6 +95,7 @@
 [data-skin="aqua"] .w-h, [data-skin="aqua"] .card-h { text-transform: none; letter-spacing: 0; font: 700 12px var(--sans); color: #333 }
 [data-skin="aqua"] .top h1 { font-family: var(--sans); font-weight: 700 }
 [data-skin="aqua"] .modal { border-radius: 8px; background: #ececec }
+[data-skin="aqua"] .tpl-ed + .foot { background: #ececec }
 
 /* ================= Tile (Metro) ================= */
 :root[data-skin="tile"] {

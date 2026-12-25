@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { dateWithYear, distance } from "../../lib/dates";
 import { openJournal, openNote } from "../../lib/store";
 import LocalGraph, { GRAPH_LEGEND, kindColor } from "../../components/Graph";
-import { G } from "../../components/Icon";
+import { G, Ico } from "../../components/Icon";
 import { closeness, ideas, turnOnIdeas } from "../../lib/ideas";
 import type { NotesState } from "./useNotes";
 
@@ -137,10 +137,13 @@ export function Connections(p: { s: NotesState }) {
             {(t) => (
               <div class="tpl-row" onContextMenu={(ev) => templateMenu(ev, t)}>
                 <button class="tpl" onClick={() => applyTemplate(t.name)} title={t.path ? `Add "${t.name}" to this note` : "Empty the note"}>
-                  <span class="tpl-ic">{t.path ? t.icon || "—" : "▢"}</span>
+                  <span class="tpl-ic">{t.path ? (t.icon ? <Ico v={t.icon} /> : "—") : "▢"}</span>
                   <span class="tpl-nm">{t.name}</span>
                   <Show when={t.isDefault}><span class="tpl-def">new notes</span></Show>
                 </button>
+                <Show when={t.path}>
+                  <button class="icon-btn tpl-edit" title="Edit template" aria-label={`Edit template ${t.name}`} onClick={() => setEditing({ name: t.name, isDefault: t.isDefault })}><G c="✎" /></button>
+                </Show>
                 <button class="icon-btn tpl-more" title="More" onClick={(ev) => templateMenu(ev, t)}><G c="⋯" /></button>
               </div>
             )}

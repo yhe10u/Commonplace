@@ -300,6 +300,12 @@ export default function Journal() {
     } }] : []),
   ]);
 
+  /** Edit templates from the header, for when the Templates card isn't on screen. */
+  const editMenu = (ev: MouseEvent) => openMenu(ev, [
+    ...(templates() ?? []).filter((t) => t.path).map((t) => ({ label: `Edit ${t.name}`, icon: t.icon || "—", action: () => setEditing({ name: t.name, isDefault: t.isDefault }) })),
+    { label: "New template…", icon: "＋", action: () => setEditing({ name: null, isDefault: false }) },
+  ]);
+
   // ---------- layout ----------
   const [layoutOpen, setLayoutOpen] = createSignal(false);
   const showLeft = () => shown("calendar") || shown("entries");
@@ -374,6 +380,7 @@ export default function Journal() {
               </div>
             </Show>
           </div>
+          <button class={`btn jtpl-btn ${shown("templates") ? "narrow-only" : ""}`} title="Edit your templates" onClick={editMenu}><G c="☰" /> Templates</button>
           <button class="btn" onClick={() => nav(-1)} title="Previous day (⌘[)"><G c="‹" /></button>
           <button class="btn" onClick={() => openJournal(today())} disabled={date() === today()}>Today</button>
           <button class="btn" onClick={() => nav(1)} title="Next day (⌘])"><G c="›" /></button>
@@ -637,6 +644,9 @@ export default function Journal() {
                     <span class="tpl-nm">{t.name}</span>
                     <Show when={t.isDefault}><span class="tpl-def">new days</span></Show>
                   </button>
+                  <Show when={t.path}>
+                    <button class="icon-btn tpl-edit" title="Edit template" aria-label={`Edit template ${t.name}`} onClick={() => setEditing({ name: t.name, isDefault: t.isDefault })}><G c="✎" /></button>
+                  </Show>
                   <button class="icon-btn tpl-more" title="More" onClick={(ev) => templateMenu(ev, t)}><G c="⋯" /></button>
                 </div>
               )}

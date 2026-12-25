@@ -66,7 +66,7 @@ const [menu, setMenu] = createSignal<{ x: number; y: number; items: MenuItem[] }
 export const openMenu = (e: MouseEvent, items: MenuItem[]) => {
   e.preventDefault();
   e.stopPropagation();
-  setMenu({ x: Math.min(e.clientX, window.innerWidth - 190), y: Math.min(e.clientY, window.innerHeight - items.length * 34 - 10), items });
+  setMenu({ x: Math.min(e.clientX, window.innerWidth - 190), y: Math.max(8, Math.min(e.clientY, window.innerHeight - items.length * 34 - 10)), items });
 };
 export function ContextMenuHost() {
   const close = () => setMenu(null);
