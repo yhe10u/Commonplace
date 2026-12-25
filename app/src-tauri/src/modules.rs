@@ -214,7 +214,10 @@ pub fn add_synopsis_field(v: &Vault) -> Result<()> {
         for view in m.views.iter_mut().filter(|x| (x.kind == "board" || x.kind == "list") && !x.fields.is_empty()) {
             view.fields.push("synopsis".into());
         }
-        save(v, &m)?;
+        // an optional upgrade: a collection that can't be written (a linked folder) must not stop the vault opening
+        if let Err(e) = save(v, &m) {
+            eprintln!("could not add the Synopsis field to {}: {e}", m.id);
+        }
     }
     done["synopsis"] = serde_json::json!(true);
     v.write_json("upgrades.json", &done)
@@ -324,7 +327,8 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
         m.lookup = None;
     }
     fs::create_dir_all(manifest_dir(&v.root))?;
-    fs::create_dir_all(v.abs(&m.folder))?;
+    // (an existing collection keeps its folder, which the user may have replaced with a link of their own)
+    fs::create_dir_all(if existing.is_some() { v.inside(&m.folder)? } else { v.page(&m.folder)? })?;
     v.write_json(&format!("modules/{}.module.json", m.id), &serde_json::to_value(&m)?)?;
     v.reload_modules()?;
     get(v, &m.id)
@@ -333,6 +337,9 @@ pub fn save(v: &Vault, input: &Module) -> Result<Module> {
 /// Remove a collection's manifest (to .commonplace/trash). Its record files stay in
 /// their folder and become ordinary notes.
 pub fn delete(v: &Vault, id: &str) -> Result<()> {
+    if id.is_empty() || id.contains('/') || id.starts_with('.') {
+        bail!("No such collection");
+    }
     let src = manifest_dir(&v.root).join(format!("{id}.module.json"));
     if src.exists() {
         let dest = v.root.join(crate::vault::META).join("trash").join(format!("{} {id}.module.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
@@ -423,6 +430,10 @@ pub fn records(v: &Vault, id: &str) -> Result<Vec<Record>> {
         .collect())
 }
 
+fn title_in(doc: &markdown::Doc, path: &str) -> String {
+    markdown::get_str(&doc.fm, "title").unwrap_or_else(|| journal::stem(path))
+}
+
 pub fn record_get(v: &Vault, path: &str) -> Result<Record> {
     let src = v.load(path).ok_or_else(|| anyhow!("Record not found: {path}"))?;
     let doc = markdown::parse(&src);
@@ -436,7 +447,7 @@ pub fn record_get(v: &Vault, path: &str) -> Result<Record> {
     let updated = v.db().query_row("SELECT mtime FROM files WHERE path=?1", [path], |r| r.get(0)).unwrap_or(0);
     Ok(Record {
         path: path.into(),
-        title: markdown::get_str(&doc.fm, "title").unwrap_or_else(|| journal::stem(path)),
+        title: title_in(&doc, path),
         module,
         values: markdown::fm_to_json(&doc.fm).as_object().cloned().unwrap_or_default(),
         excerpt: markdown::excerpt(&doc.body, 120),
@@ -451,7 +462,7 @@ fn free_path(v: &Vault, folder: &str, title: &str, except: Option<&str>) -> Stri
     loop {
         let name = if n == 1 { base.clone() } else { format!("{base} {n}") };
         let rel = format!("{folder}/{name}.md");
-        if !v.abs(&rel).exists() || except == Some(rel.as_str()) {
+        if !v.abs(&rel).exists() || except.is_some_and(|e| e == rel || v.same_file(e, &rel)) {
             return rel;
         }
         n += 1;
@@ -504,7 +515,8 @@ pub fn record_save(v: &Vault, r: &Record) -> Result<Record> {
     if !v.abs(&r.path).exists() {
         bail!("This record no longer exists on disk");
     }
-    let before = record_get(v, &r.path)?.title;
+    // read without "loading": a change made outside must still look new when it is overwritten
+    let before = v.read(&r.path).map(|s| title_in(&markdown::parse(&s), &r.path)).ok_or_else(|| anyhow!("Record not found: {}", r.path))?;
     let old_stem = journal::stem(&r.path);
     let folder = r.path.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default();
     let mut rel = r.path.clone();
@@ -639,6 +651,51 @@ pub fn record_delete(v: &Vault, path: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_only_the_capitals_keeps_the_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let n = crate::notes::create(&v, "lower", "permanent", "body", "").unwrap();
+        let mut renamed = n.clone();
+        renamed.title = "Lower".into();
+        let renamed = crate::notes::save(&v, &renamed).unwrap();
+        assert_eq!(renamed.path, "Notes/Lower.md");
+        assert!(v.read("Notes/Lower.md").unwrap().contains("body"));
+    }
+
+    #[test]
+    fn a_line_added_behind_an_open_journal_page_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        for first in ["", "an earlier line"] {
+            let date = if first.is_empty() { "2026-01-01" } else { "2026-01-02" };
+            if !first.is_empty() {
+                crate::journal::append(&v, date, first).unwrap();
+            }
+            let mut page = crate::journal::get(&v, date).unwrap(); // what the open page holds
+            crate::journal::append(&v, date, "CAPTURED").unwrap();
+            page.body.push('x');
+            crate::journal::save(&v, &page).unwrap();
+            let history = fs::read_dir(v.abs(&format!(".commonplace/history/{}", page.path))).expect("a copy was kept");
+            assert!(history.flatten().any(|e| fs::read_to_string(e.path()).unwrap().contains("CAPTURED")));
+        }
+    }
+
+    #[test]
+    fn saving_a_record_over_an_outside_edit_keeps_that_edit_in_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        v.write("Notes/seed.md", "x").unwrap();
+        fs::create_dir_all(v.abs("Books")).unwrap();
+        fs::write(v.abs("Books/Dune.md"), "---\nyear: 1965\n---\noriginal").unwrap();
+        let mut open = record_get(&v, "Books/Dune.md").unwrap();
+        fs::write(v.abs("Books/Dune.md"), "---\nyear: 1965\n---\nEDITED ELSEWHERE").unwrap();
+        open.body = Some("typed in the app".into());
+        record_save(&v, &open).unwrap();
+        let history = fs::read_dir(v.abs(".commonplace/history/Books/Dune.md")).expect("a copy was kept");
+        assert!(history.flatten().any(|e| fs::read_to_string(e.path()).unwrap().contains("EDITED ELSEWHERE")));
+    }
     use serde_json::json;
 
     #[test]

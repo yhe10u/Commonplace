@@ -260,6 +260,10 @@ pub fn safe_filename(name: &str) -> String {
         .map(|c| if "/\\:*?\"<>|#^[]".contains(c) { ' ' } else { c })
         .collect();
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Drop a leading run that would hide the file (it has a dot, or is all there is). A lone direction
+    // mark stays, so a folder that already carries one keeps answering to its own name.
+    let rest = s.trim_start_matches(|c: char| c == '.' || c == ' ' || crate::vault::ignorable(c));
+    let s = if rest.is_empty() || s[..s.len() - rest.len()].contains('.') { rest.to_string() } else { s };
     if s.is_empty() { "Untitled".into() } else { s }
 }
 

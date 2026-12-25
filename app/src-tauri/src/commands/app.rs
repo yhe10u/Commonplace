@@ -199,3 +199,23 @@ pub fn autostart_set(app: AppHandle, on: bool) -> Res<bool> {
     if on { al.enable() } else { al.disable() }.map_err(err)?;
     Ok(al.is_enabled().unwrap_or(false))
 }
+
+// ----- quitting (see desktop::request_quit) -----
+
+#[tauri::command]
+pub fn quit_seen() {
+    crate::desktop::quit_seen();
+}
+
+/// Bring the window forward: quitting needs an answer, or is taking a moment.
+#[tauri::command]
+pub fn quit_show(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
+    crate::desktop::show_main(&app);
+}
+
+#[tauri::command]
+pub fn quit_now(app: AppHandle) {
+    app.exit(0);
+}

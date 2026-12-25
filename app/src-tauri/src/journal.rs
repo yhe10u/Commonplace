@@ -69,6 +69,7 @@ pub fn path_for(date: NaiveDate) -> String {
 pub fn get(v: &Vault, date: &str) -> Result<Entry> {
     let d = parse_date(date)?;
     let rel = path_for(d);
+    v.page(&rel)?;
     match v.load(&rel) {
         Some(src) => {
             let doc = markdown::parse(&src);
@@ -129,7 +130,10 @@ pub fn append(v: &Vault, date: &str, text: &str) -> Result<Entry> {
     }
     let body = e.body.trim_end();
     e.body = if body.is_empty() { format!("{add}\n") } else { format!("{body}\n{add}\n") };
-    save(v, &e)
+    let saved = save(v, &e)?;
+    // a journal page open on this day still holds the old text: its next save must keep this line
+    v.mark_unseen(&saved.path);
+    Ok(saved)
 }
 
 pub fn delete(v: &Vault, date: &str) -> Result<()> {

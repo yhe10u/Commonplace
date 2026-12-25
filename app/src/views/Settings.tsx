@@ -256,7 +256,7 @@ export default function Settings() {
         <h3>Your name</h3>
         <p>Used in the greeting on Home.</p>
         <div class="row">
-          <input class="input" style={{ width: "260px" }} value={name()} placeholder="e.g. Sam" onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && saveName()} />
+          <input class="input" style={{ width: "260px" }} value={name()} data-unsent={config().name ?? ""} placeholder="e.g. Sam" onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && saveName()} />
           <button class="btn" onClick={saveName}>Save</button>
         </div>
       </div>
@@ -314,7 +314,7 @@ export default function Settings() {
         <h3>Movie posters (optional)</h3>
         <p>Book, anime and TV show lookups work without setup. For movie posters, paste a free API key from TMDB (themoviedb.org → Settings → API). Without it, movie lookups use Wikipedia and have no posters. The key is stored on this Mac only, not in your vault.</p>
         <div class="row">
-          <input class="input" style={{ width: "340px" }} type="password" placeholder="TMDB API key (v3)" value={tmdb()} onInput={(e) => setTmdb(e.currentTarget.value)} />
+          <input class="input" style={{ width: "340px" }} type="password" data-unsent={config().tmdbKey ?? ""} placeholder="TMDB API key (v3)" value={tmdb()} onInput={(e) => setTmdb(e.currentTarget.value)} />
           <button class="btn" onClick={async () => { try { setConfig(await api.setConfig({ tmdbKey: tmdb().trim() })); toast(tmdb().trim() ? "Saved. Movie lookups now use TMDB." : "Removed"); } catch (e) { fail(e); } }}>Save</button>
         </div>
       </div>

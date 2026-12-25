@@ -28,11 +28,12 @@ export function Greeting(_: WidgetProps) {
       await api.journalSave({ ...e, body, mood: patch.mood !== undefined ? patch.mood : e.mood });
       bump();
       refetch();
-    } catch (err) { fail(err); }
+      return true;
+    } catch (err) { fail(err); return false; }
   };
   const submit = async () => {
     const t = text().trim();
-    if (t) await save({ append: t });
+    if (t && !(await save({ append: t }))) return; // not written: the box keeps what you typed
     setText("");
     openJournal(today());
   };
@@ -45,6 +46,7 @@ export function Greeting(_: WidgetProps) {
       </h2>
       <div class="prompt">
         <input
+          data-unsent=""
           placeholder={entry()?.exists ? "Add to today's journal…" : "Start today's journal…"}
           value={text()}
           onInput={(e) => setText(e.currentTarget.value)}

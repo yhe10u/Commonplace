@@ -356,7 +356,13 @@ fn hide_title(v: &Vault, rel: &str, doc: &mut markdown::Doc, sealed: &mut Sealed
     doc.body = sealed.to_armor()?;
     markdown::set(&mut doc.fm, "hide_title", Value::Bool(true));
     v.write_unchecked(rel, &markdown::render(doc))?;
-    let new = hidden_rel(rel, id);
+    let mut new = hidden_rel(rel, id);
+    // notes made before ids were unique can share one: give this file its own name
+    let mut n = 1;
+    while new != rel && v.abs(&new).exists() {
+        n += 1;
+        new = hidden_rel(rel, &format!("{id} {n}"));
+    }
     if new != rel {
         v.rename(rel, &new)?;
     }
@@ -388,7 +394,13 @@ pub fn lock_note(v: &Vault, rel: &str, hide: bool) -> Result<String> {
 
 /// The key that opens this sealed note right now, if the session has it.
 fn session_key(s: &Sealed, id: &str) -> Option<Key> {
-    if s.is_global() { master().and_then(|m| s.note_key_global(&m, id).ok()) } else { solo_get(id) }
+    if s.is_global() { master().and_then(|m| s.note_key_global(&m, id).ok()) } else { solo_key(s, id) }
+}
+
+/// The held key of a note with its own password. Two notes can share an id (a copied file), and then
+/// the key held under it opens only one of them; using it on the other would destroy that one.
+fn solo_key(s: &Sealed, id: &str) -> Option<Key> {
+    solo_get(id).filter(|k| s.open_with(k, id).is_ok())
 }
 
 /// Decrypt a note for good: it becomes an ordinary note again. Needs the note to be unlocked.
@@ -564,8 +576,8 @@ fn solo_id(v: &Vault, rel: &str) -> Result<String> {
 }
 
 pub fn enable_solo_bio(v: &Vault, rel: &str) -> Result<()> {
-    let id = solo_id(v, rel)?;
-    let key = solo_get(&id).ok_or_else(|| anyhow!("Unlock this note first"))?;
+    let (_, sealed, id) = solo_sealed(v, rel)?;
+    let key = solo_key(&sealed, &id).ok_or_else(|| anyhow!("Unlock this note first"))?;
     biometric::enable(&format!("note:{id}"), key.as_bytes())
 }
 
@@ -590,7 +602,7 @@ pub fn change_solo_password(v: &Vault, rel: &str, old: Option<&str>, new: &str, 
             throttle();
             sealed.note_key_solo(o, &id).map_err(|_| { failed(); anyhow!("The current password isn't right") })?
         }
-        None => solo_get(&id).ok_or_else(|| anyhow!("Unlock this note first"))?,
+        None => solo_key(&sealed, &id).ok_or_else(|| anyhow!("Unlock this note first"))?,
     };
     succeeded();
     sealed.change_solo_password(&key, &id, new, kdf)?;
@@ -755,6 +767,37 @@ mod tests {
         remove_lock(&v, &n.path).unwrap();
         assert!(v.read(&n.path).unwrap().contains("Left 13"));
         assert_eq!(crate::notes::get(&v, &n.path).unwrap().lock, "");
+        lock();
+    }
+
+    #[test]
+    fn a_copied_note_with_the_same_id_cannot_be_resealed_with_the_others_key() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        v.write("Notes/One.md", "---\nid: same\n---\nfirst body").unwrap();
+        v.write("Notes/Two.md", "---\nid: same\n---\nsecond body").unwrap();
+        let (one, _) = lock_note_solo(&v, "Notes/One.md", "password number one", false, false, Kdf::FAST).unwrap();
+        lock_note_solo(&v, "Notes/Two.md", "password number two", false, false, Kdf::FAST).unwrap();
+        // the key now held under the shared id is Two's
+        assert!(!can_write(&v, &one));
+        let doc = markdown::parse(&v.read(&one).unwrap());
+        assert!(seal_for_save(&doc, "").is_err());
+        lock();
+    }
+
+    #[test]
+    fn two_old_notes_sharing_an_id_do_not_overwrite_each_other_when_hidden() {
+        let _turn = test_turn();
+        let (_d, v) = vault();
+        lock();
+        v.write("Notes/One.md", "---\nid: same\n---\nfirst body").unwrap();
+        v.write("Notes/Two.md", "---\nid: same\n---\nsecond body").unwrap();
+        setup(&v, "the global password", Kdf::FAST).unwrap();
+        let a = lock_note(&v, "Notes/One.md", true).unwrap();
+        let b = lock_note(&v, "Notes/Two.md", true).unwrap();
+        assert_ne!(a, b);
+        assert!(v.read(&a).is_some() && v.read(&b).is_some());
         lock();
     }
 

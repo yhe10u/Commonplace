@@ -64,7 +64,8 @@ export function HabitInputHost() {
     setPop({ ...p, value: next });
     if (input) input.value = next ? String(next) : "";
   };
-  const onDown = () => close();
+  // a press in a dialog on top (such as "Quit without saving?") isn't a press away from the number
+  const onDown = (e: MouseEvent) => { if (!(e.target as Element).closest?.(".k-overlay, .k-pos")) close(); };
   onMount(() => window.addEventListener("mousedown", onDown));
   onCleanup(() => window.removeEventListener("mousedown", onDown));
   return (
@@ -80,6 +81,7 @@ export function HabitInputHost() {
                 ref={input}
                 type="number"
                 value={p().value || ""}
+                data-unsent={String(p().value || "")}
                 placeholder="0"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") commit(Number(e.currentTarget.value) || 0);

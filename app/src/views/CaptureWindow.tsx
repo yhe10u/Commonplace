@@ -1,6 +1,6 @@
 // The floating quick-capture window opened by the global shortcut (default ⇧⌘Space),
 // from any app. Saves to the Notes inbox or appends a line to today's journal.
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "../lib/api";
 import { today } from "../lib/dates";
@@ -11,14 +11,17 @@ import { tabIndent } from "../lib/tabIndent";
 type Dest = "inbox" | "journal";
 
 export default function CaptureWindow() {
-  const [text, setText] = createSignal("");
+  // unsent text is kept until it is saved, even if the app is quit meanwhile
+  const DRAFT = "cp-capture-draft";
+  const [text, setText] = createSignal(localStorage.getItem(DRAFT) ?? "");
+  createEffect(() => (text() ? localStorage.setItem(DRAFT, text()) : localStorage.removeItem(DRAFT)));
   const [dest, setDest] = createSignal<Dest>((localStorage.getItem("cp-capture-dest") as Dest) || "inbox");
   const [msg, setMsg] = createSignal<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = createSignal(false);
   let area!: HTMLTextAreaElement;
 
+  // (the text is cleared once it has been saved; until then it stays, however often the window comes back)
   const reset = () => {
-    setText("");
     setMsg(null);
     applyTheme();
     setTimeout(() => area?.focus(), 30);
@@ -27,6 +30,7 @@ export default function CaptureWindow() {
   const pick = (d: Dest) => { setDest(d); localStorage.setItem("cp-capture-dest", d); area.focus(); };
 
   const save = async () => {
+    if (busy()) return;
     const t = text().trim();
     if (!t) return close();
     setBusy(true);
@@ -69,7 +73,8 @@ export default function CaptureWindow() {
           <button class={dest() === "journal" ? "on" : ""} onClick={() => pick("journal")} title="⌘2"><G c="✎" /> Today's journal</button>
         </div>
       </div>
-      <textarea ref={area} value={text()} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={tabIndent}
+      <textarea
+        readOnly={busy()} ref={area} value={text()} onInput={(e) => setText(e.currentTarget.value)} onKeyDown={tabIndent}
         placeholder={dest() === "inbox" ? "An idea, a thought, a link…\nFirst line becomes the title." : "What's happening? It's added to today's entry with the time."} />
       <div class="capwin-foot">
         <Show when={msg()} fallback={<span class="faint"><kbd>⌘↩</kbd> save — <kbd>esc</kbd> close</span>}>

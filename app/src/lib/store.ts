@@ -3,7 +3,7 @@ import { sfx } from "./sound";
 import { persistedChoice, persistedFlag, persistedText } from "./persisted";
 // App-wide state: vault, routing, theme, toasts, and a data version that
 // every view watches so it refetches after changes (ours or external edits).
-import { createSignal } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, type VaultInfo } from "./api";
@@ -14,7 +14,24 @@ export interface Route { view: View; date?: string; habit?: string; note?: strin
 
 export const [vault, setVault] = createSignal<VaultInfo | null>(null);
 export const [config, setConfig] = createSignal<Record<string, any>>({});
-export const [route, setRoute] = createSignal<Route>({ view: "home" });
+const [route, setRouteNow] = createSignal<Route>({ view: "home" });
+export { route };
+
+/** A page holding text that isn't on disk yet. `blocks`: going to `next` would close it.
+ *  `leave`: save it, or ask; false keeps the page open. */
+export interface LeaveGuard { blocks: (next: Route) => boolean; leave: () => Promise<boolean> }
+const guards = new Set<LeaveGuard>();
+export const guardLeaving = (g: LeaveGuard) => { guards.add(g); onCleanup(() => guards.delete(g)); };
+/** True once it is safe to close the pages that going to `next` would close (no `next`: all of them). */
+export const mayLeave = async (next?: Route) => {
+  for (const g of [...guards]) if ((!next || g.blocks(next)) && !(await g.leave())) return false;
+  return true;
+};
+/** Go somewhere. At once, unless a page has to save first. */
+export const setRoute = (next: Route): void => {
+  if (![...guards].some((g) => g.blocks(next))) { setRouteNow(next); return; }
+  void mayLeave(next).then((ok) => { if (ok) setRouteNow(next); });
+};
 export const [paletteOpen, setPaletteOpen] = createSignal(false);
 
 /** Bumped on any data change; resources key off it. */
@@ -23,7 +40,13 @@ export const bump = () => setDataVersion((v) => v + 1);
 /** Paths changed outside the app, from the file watcher. */
 export const [externalChange, setExternalChange] = createSignal<{ paths: string[]; at: number }>({ paths: [], at: 0 });
 
-export const go = (view: View, extra: Partial<Route> = {}) => setRoute({ view, ...extra });
+/** A one-line field keeps its text until it loses focus, and one that is just removed never does.
+ *  (The page editor hands over every change as it is typed, so it can keep the focus.) */
+export const commitFocused = () => {
+  const a = document.activeElement;
+  if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement) a.blur();
+};
+export const go = (view: View, extra: Partial<Route> = {}) => { commitFocused(); setRoute({ view, ...extra }); };
 export const openJournal = (date = today(), anchor?: string) => go("journal", { date, anchor });
 export const openHabit = (habit?: string) => go("habits", { habit });
 export const openNote = (note?: string, filter?: string, anchor?: string) => go("notes", { note, filter, anchor });

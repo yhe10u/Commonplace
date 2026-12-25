@@ -197,8 +197,19 @@ pub fn get(v: &Vault, path: &str) -> Result<Note> {
     })
 }
 
+/// A note id: the time to the second, with "-2", "-3"… when several are made within it.
 pub fn now_id() -> String {
-    chrono::Local::now().format("%Y%m%d%H%M%S").to_string()
+    static LAST: std::sync::Mutex<(String, u32)> = std::sync::Mutex::new((String::new(), 0));
+    let now = chrono::Local::now().format("%Y%m%d%H%M%S").to_string();
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    // (a clock set back must not hand out an earlier second's ids again)
+    if now > last.0 {
+        *last = (now.clone(), 1);
+        now
+    } else {
+        last.1 += 1;
+        format!("{}-{}", last.0, last.1)
+    }
 }
 
 /// A free `Notes/<folder>/<title>.md` path, adding " 2", " 3"… if the name is
@@ -222,7 +233,8 @@ pub(crate) fn free_path(v: &Vault, title: &str, except: Option<&str>, folder: &s
     loop {
         let name = if n == 1 { base.clone() } else { format!("{base} {n}") };
         let rel = format!("{dir}/{name}.md");
-        if except == Some(rel.as_str()) || (!v.abs(&rel).exists() && !taken.contains(&name.to_lowercase())) {
+        // a change of capitals only is still this note's own file
+        if except.is_some_and(|e| e == rel || v.same_file(e, &rel)) || (!v.abs(&rel).exists() && !taken.contains(&name.to_lowercase())) {
             return rel;
         }
         n += 1;
@@ -975,7 +987,7 @@ mod tests {
         let v = Vault::open(dir.path()).unwrap();
         let a = create(&v, "Atomic notes", "permanent", "One idea per note.", "").unwrap();
         assert_eq!(a.path, "Notes/Atomic notes.md");
-        assert!(a.id.len() == 14);
+        assert!(a.id.split('-').next().unwrap().len() == 14, "the time to the second");
         let b = create(&v, "Linking", "permanent", "Builds on [[Atomic notes]]. Also about the zettelkasten method.", "").unwrap();
         let c = create(&v, "Zettelkasten method", "moc", "Index.", "").unwrap();
         create(&v, "quick thought", "fleeting", "", "").unwrap();

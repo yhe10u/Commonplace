@@ -2,12 +2,13 @@
 //! capture window, a menu-bar (tray) icon, and staying alive in the menu bar
 //! when the main window is closed (so the shortcut keeps working).
 
-use crate::vault;
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::{commands::AppState, vault};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
@@ -94,12 +95,59 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
+/// How many Quit requests the page has answered.
+static QUIT_SEEN: AtomicU64 = AtomicU64::new(0);
+/// The one Quit item, shared by the app menu (Cmd+Q) and the menu-bar icon.
+pub const QUIT: &str = "quit";
+
+/// Quit. With a vault open, the page first saves what's typed (or asks, if it can't) and then
+/// calls `quit_now`. A page that doesn't answer doesn't get to hold the app open.
+pub fn request_quit(app: &AppHandle) {
+    let open = app.state::<AppState>().vault.read().map(|v| v.is_some()).unwrap_or(true);
+    if !open || app.get_webview_window("main").is_none() {
+        return app.exit(0);
+    }
+    let before = QUIT_SEEN.load(Ordering::SeqCst);
+    if app.emit_to("main", "quit-requested", ()).is_err() {
+        return app.exit(0);
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(4));
+        // judged on the main thread, behind any answer still waiting there for a slow save
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if QUIT_SEEN.load(Ordering::SeqCst) == before {
+                handle.exit(0);
+            }
+        });
+    });
+}
+
+pub fn quit_seen() {
+    QUIT_SEEN.fetch_add(1, Ordering::SeqCst);
+}
+
+/// The standard menu with our own Quit: the built-in one ends the app without asking anyone.
+pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::default(app)?;
+    #[cfg(target_os = "macos")]
+    if let Some(MenuItemKind::Submenu(first)) = menu.items()?.into_iter().next() {
+        // the built-in Quit is the last item of the app's own menu
+        if let Some(last) = first.items()?.len().checked_sub(1) {
+            first.remove_at(last)?;
+        }
+        first.append(&MenuItem::with_id(app, QUIT, "Quit Commonplace", true, Some("CmdOrCtrl+Q"))?)?;
+    }
+    Ok(menu)
+}
+
 /// Menu-bar icon: quick capture, today's journal, open, quit.
 pub fn tray(app: &AppHandle) -> tauri::Result<()> {
     let capture = MenuItem::with_id(app, "capture", "Quick capture…", true, None::<&str>)?;
     let journal = MenuItem::with_id(app, "journal", "Today's journal", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Commonplace", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Commonplace", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "Quit Commonplace", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&capture, &journal, &open, &PredefinedMenuItem::separator(app)?, &quit])?;
     let mut b = TrayIconBuilder::with_id("commonplace").tooltip("Commonplace").menu(&menu).show_menu_on_left_click(true);
     // the Commonplace mark as a template image, so macOS tints it to match the menu bar
@@ -114,7 +162,6 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
             let _ = app.emit_to("main", "navigate", serde_json::json!({ "view": "journal" }));
         }
         "open" => show_main(app),
-        "quit" => app.exit(0),
         _ => {}
     })
     .build(app)?;

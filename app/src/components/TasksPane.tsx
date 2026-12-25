@@ -75,7 +75,7 @@ export function TasksPane(p: { day: string; style?: Record<string, string>; onCl
         </div>
       </Show>
       <div class="td-add">
-        <input class="input" placeholder="Add a task…" value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        <input class="input" data-unsent="" placeholder="Add a task…" value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button class="td-when" classList={{ on: dated() }} title={dated() ? "Goes on the selected day. Click for no date." : "No date. Click to put it on the selected day."} onClick={() => setDated(!dated())}>
           {dated() ? (p.day === t0 ? "Today" : shortDate(p.day).replace(/^\w+, /, "")) : "No date"}
         </button>

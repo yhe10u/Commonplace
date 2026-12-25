@@ -8,7 +8,12 @@ import { G } from "../components/Icon";
 
 // ---------- modal ----------
 const modalStack: symbol[] = [];
-export function Modal(p: { title: JSX.Element; onClose: () => void; children: JSX.Element; class?: string; width?: number }) {
+/** Dialogs holding typed text that only their own button would save. */
+const typedIn = new Set<symbol>();
+export const typedForm = () => typedIn.size > 0;
+const NOT_WRITING = new Set(["password", "search", "checkbox", "radio", "range", "color", "file"]);
+
+export function Modal(p: { title: JSX.Element; onClose: () => void; children: JSX.Element; class?: string; width?: number; search?: boolean }) {
   // Escape closes only the top-most dialog (dialogs can open other dialogs)
   const me = Symbol();
   const onKey = (e: KeyboardEvent) => {
@@ -17,7 +22,8 @@ export function Modal(p: { title: JSX.Element; onClose: () => void; children: JS
     p.onClose();
   };
   onMount(() => { modalStack.push(me); window.addEventListener("keydown", onKey, true); });
-  onCleanup(() => { modalStack.splice(modalStack.indexOf(me), 1); window.removeEventListener("keydown", onKey, true); });
+  onCleanup(() => { modalStack.splice(modalStack.indexOf(me), 1); typedIn.delete(me); window.removeEventListener("keydown", onKey, true); });
+  const noteTyping = (e: Event) => { if (!p.search && !NOT_WRITING.has((e.target as HTMLInputElement).type)) typedIn.add(me); };
   // Kobalte (MIT) Dialog: focus trap, focus return, screen-reader labelling.
   // Our own context menus, number pop-ups and toasts live outside the dialog;
   // using them must not close it.
@@ -30,7 +36,7 @@ export function Modal(p: { title: JSX.Element; onClose: () => void; children: JS
       <Dialog.Portal>
         <Dialog.Overlay class="overlay k-overlay" />
         <div class="k-pos">
-          <Dialog.Content class={`modal ${p.class ?? ""}`} style={p.width ? { width: `${p.width}px` } : undefined}
+          <Dialog.Content onInput={noteTyping} class={`modal ${p.class ?? ""}`} style={p.width ? { width: `${p.width}px` } : undefined}
             onInteractOutside={ours} onFocusOutside={ours} onEscapeKeyDown={(e) => e.preventDefault()}
             onOpenAutoFocus={(e) => {
               // put the cursor in the first text field (not on the close button);
