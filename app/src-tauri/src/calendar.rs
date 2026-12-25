@@ -297,21 +297,23 @@ pub fn rename_calendar(v: &Vault, old: &str, new: &str) -> Result<(Config, usize
     let Some(cal) = cfg.calendars.iter_mut().find(|c| c.name == old) else { bail!("No calendar called “{old}”") };
     cal.name = new.to_string();
     let cfg = save_config(v, &cfg)?;
-    let paths: Vec<String> = {
+    // the files on disk as the Google sync finds them (hidden ones, or behind a `Calendar` that is a link,
+    // are not all in the index), plus any the index knows deeper than the sync looks
+    let mut paths: std::collections::BTreeSet<String> = crate::google::event_paths(v).into_iter().collect();
+    {
         let db = v.db();
         let mut st = db.prepare("SELECT path FROM files WHERE module = 'event'")?;
-        let r = st.query_map([], |r| r.get(0))?.flatten().collect();
-        r
-    };
+        paths.extend(st.query_map([], |r| r.get::<_, String>(0))?.flatten());
+    }
     let mut moved = 0;
     for path in paths {
-        let Some(src) = v.read(&path) else { continue };
+        let Some(src) = v.read_found(&path) else { continue };
         let mut doc = markdown::parse(&src);
         if markdown::get_str(&doc.fm, "calendar").as_deref() != Some(old) {
             continue;
         }
         markdown::set(&mut doc.fm, "calendar", markdown::str_val(new));
-        v.write(&path, &markdown::render(&doc))?;
+        v.write_found(&path, &markdown::render(&doc))?;
         moved += 1;
     }
     let mut g = crate::google::settings(v);

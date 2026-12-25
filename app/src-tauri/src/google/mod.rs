@@ -56,6 +56,7 @@ mod tests;
 // what the rest of the app uses
 pub use self::auth::{available, connect, GoogleCal};
 pub use self::engine::{sync, Report};
+pub(crate) use self::files::event_paths;
 pub use self::store::{connected, disconnect, save_links, settings, LinkedCal, Settings};
 pub(crate) use self::store::write_settings;
 

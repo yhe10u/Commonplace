@@ -25,6 +25,11 @@ pub(super) fn local_files(v: &Vault) -> Vec<Local_> {
     out
 }
 
+/// Where those files are, for a calendar rename: it has to reach every file the sync can see.
+pub(crate) fn event_paths(v: &Vault) -> Vec<String> {
+    local_files(v).into_iter().map(|f| f.path).collect()
+}
+
 pub(super) fn gid(fm: &serde_yaml::Mapping) -> Option<String> {
     markdown::get_str(fm, "google_id").filter(|x| !x.is_empty())
 }
