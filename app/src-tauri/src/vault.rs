@@ -183,8 +183,8 @@ impl Vault {
             anyhow::bail!("That path is outside the vault's pages");
         }
         let abs = self.abs(rel);
-        // the nearest part that is already on disk says where the whole path really leads
-        if let Some(near) = abs.ancestors().find(|p| p.exists()) {
+        // the nearest part already on disk says where the whole path really leads (a link to nowhere counts)
+        if let Some(near) = abs.ancestors().find(|p| p.symlink_metadata().is_ok()) {
             let (Ok(real), Ok(root)) = (near.canonicalize(), self.root.canonicalize()) else {
                 anyhow::bail!("That path is outside the vault's pages");
             };
@@ -568,6 +568,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn names_that_claude_may_not_use() {
+        for bad in ["", ".", "..", ".x", "\u{feff}", "\u{feff}..", "\u{200e}.commonplace", "\u{f029}commonplace"] {
+            assert!(off_limits(OsStr::new(bad)), "{bad:?}");
+        }
+        for fine in ["Wait... what.md", "日本語.md", "x."] {
+            assert!(!off_limits(OsStr::new(fine)), "{fine:?}");
+        }
+        assert_eq!(crate::markdown::safe_filename("\u{feff}.."), "Untitled");
+        assert_eq!(crate::markdown::safe_filename(".hack SIGN"), "hack SIGN");
+    }
+
+    #[test]
     fn paths_that_leave_the_vault_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
@@ -577,13 +589,14 @@ mod tests {
         std::os::unix::fs::symlink(outside.path(), dir.path().join("Notes/away")).unwrap();
         std::os::unix::fs::symlink(&secret, dir.path().join("Notes/link.md")).unwrap();
         std::os::unix::fs::symlink(dir.path().join(META), dir.path().join("Notes/meta")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("nowhere"), dir.path().join("Notes/broken")).unwrap();
         let n = crate::notes::create(&v, "Mine", "permanent", "body", "").unwrap();
 
         let absolute = secret.to_string_lossy().to_string();
         let bad = [
             "", absolute.as_str(), "../secret.md", "Notes/../../secret.md", "./.commonplace/keys.json",
             ".commonplace/keys.json", ".Commonplace/keys.json", "Notes/.hidden.md", "Notes/away/secret.md",
-            "Notes/away/new.md", "Notes/link.md", "\u{feff}.commonplace/keys.json", "Notes/\u{feff}../x.md",
+            "Notes/away/new.md", "Notes/link.md", "Notes/broken", "Notes/broken/new.md", "\u{feff}.commonplace/keys.json", "Notes/\u{feff}../x.md",
             "\u{feff}../secret.md", "\u{200c}.hidden.md", "Notes/meta/keys.json",
             "./Notes/Mine.md", "Notes/./Mine.md", "Notes//Mine.md", "Notes/Mine.md/",
         ];
