@@ -2,10 +2,11 @@
 // iframe. The widget can only reach Commonplace data through `commonplace.*` calls, and only
 // for the areas the user granted.
 //
-// Limits on sending data out: the widget's own content security policy blocks fetches, images,
-// scripts and forms, and the `frame-src 'none'` policy in index.html stops its frame from
-// navigating to a web page. Neither covers preconnect hints or WebRTC, which WebKit still lets
-// widget code use to reach a server. So a widget with access to data could send it out.
+// What stops a widget sending data out:
+// - its own content security policy blocks fetches, images, scripts and forms;
+// - the `frame-src 'none'` policy in index.html stops its frame from navigating to a web page;
+// - neither covers WebRTC or preconnect and DNS prefetch hints, so the webview has those turned
+//   off (src-tauri/src/widget_net.rs) before any widget starts. If that fails, widgets get no data.
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { iconText } from "../components/Icon";
 import { api } from "../lib/api";
@@ -70,9 +71,14 @@ const buildDoc = (code: string) => `<!doctype html><html><head><meta charset="ut
 <style>:root{color-scheme:${scheme()};${Object.entries(themeVars()).map(([k, v]) => `${k}:${v}`).join(";")}}${BASE_CSS}</style>
 <script>${RUNTIME}</script></head><body>${code}</body></html>`;
 
-/** Run one `commonplace.*` call for a widget, if its grants allow it. */
-async function handle(name: string, args: any, grants: Grant[]): Promise<any> {
-  const need = (g: Grant) => { if (!grants.includes(g)) throw new Error(`This widget isn't allowed to read ${g}. Grant it in the widget's ⚙ settings.`); };
+// Asked once for the page; a failure is tried again by the next widget to start.
+let blocking: Promise<boolean> | undefined;
+const blockNetwork = () => (blocking ??= api.widgetNetworkBlock().then(() => true, (e) => { console.error(e); blocking = undefined; return false; }));
+
+/** Run one `commonplace.*` call for a widget, if its grants allow it. `grants` is null when the
+ *  network block failed. */
+async function handle(name: string, args: any, grants: Grant[] | null): Promise<any> {
+  const need = (g: Grant) => { if (!grants) throw new Error("Commonplace couldn't block network access for widgets on this Mac, so they get no data."); if (!grants.includes(g)) throw new Error(`This widget isn't allowed to read ${g}. Grant it in the widget's ⚙ settings.`); };
   switch (name) {
     case "today": return today();
     case "open": followLink(String(args.target ?? "")); return true;
@@ -92,12 +98,15 @@ async function handle(name: string, args: any, grants: Grant[]): Promise<any> {
 export function CustomWidget(p: WidgetProps) {
   let frame!: HTMLIFrameElement;
   const grants = () => (p.widget.config.grants ?? []) as Grant[];
+  // unset until the block has been tried: the frame must not exist before then
+  const [blocked, setBlocked] = createSignal<boolean>();
+  onMount(() => void blockNetwork().then(setBlocked));
   const [doc, setDoc] = createSignal(buildDoc(p.widget.config.code ?? ""));
   createEffect(on(() => p.widget.config.code, (c) => setDoc(buildDoc(c ?? "")), { defer: true }));
   const onMessage = async (e: MessageEvent) => {
     if (e.source !== frame?.contentWindow || !e.data || e.data.cp !== "call") return;
     const { id, name, args } = e.data;
-    try { frame.contentWindow!.postMessage({ cp: "reply", id, result: await handle(name, args, grants()) }, "*"); }
+    try { frame.contentWindow!.postMessage({ cp: "reply", id, result: await handle(name, args, blocked() ? grants() : null) }, "*"); }
     catch (err: any) { frame.contentWindow!.postMessage({ cp: "reply", id, error: String(err?.message ?? err) }, "*"); }
   };
   onMount(() => window.addEventListener("message", onMessage));
@@ -112,7 +121,9 @@ export function CustomWidget(p: WidgetProps) {
       </div>
       <div class="w-body" style={{ overflow: "hidden" }}>
         <Show when={(p.widget.config.code ?? "").trim()} fallback={<div class="empty">Open ⚙ to write this widget, or start from an example.</div>}>
-          <iframe ref={frame} class="cw-frame" sandbox="allow-scripts" srcdoc={doc()} title={p.widget.config.title || "Custom widget"} style={{ "color-scheme": scheme() }} />
+          <Show when={blocked() !== undefined}>
+            <iframe ref={frame} class="cw-frame" sandbox="allow-scripts" srcdoc={doc()} title={p.widget.config.title || "Custom widget"} style={{ "color-scheme": scheme() }} />
+          </Show>
         </Show>
       </div>
     </>
@@ -226,7 +237,7 @@ export function CustomSettings(p: { config: Record<string, any>; set: (k: string
             </label>
           )}
         </For>
-        <small class="faint">Widgets run in a sandbox that blocks web requests and page loads, but it can't block every connection, so a widget could still send out what it reads. Only tick these for code you trust.</small>
+        <small class="faint">Widgets run in a sandbox with no network access, so what a widget reads stays in Commonplace.</small>
       </div>
     </>
   );

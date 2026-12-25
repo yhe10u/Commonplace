@@ -215,6 +215,7 @@ export const api = {
   iconPackImport: (folder: string, name: string) => invoke<IconPack>("icon_pack_import", { folder, name }),
   iconPackRemove: (name: string) => invoke<void>("icon_pack_remove", { name }),
   open: (target: string) => invoke<void>("open_target", { target }),
+  widgetNetworkBlock: () => invoke<void>("widget_network_block"),
   reveal: (path: string) => invoke<void>("reveal", { path }),
   listApps: () => invoke<AppEntry[]>("list_apps"),
   appIcon: (path: string) => invoke<string | null>("app_icon", { path }),

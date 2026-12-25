@@ -37,6 +37,12 @@ pub fn icon_pack_remove(state: State<AppState>, name: String) -> Res<()> {
     icons::remove(&state.vault()?.root, &name).map_err(err)
 }
 
+/// Close this window's ways out for custom widgets that their own policy can't (see widget_net.rs).
+#[tauri::command]
+pub async fn widget_network_block(window: tauri::WebviewWindow) -> Res<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::widget_net::block(&window)).await.map_err(err)?
+}
+
 #[tauri::command]
 pub fn open_target(target: String) -> Res<()> {
     system::open_target(&target).map_err(err)

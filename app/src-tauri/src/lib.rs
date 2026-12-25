@@ -25,6 +25,7 @@ mod system;
 mod tasks;
 mod templates;
 mod vault;
+mod widget_net;
 mod commands;
 
 use tauri::{Emitter, Manager};
@@ -147,6 +148,7 @@ pub fn run() {
             commands::system::icon_pack_import,
             commands::system::icon_pack_remove,
             commands::system::open_target,
+            commands::system::widget_network_block,
             commands::system::reveal,
             commands::system::list_apps,
             commands::system::app_icon,
