@@ -69,7 +69,7 @@ pub fn path_for(date: NaiveDate) -> String {
 pub fn get(v: &Vault, date: &str) -> Result<Entry> {
     let d = parse_date(date)?;
     let rel = path_for(d);
-    v.page(&rel)?;
+    v.inside(&rel)?;
     match v.load(&rel) {
         Some(src) => {
             let doc = markdown::parse(&src);

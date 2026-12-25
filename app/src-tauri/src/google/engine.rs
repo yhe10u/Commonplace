@@ -185,7 +185,7 @@ pub(super) fn pull(v: &Vault, api: &mut dyn Remote, cal: &LinkedCal, st: &mut St
 /// Add a date to a list field (exdates / overridden) of a series' file, keeping
 /// its sync fingerprint in step so this isn't mistaken for a local edit.
 pub(super) fn add_to_list(v: &Vault, path: &str, key: &str, date: &str, st: &mut State, master: &str, rep: &mut Report) -> Result<()> {
-    let Some(src) = v.read_found(path) else { return Ok(()) };
+    let Some(src) = v.read(path) else { return Ok(()) };
     let mut doc = markdown::parse(&src);
     let mut list = markdown::get_list(&doc.fm, key);
     if list.iter().any(|d| d == date) {
@@ -195,7 +195,7 @@ pub(super) fn add_to_list(v: &Vault, path: &str, key: &str, date: &str, st: &mut
     list.push(date.into());
     list.sort();
     markdown::set(&mut doc.fm, key, markdown::list_val(&list));
-    v.write_found(path, &markdown::render(&doc))?;
+    v.write(path, &markdown::render(&doc))?;
     if was_clean {
         if let Some(b) = st.events.get_mut(master) {
             b.hash = hash(&doc.fm, &doc.body);
@@ -215,9 +215,9 @@ pub(super) fn remote_deleted(v: &Vault, id: &str, local: Option<&str>, base: Opt
                 for k in ["google_id", "google_cal", "google_recurring"] {
                     markdown::set(&mut fm, k, Value::Null);
                 }
-                v.write_found(path, &markdown::render(&markdown::Doc { fm, body }))?;
+                v.write(path, &markdown::render(&markdown::Doc { fm, body }))?;
             } else {
-                v.trash_found(path)?;
+                v.remove_to_trash(path)?;
                 rep.removed += 1;
             }
             rep.paths.push(path.into());
@@ -269,7 +269,7 @@ pub(super) fn push(v: &Vault, api: &mut dyn Remote, cal: &LinkedCal, tz: &str, s
                     Some(g) => g,
                     None if instance => {
                         // the occurrence is gone on Google: drop ours too
-                        v.trash_found(&f.path)?;
+                        v.remove_to_trash(&f.path)?;
                         st.events.remove(id);
                         rep.paths.push(f.path.clone());
                         continue;
@@ -303,7 +303,7 @@ pub(super) fn push(v: &Vault, api: &mut dyn Remote, cal: &LinkedCal, tz: &str, s
             markdown::set(&mut fm, "google_recurring", Value::Null);
         }
         if fm != f.fm {
-            v.write_found(&f.path, &markdown::render(&markdown::Doc { fm: fm.clone(), body: f.body.clone() }))?;
+            v.write(&f.path, &markdown::render(&markdown::Doc { fm: fm.clone(), body: f.body.clone() }))?;
             rep.paths.push(f.path.clone());
         }
         st.events.insert(new_id, Base { cal: cal.id.clone(), hash: hash(&fm, &f.body), etag: result["etag"].as_str().unwrap_or("").into() });
@@ -333,7 +333,7 @@ pub(super) fn moved_out(v: &Vault, api: &mut dyn Remote, s: &Settings, st: &mut 
         for k in ["google_id", "google_cal", "google_recurring", "google_readonly", "occurrences", "overridden"] {
             markdown::set(&mut fm, k, Value::Null);
         }
-        if v.write_found(&f.path, &markdown::render(&markdown::Doc { fm, body: f.body })).is_ok() {
+        if v.write(&f.path, &markdown::render(&markdown::Doc { fm, body: f.body })).is_ok() {
             rep.paths.push(f.path);
         }
     }

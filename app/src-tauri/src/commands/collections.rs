@@ -78,7 +78,7 @@ pub fn record_move(state: State<AppState>, path: String, folder: String) -> Res<
 #[tauri::command]
 pub fn record_keep_version(state: State<AppState>, path: String) -> Res<()> {
     let v = state.vault()?;
-    v.page(&path).map_err(err)?;
+    v.inside(&path).map_err(err)?;
     v.mark_unseen(&path);
     Ok(())
 }
