@@ -298,3 +298,33 @@ fn helpers() {
     let expected_until = calendar::to_local(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap().and_hms_opt(15, 59, 59).unwrap(), None, true).format("%Y%m%d").to_string();
     assert_eq!(f.repeat.unwrap(), format!("FREQ=DAILY;UNTIL={expected_until}"));
 }
+
+/// Renaming has to reach every event file the sync can see, or the sync takes the ones left behind
+/// for events moved out of the linked calendar and deletes them on Google.
+#[test]
+fn renaming_a_calendar_keeps_its_events_on_google() {
+    for linked_folder in [true, false] {
+        let (_d, v) = setup();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let path = if linked_folder {
+            let _ = fs::remove_dir_all(v.abs("Calendar"));
+            std::os::unix::fs::symlink(elsewhere.path(), v.abs("Calendar")).unwrap();
+            "Calendar/2026-12-20 Draft.md"
+        } else {
+            "Calendar/.old/2026-12-20 Draft.md"
+        };
+        by_hand(&v, path, "Draft");
+        let mut g = Fake::default();
+        sync_with(&v, &mut g).unwrap();
+        g.log.clear();
+
+        let (_, moved) = calendar::rename_calendar(&v, "Google", "Uni events").unwrap();
+        let r = sync_with(&v, &mut g).unwrap();
+        assert!(!g.log.iter().any(|l| l.starts_with("delete")), "{path}: {:?}", g.log);
+        assert!(r.errors.is_empty(), "{path}: {r:?}");
+        assert_eq!(moved, 1, "{path}");
+        let (_, fm, _) = find(&v, "Draft").unwrap();
+        assert_eq!(markdown::get_str(&fm, "calendar").as_deref(), Some("Uni events"), "{path}");
+        assert!(gid(&fm).is_some(), "{path}");
+    }
+}
