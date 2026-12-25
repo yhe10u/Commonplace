@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- Stops any frame from loading a page: a custom Home widget's sandboxed frame could otherwise
+         navigate itself to a web address and carry data with it. The widget's own policy can't stop
+         that; only the page that holds the frame can. -->
+    <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Commonplace</title>
     <script>

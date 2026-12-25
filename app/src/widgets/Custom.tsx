@@ -1,7 +1,11 @@
 // Custom mini-app widgets: your own HTML/JS on Home, run in a sandboxed
 // iframe. The widget can only reach Commonplace data through `commonplace.*` calls, and only
-// for the areas it was granted. A content security policy blocks all network
-// access, so a widget can't send anything anywhere.
+// for the areas the user granted.
+//
+// Limits on sending data out: the widget's own content security policy blocks fetches, images,
+// scripts and forms, and the `frame-src 'none'` policy in index.html stops its frame from
+// navigating to a web page. Neither covers preconnect hints or WebRTC, which WebKit still lets
+// widget code use to reach a server. So a widget with access to data could send it out.
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { iconText } from "../components/Icon";
 import { api } from "../lib/api";
@@ -28,10 +32,10 @@ const RUNTIME = `
 (function(){
   var n = 0, pending = {};
   window.addEventListener('message', function(e){
-    var m = e.data; if (!m || !m.commonplace) return;
-    if (m.commonplace === 'reply') { var p = pending[m.id]; if (!p) return; delete pending[m.id]; m.error ? p[1](new Error(m.error)) : p[0](m.result); }
-    else if (m.commonplace === 'theme') { for (var k in m.vars) document.documentElement.style.setProperty(k, m.vars[k]); }
-    else if (m.commonplace === 'refresh') { window.dispatchEvent(new Event('commonplace:refresh')); }
+    var m = e.data; if (!m || !m.cp) return;
+    if (m.cp === 'reply') { var p = pending[m.id]; if (!p) return; delete pending[m.id]; m.error ? p[1](new Error(m.error)) : p[0](m.result); }
+    else if (m.cp === 'theme') { for (var k in m.vars) document.documentElement.style.setProperty(k, m.vars[k]); }
+    else if (m.cp === 'refresh') { window.dispatchEvent(new Event('commonplace:refresh')); }
   });
   function call(name, args){ return new Promise(function(res, rej){ var id = ++n; pending[id] = [res, rej]; parent.postMessage({ cp: 'call', id: id, name: name, args: args || {} }, '*'); }); }
   window.commonplace = {
@@ -55,9 +59,9 @@ html,body{margin:0;height:100%;background:transparent;color:var(--text);font:13p
 body{padding:2px;box-sizing:border-box;overflow:auto}
 .big{font:600 26px/1.1 var(--sans);letter-spacing:-.02em}.muted{color:var(--muted)}.faint{color:var(--faint)}
 .row{display:flex;align-items:center;gap:8px}.bar{height:8px;border-radius:4px;background:var(--card2);overflow:hidden}.bar>i{display:block;height:100%;background:var(--data, var(--accent));border-radius:4px}
-a{color:var(--accent);cursor:pointer}.commonplace-err{color:var(--rose);font:11px var(--mono);white-space:pre-wrap}`;
+a{color:var(--accent);cursor:pointer}.cp-err{color:var(--rose);font:11px var(--mono);white-space:pre-wrap}`;
 
-/** The iframe document: CSP (no network), theme variables, the commonplace runtime, then the widget's code. */
+/** The iframe document: CSP (no fetches), theme variables, the commonplace runtime, then the widget's code. */
 const scheme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
 // the frame must use the app's color scheme, or WebKit paints it on an opaque white backdrop
 const buildDoc = (code: string) => `<!doctype html><html><head><meta charset="utf-8">
@@ -91,7 +95,7 @@ export function CustomWidget(p: WidgetProps) {
   const [doc, setDoc] = createSignal(buildDoc(p.widget.config.code ?? ""));
   createEffect(on(() => p.widget.config.code, (c) => setDoc(buildDoc(c ?? "")), { defer: true }));
   const onMessage = async (e: MessageEvent) => {
-    if (e.source !== frame?.contentWindow || !e.data || e.data.commonplace !== "call") return;
+    if (e.source !== frame?.contentWindow || !e.data || e.data.cp !== "call") return;
     const { id, name, args } = e.data;
     try { frame.contentWindow!.postMessage({ cp: "reply", id, result: await handle(name, args, grants()) }, "*"); }
     catch (err: any) { frame.contentWindow!.postMessage({ cp: "reply", id, error: String(err?.message ?? err) }, "*"); }
@@ -222,7 +226,7 @@ export function CustomSettings(p: { config: Record<string, any>; set: (k: string
             </label>
           )}
         </For>
-        <small class="faint">Widgets run in a sandbox with no network access, so they can't send your data anywhere.</small>
+        <small class="faint">Widgets run in a sandbox that blocks web requests and page loads, but it can't block every connection, so a widget could still send out what it reads. Only tick these for code you trust.</small>
       </div>
     </>
   );
