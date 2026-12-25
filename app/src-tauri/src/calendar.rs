@@ -307,13 +307,13 @@ pub fn rename_calendar(v: &Vault, old: &str, new: &str) -> Result<(Config, usize
     }
     let mut moved = 0;
     for path in paths {
-        let Some(src) = v.read_found(&path) else { continue };
+        let Some(src) = v.read(&path) else { continue };
         let mut doc = markdown::parse(&src);
         if markdown::get_str(&doc.fm, "calendar").as_deref() != Some(old) {
             continue;
         }
         markdown::set(&mut doc.fm, "calendar", markdown::str_val(new));
-        v.write_found(&path, &markdown::render(&doc))?;
+        v.write(&path, &markdown::render(&doc))?;
         moved += 1;
     }
     let mut g = crate::google::settings(v);

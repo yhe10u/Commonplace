@@ -36,7 +36,7 @@ fn open_vault() -> Result<Vault> {
     if !crate::vault::is_vault(&path) {
         bail!("{} is not a Commonplace vault (no .commonplace folder)", path.display());
     }
-    Vault::open(&path)
+    Vault::open_for_claude(&path)
 }
 
 /// Entry point for `commonplace mcp`.
@@ -148,6 +148,7 @@ fn date_arg(a: &Json) -> Result<String> {
 }
 
 fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
+    v.refresh_for_claude()?;
     match name {
         "get_overview" => overview(v),
         "search" => Ok(serde_json::to_value(journal::search(v, arg(a, "query").ok_or_else(|| anyhow!("query is required"))?, None, a["limit"].as_i64().unwrap_or(20))?)?),
@@ -252,9 +253,25 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
             let h = habits::save(v, &h, &markdown::today())?;
             Ok(json!(format!("Created habit “{}” (id {})", h.name, h.id)))
         }
-        "collection_get" => Ok(serde_json::to_value(modules::get(v, arg(a, "id").ok_or_else(|| anyhow!("id is required"))?)?)?),
+        "collection_get" => {
+            let mut m = modules::get(v, arg(a, "id").ok_or_else(|| anyhow!("id is required"))?)?;
+            for view in &mut m.views {
+                view.sizes.retain(|path, _| v.page(path).is_ok());
+            }
+            Ok(serde_json::to_value(m)?)
+        }
         "collection_save" => {
-            let m: modules::Module = serde_json::from_value(a["manifest"].clone()).map_err(|e| anyhow!("Manifest not understood: {e}"))?;
+            let mut m: modules::Module = serde_json::from_value(a["manifest"].clone()).map_err(|e| anyhow!("Manifest not understood: {e}"))?;
+            // the card sizes that collection_get holds back stay as they were
+            if let Ok(old) = modules::get(v, &m.id) {
+                for view in &mut m.views {
+                    for was in old.views.iter().filter(|x| x.id == view.id) {
+                        for (path, size) in was.sizes.iter().filter(|(path, _)| v.page(path).is_err()) {
+                            view.sizes.entry(path.clone()).or_insert(*size);
+                        }
+                    }
+                }
+            }
             let saved = modules::save(v, &m)?;
             Ok(json!({"saved": saved.id, "folder": saved.folder, "fields": saved.fields.iter().map(|f| json!({"key": f.key, "name": f.name, "type": f.kind})).collect::<Vec<_>>()}))
         }
@@ -273,7 +290,6 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
             Ok(json!(rs.into_iter().map(|r| json!({"title": r.title, "path": r.path, "values": r.values})).collect::<Vec<_>>()))
         }
         "record_create" => {
-            v.reload_modules()?; // a collection made in the app since this server started
             let id = collection_id(v, arg(a, "collection"))?;
             v.page(&modules::get(v, &id)?.folder)?;
             let vals = a["values"].as_object().cloned().unwrap_or_default();
@@ -285,7 +301,6 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
             Ok(json!(format!("Added [[{}]] ({})", r.title, r.path)))
         }
         "record_update" => {
-            v.reload_modules()?; // a collection made in the app since this server started
             let path = match arg(a, "path") {
                 Some(p) => p.to_string(),
                 None => {
@@ -499,7 +514,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("outside")).unwrap();
         fs::write(dir.path().join("outside/other.md"), PRIVATE).unwrap();
-        let v = Vault::open(&dir.path().join("vault")).unwrap();
+        let v = Vault::open_for_claude(&dir.path().join("vault")).unwrap();
         let manifest = json!({"name": "Books", "fields": [{"name": "Year", "type": "number"}]});
         call(&v, "collection_save", &json!({"manifest": manifest})).unwrap();
         call(&v, "record_create", &json!({"collection": "Books", "title": "Dune", "values": {"year": 1}, "notes": "body"})).unwrap();
@@ -658,5 +673,101 @@ mod tests {
             call(&v, "record_update", &json!({"collection": "Books", "title": title, "values": {"year": 2002}})).unwrap_or_else(|e| panic!("{title}: {e}"));
             call(&v, "note_create", &json!({"title": format!("{title} note"), "body": "x", "tags": ["a"]})).unwrap_or_else(|e| panic!("{title}: {e}"));
         }
+    }
+
+    #[test]
+    fn folders_linked_elsewhere_work_in_the_app_and_stay_closed_to_claude() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("vault");
+        let app = Vault::open(&root).unwrap();
+        let books = json!({"manifest": {"id": "books", "name": "Books", "fields": []}});
+        call(&app, "collection_save", &json!({"manifest": {"name": "Books", "fields": []}})).unwrap();
+        for name in ["Journal", "Notes", "Calendar", "Habits", "Books"] {
+            fs::rename(root.join(name), dir.path().join(name)).unwrap();
+            symlink(dir.path().join(name), root.join(name)).unwrap();
+        }
+        // open before the app writes, so what it saves through the links stays in the shared index
+        let claude = Vault::open_for_claude(&root).unwrap();
+        for (tool, args) in [
+            ("journal_append", json!({"date": "2026-12-01", "text": "zebra in the journal"})),
+            ("journal_update", json!({"date": "2026-12-01", "mood": 5})),
+            ("note_create", json!({"title": "Zebra note", "body": "zebra body", "tags": ["zebratag"]})),
+            ("event_create", json!({"title": "Zebra meeting", "date": "2026-12-01"})),
+            ("habit_create", json!({"name": "Zebra walk"})),
+        ] {
+            call(&app, tool, &args).unwrap_or_else(|e| panic!("the app could not {tool}: {e}"));
+        }
+        // the app's own function: the record_create tool has a check of its own
+        modules::record_create(&app, "books", "Zebra book", &Default::default()).unwrap();
+        assert!(journal::search(&app, "zebra", None, 20).unwrap().len() >= 3, "the index does list them");
+
+        let overview = call(&claude, "get_overview", &json!({})).unwrap();
+        assert_eq!((&overview["journal"]["entries"], &overview["journal"]["moodAvg30"], &overview["notes"]["total"]), (&json!(0), &Json::Null, &json!(0)), "{overview}");
+        for (tool, args) in [
+            ("search", json!({"query": "zebra"})),
+            ("journal_recent", json!({})),
+            ("records_list", json!({"collection": "Books"})),
+            ("calendar_events", json!({"from": "2026-12-01", "to": "2026-12-02"})),
+            ("habits_status", json!({})),
+            ("get_overview", json!({})),
+        ] {
+            let got = call(&claude, tool, &args).map(|g| g.to_string()).unwrap_or_default();
+            assert!(!got.to_lowercase().contains("zebra"), "{tool}: {got}");
+        }
+        for (tool, args) in [
+            ("journal_read", json!({"date": "2026-12-01"})),
+            ("journal_append", json!({"date": "2026-12-01", "text": "Planted"})),
+            ("journal_update", json!({"date": "2026-12-01", "title": "Planted"})),
+            ("note_create", json!({"title": "Planted"})),
+            ("note_append", json!({"title": "Zebra note", "text": "Planted"})),
+            ("event_create", json!({"title": "Planted", "date": "2026-12-01"})),
+            ("habit_create", json!({"name": "Planted"})),
+            ("habit_log", json!({"habit": "Zebra walk"})),
+            ("record_create", json!({"collection": "Books", "title": "Planted"})),
+            ("record_update", json!({"collection": "Books", "title": "Zebra book", "append_notes": "Planted"})),
+            ("read_page", json!({"name": "Zebra note"})),
+            ("collection_save", books),
+        ] {
+            assert!(call(&claude, tool, &args).is_err(), "{tool} was allowed");
+        }
+        assert!(journal::search(&app, "zebra", None, 20).unwrap().len() >= 3, "Claude's scans leave the app's index alone");
+        for f in files_under(dir.path()).iter().filter(|p| !p.contains(".commonplace")) {
+            assert!(!f.contains("Planted") && !fs::read_to_string(f).is_ok_and(|t| t.contains("Planted")), "{f}");
+        }
+    }
+
+    #[test]
+    fn check_ins_in_a_linked_log_are_not_told_to_claude() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("vault");
+        let app = Vault::open(&root).unwrap();
+        call(&app, "habit_create", &json!({"name": "Walk"})).unwrap();
+        fs::rename(root.join("Habits/_log"), dir.path().join("log")).unwrap();
+        symlink(dir.path().join("log"), root.join("Habits/_log")).unwrap();
+        let claude = Vault::open_for_claude(&root).unwrap();
+        call(&app, "habit_log", &json!({"habit": "Walk"})).unwrap();
+        assert_eq!(call(&app, "habits_status", &json!({})).unwrap()["doneToday"], 1);
+
+        let status = call(&claude, "habits_status", &json!({})).unwrap();
+        assert_eq!((&status["doneToday"], &status["habits"][0]["doneToday"]), (&json!(0), &json!(false)), "{status}");
+        assert_eq!(call(&claude, "journal_read", &json!({})).unwrap()["habitsDone"], json!([]));
+        assert!(call(&claude, "habit_log", &json!({"habit": "Walk"})).is_err());
+    }
+
+    #[test]
+    fn card_sizes_claude_is_not_shown_survive_its_save() {
+        let (dir, v) = setup();
+        symlink(dir.path().join("outside/other.md"), v.root.join("Books/Linked.md")).unwrap();
+        let app = Vault::open(&v.root).unwrap();
+        let mut m = modules::get(&app, "books").unwrap();
+        m.views[0].sizes.insert("Books/Linked.md".into(), [2, 2]);
+        m.views[0].sizes.insert("Books/Dune.md".into(), [3, 1]);
+        modules::save(&app, &m).unwrap();
+
+        let shown = call(&v, "collection_get", &json!({"id": "books"})).unwrap();
+        assert!(shown.to_string().contains("Books/Dune.md") && !shown.to_string().contains("Linked.md"), "{shown}");
+        call(&v, "collection_save", &json!({"manifest": shown})).unwrap();
+        app.reload_modules().unwrap();
+        assert_eq!(modules::get(&app, "books").unwrap().views[0].sizes.len(), 2);
     }
 }

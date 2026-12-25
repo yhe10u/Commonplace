@@ -57,6 +57,8 @@ pub struct Vault {
     /// differs when we are about to overwrite it, something else changed it in between.
     known: Mutex<HashMap<String, u64>>,
     watcher: Mutex<Option<Debouncer<RecommendedWatcher>>>,
+    /// Opened for Claude: every read and write then takes the strict check (see `page`).
+    for_claude: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -76,13 +78,24 @@ pub struct ChangeEvent {
 
 impl Vault {
     pub fn open(root: &Path) -> Result<Vault> {
+        Vault::open_as(root, false)
+    }
+
+    /// The vault as the Claude server sees it: links that lead out of it, and hidden files, are closed.
+    /// It keeps an index of its own in memory, made by a scan that never follows links, so what the app
+    /// saves through a link (and puts in the shared index) can't reach a search, a list or a count.
+    pub fn open_for_claude(root: &Path) -> Result<Vault> {
+        Vault::open_as(root, true)
+    }
+
+    fn open_as(root: &Path, for_claude: bool) -> Result<Vault> {
         crate::migrate::vault(root);
         fs::create_dir_all(root.join(META).join("layouts"))
             .with_context(|| format!("cannot create vault at {}", root.display()))?;
         for dir in ["Journal", "Notes", "Calendar", "Habits/_log", "Templates", "Attachments"] {
             fs::create_dir_all(root.join(dir))?;
         }
-        let db_path = root.join(META).join("index.db");
+        let db_path = if for_claude { PathBuf::from(":memory:") } else { root.join(META).join("index.db") };
         let registry = crate::modules::load_registry(root);
         // The index only caches what the files say, so a damaged one is thrown away and rebuilt
         // instead of stopping the vault from opening.
@@ -96,7 +109,7 @@ impl Vault {
                 c
             }
         };
-        Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), touched: Mutex::new(Default::default()), known: Mutex::new(HashMap::new()), watcher: Mutex::new(None) })
+        Ok(Vault { root: root.to_path_buf(), db: Mutex::new(conn), registry: std::sync::RwLock::new(registry), touched: Mutex::new(Default::default()), known: Mutex::new(HashMap::new()), watcher: Mutex::new(None), for_claude })
     }
 
     pub fn info(&self) -> VaultInfo {
@@ -119,6 +132,14 @@ impl Vault {
         let reg = crate::modules::load_registry(&self.root);
         *self.registry.write().unwrap_or_else(|e| e.into_inner()) = reg.clone();
         index::full_scan(&self.db(), &self.root, &reg)
+    }
+
+    /// Claude's index is its own, so it has to look for what the app has changed before answering.
+    pub fn refresh_for_claude(&self) -> Result<()> {
+        if self.for_claude {
+            self.reload_modules()?;
+        }
+        Ok(())
     }
 
     fn touch(&self, rel: &str) {
@@ -161,11 +182,15 @@ impl Vault {
         self.root.join(rel)
     }
 
-    /// `abs` for a file or folder that is the user's own doing: an event file the Google sync found on
-    /// disk, or the folder of a collection that already exists. Refused: absolute paths, `..`, `.`, empty
-    /// parts and `.commonplace`. Hidden names and links the user made are fine here, unlike in `page`,
-    /// which is the check for every path that is named from outside.
+    /// `abs` for the app's own work on a page: refuses absolute paths, `..`, `.`, empty parts and
+    /// `.commonplace`. Hidden files and links that the user made themselves keep working, such as a
+    /// `Journal` that lives in another folder. In a vault opened for Claude this is `page` instead.
     pub(crate) fn inside(&self, rel: &str) -> Result<PathBuf> {
+        if self.for_claude {
+            return self.page(rel);
+        }
+        // split by hand: `Path::components` skips "." and empty parts, and "Books/./Dune.md" would then
+        // be a second name for a page the index knows as "Books/Dune.md"
         let parts: Vec<String> = rel.split('/').map(|part| as_read(OsStr::new(part))).collect();
         if parts.iter().any(|p| matches!(p.as_str(), "" | "." | "..")) || parts[0].eq_ignore_ascii_case(META) {
             anyhow::bail!("That path is outside the vault's pages");
@@ -173,8 +198,8 @@ impl Vault {
         Ok(self.abs(rel))
     }
 
-    /// `abs` for a path that came from the window, Claude or a file: it has to name a page inside
-    /// this vault. Refused: absolute paths, `..`, `.`, empty parts (`a//b`), hidden files and folders (which covers
+    /// The strict check, for paths that Claude names and for the folder of a new collection: it has to
+    /// name a page inside this vault. Refused: absolute paths, `..`, `.`, empty parts (`a//b`), hidden files and folders (which covers
     /// `.commonplace`), and anything a symlink leads out of the vault.
     pub fn page(&self, rel: &str) -> Result<PathBuf> {
         // split by hand: `Path::components` skips "." and empty parts, and "Books/./Dune.md" would then
@@ -197,18 +222,13 @@ impl Vault {
 
     /// Read a file to look at it (checks, listings). This does not count as the app having loaded it.
     pub fn read(&self, rel: &str) -> Option<String> {
-        fs::read_to_string(self.page(rel).ok()?).ok()
-    }
-
-    /// `read` for a file the app found itself (see `inside`).
-    pub(crate) fn read_found(&self, rel: &str) -> Option<String> {
         fs::read_to_string(self.inside(rel).ok()?).ok()
     }
 
     /// Read a file the app is going to show for editing, or change and write back. From here on, a write
     /// that finds the file different on disk knows something else changed it in between.
     pub fn load(&self, rel: &str) -> Option<String> {
-        let text = fs::read_to_string(self.page(rel).ok()?).ok()?;
+        let text = fs::read_to_string(self.inside(rel).ok()?).ok()?;
         self.remember(rel, &text);
         Some(text)
     }
@@ -275,17 +295,6 @@ impl Vault {
     /// Write a file atomically (temp file + rename), then index it right away so
     /// the watcher sees an unchanged mtime and does not echo the change back.
     pub fn write(&self, rel: &str, content: &str) -> Result<()> {
-        self.refuse_locked(rel, content)?;
-        self.write_unchecked(rel, content)
-    }
-
-    /// `write` for a file the app found itself (see `inside`).
-    pub(crate) fn write_found(&self, rel: &str, content: &str) -> Result<()> {
-        self.refuse_locked(rel, content)?;
-        self.write_at(self.inside(rel)?, rel, content)
-    }
-
-    fn refuse_locked(&self, rel: &str, content: &str) -> Result<()> {
         // a locked note is never overwritten with plain text (by an edit, an import or the Claude server)
         if rel.ends_with(".md") && !content.contains(crate::seal::ARMOR_BEGIN) {
             if let Ok(old) = fs::read_to_string(self.abs(rel)) {
@@ -294,15 +303,16 @@ impl Vault {
                 }
             }
         }
-        Ok(())
+        self.write_unchecked(rel, content)
     }
 
     /// `write` without the locked-note guard: for locking and unlocking themselves.
     pub fn write_unchecked(&self, rel: &str, content: &str) -> Result<()> {
-        self.write_at(self.page(rel)?, rel, content)
-    }
-
-    fn write_at(&self, abs: PathBuf, rel: &str, content: &str) -> Result<()> {
+        let mut abs = self.inside(rel)?;
+        // a linked file stays a link: the text goes to the file it points at
+        if abs.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+            abs = abs.canonicalize().with_context(|| format!("{rel} is a link to a file that isn't there"))?;
+        }
         if let Some(dir) = abs.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -322,15 +332,7 @@ impl Vault {
     }
 
     pub fn remove_to_trash(&self, rel: &str) -> Result<()> {
-        self.trash_at(self.page(rel)?, rel)
-    }
-
-    /// `remove_to_trash` for a file the app found itself (see `inside`).
-    pub(crate) fn trash_found(&self, rel: &str) -> Result<()> {
-        self.trash_at(self.inside(rel)?, rel)
-    }
-
-    fn trash_at(&self, abs: PathBuf, rel: &str) -> Result<()> {
+        let abs = self.inside(rel)?;
         self.touch(rel);
         self.known.lock().unwrap_or_else(|e| e.into_inner()).remove(rel);
         if abs.exists() {
@@ -345,15 +347,7 @@ impl Vault {
     }
 
     pub fn rename(&self, from: &str, to: &str) -> Result<()> {
-        self.rename_at(self.page(from)?, self.page(to)?, from, to)
-    }
-
-    /// `rename` for a file the app found itself (see `inside`).
-    pub(crate) fn rename_found(&self, from: &str, to: &str) -> Result<()> {
-        self.rename_at(self.inside(from)?, self.inside(to)?, from, to)
-    }
-
-    fn rename_at(&self, a: PathBuf, b: PathBuf, from: &str, to: &str) -> Result<()> {
+        let (a, b) = (self.inside(from)?, self.inside(to)?);
         // `fs::rename` replaces whatever is there, so another file in the way stops the move
         // (the same file under a different capitalisation is fine)
         if let (Ok(old), Ok(new)) = (fs::metadata(&a), fs::metadata(&b)) {
@@ -380,7 +374,7 @@ impl Vault {
 
     /// Move or rename a whole folder and re-index the files inside it.
     pub fn rename_dir(&self, from: &str, to: &str) -> Result<()> {
-        let (a, b) = (self.page(from)?, self.page(to)?);
+        let (a, b) = (self.inside(from)?, self.inside(to)?);
         if b.exists() {
             anyhow::bail!("A folder named “{}” is already there", to.rsplit('/').next().unwrap_or(to));
         }
@@ -585,7 +579,7 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         let secret = outside.path().join("secret.md");
         fs::write(&secret, "keep me").unwrap();
-        let v = Vault::open(dir.path()).unwrap();
+        let v = Vault::open_for_claude(dir.path()).unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join("Notes/away")).unwrap();
         std::os::unix::fs::symlink(&secret, dir.path().join("Notes/link.md")).unwrap();
         std::os::unix::fs::symlink(dir.path().join(META), dir.path().join("Notes/meta")).unwrap();
@@ -613,7 +607,7 @@ mod tests {
     }
 
     #[test]
-    fn files_the_app_found_itself_still_stay_in_the_vault() {
+    fn the_app_stays_inside_the_vault_too() {
         let dir = tempfile::tempdir().unwrap();
         let v = Vault::open(&dir.path().join("vault")).unwrap();
         fs::write(dir.path().join("x.md"), "keep me").unwrap();
@@ -621,10 +615,10 @@ mod tests {
         v.write("Notes/a.md", "a").unwrap();
         let absolute = dir.path().join("x.md").to_string_lossy().to_string();
         for bad in ["", absolute.as_str(), "../x.md", "Notes/../../x.md", "./Notes/a.md", "Notes//a.md", ".commonplace/x.md", ".Commonplace/x.md", "./.commonplace/x.md", "\u{feff}.commonplace/x.md", "\u{f029}commonplace/x.md"] {
-            assert!(v.read_found(bad).is_none(), "{bad:?} was read");
-            assert!(v.write_found(bad, "changed").is_err(), "{bad:?} was written");
-            assert!(v.trash_found(bad).is_err(), "{bad:?} was deleted");
-            assert!(v.rename_found(bad, "Notes/b.md").is_err() && v.rename_found("Notes/a.md", bad).is_err(), "{bad:?} was moved");
+            assert!(v.read(bad).is_none(), "{bad:?} was read");
+            assert!(v.write(bad, "changed").is_err(), "{bad:?} was written");
+            assert!(v.remove_to_trash(bad).is_err(), "{bad:?} was deleted");
+            assert!(v.rename(bad, "Notes/b.md").is_err() && v.rename("Notes/a.md", bad).is_err(), "{bad:?} was moved");
             assert!(v.page(bad).is_err(), "{bad:?} is a page");
         }
         for kept in [dir.path().join("x.md"), v.abs(".commonplace/x.md")] {
@@ -651,13 +645,23 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         fs::create_dir_all(outside.path().join("keep/.git")).unwrap();
-        let v = Vault::open(dir.path()).unwrap();
+        let v = Vault::open_for_claude(dir.path()).unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join("Notes/away")).unwrap();
         assert!(crate::folders::delete(&v, "Notes", "away/keep").is_err());
         assert!(crate::folders::create(&v, "Notes", "away/new").is_err());
         assert!(crate::folders::list(&v, "../").is_err());
         assert!(crate::modules::delete(&v, "../../x").is_err());
         assert!(outside.path().join("keep/.git").exists() && !outside.path().join("new").exists());
+
+        // in the app the link is followed, but deleting the linked folder itself would empty it
+        let app = Vault::open(dir.path()).unwrap();
+        fs::write(outside.path().join("mine.md"), "keep me").unwrap();
+        assert!(crate::folders::delete(&app, "Notes", "away").is_err());
+        assert!(outside.path().join("mine.md").exists() && !app.abs("Notes/mine.md").exists());
+        assert!(crate::folders::list(&app, "Notes").is_ok());
+        // nor are hidden files removed from a folder that is only linked in
+        assert!(crate::folders::delete(&app, "Notes", "away/keep").is_err());
+        assert!(outside.path().join("keep/.git").exists());
     }
 
     #[test]
@@ -672,8 +676,13 @@ mod tests {
         crate::modules::save(&v, &crate::modules::Module { icon: "B".into(), ..books }).unwrap();
         assert_eq!(crate::modules::get(&v, "books").unwrap().icon, "B");
 
-        // records behind the link are still left alone, and a new collection can't start on a link
-        assert!(crate::modules::record_create(&v, "books", "Dune", &Default::default()).is_err());
+        // records go on working behind the link in the app, not for Claude, and a new collection can't start on a link
+        let claude = Vault::open_for_claude(dir.path()).unwrap();
+        assert!(crate::modules::record_create(&claude, "books", "Emma", &Default::default()).is_err());
+        assert!(crate::modules::save(&claude, &module(serde_json::json!({"id": "books", "name": "Books"}))).is_err());
+        let dune = crate::modules::record_create(&v, "books", "Dune", &Default::default()).unwrap();
+        assert!(elsewhere.path().join("Books/Dune.md").exists() && !elsewhere.path().join("Books/Emma.md").exists());
+        crate::modules::record_delete(&v, &dune.path).unwrap();
         std::os::unix::fs::symlink(elsewhere.path(), v.abs("Films")).unwrap();
         assert!(crate::modules::save(&v, &module(serde_json::json!({"name": "Films"}))).is_err());
 
@@ -686,7 +695,7 @@ mod tests {
     }
 
     #[test]
-    fn a_linked_folder_is_reported_and_the_vault_still_opens() {
+    fn a_linked_journal_works_in_the_app_and_is_closed_to_claude() {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         for name in ["Journal", "Templates"] {
@@ -694,7 +703,37 @@ mod tests {
         }
         let v = Vault::open(dir.path()).unwrap();
         crate::seed::ensure_defaults(&v).unwrap();
-        assert!(crate::journal::get(&v, "2026-12-21").is_err(), "not shown as an empty day");
+        assert!(!outside.path().join("Daily.md").exists(), "no default templates are put in a linked folder");
+        crate::journal::append(&v, "2026-12-21", "written in the app").unwrap();
+        assert!(crate::journal::get(&v, "2026-12-21").unwrap().body.contains("written in the app"));
+
+        let claude = Vault::open_for_claude(dir.path()).unwrap();
+        assert!(crate::journal::get(&claude, "2026-12-21").is_err(), "refused, not shown as an empty day");
+    }
+
+    /// What people set up by hand keeps working in the app, though not for Claude.
+    #[test]
+    fn hidden_files_and_links_the_user_made_work_in_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        fs::write(elsewhere.path().join("tasks.md"), "# Tasks\n\n- [ ] water plants\n").unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path().join("tasks.md"), v.abs("Tasks.md")).unwrap();
+        assert_eq!(crate::tasks::list(&v).len(), 1);
+        // saving goes to the file the link points at, and the link stays a link
+        let mut tasks = crate::tasks::list(&v);
+        tasks[0].done = true;
+        crate::tasks::save(&v, &tasks).unwrap();
+        assert!(v.abs("Tasks.md").symlink_metadata().unwrap().is_symlink());
+        assert!(fs::read_to_string(elsewhere.path().join("tasks.md")).unwrap().contains("- [x] water plants"));
+        v.write("Calendar/.hidden.md", "one").unwrap();
+        v.rename("Calendar/.hidden.md", "Calendar/.old/hidden.md").unwrap();
+        assert_eq!(v.read("Calendar/.old/hidden.md").as_deref(), Some("one"));
+
+        let claude = Vault::open_for_claude(dir.path()).unwrap();
+        for p in ["Tasks.md", "Calendar/.old/hidden.md"] {
+            assert!(claude.read(p).is_none() && claude.write(p, "changed").is_err(), "{p}");
+        }
     }
 
     #[test]

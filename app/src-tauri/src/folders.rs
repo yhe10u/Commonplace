@@ -37,7 +37,7 @@ pub fn of(base: &str, path: &str) -> String {
 
 /// Every folder under `base`, empty ones included, sorted.
 pub fn list(v: &Vault, base: &str) -> Result<Vec<String>> {
-    let root = v.page(base)?;
+    let root = v.inside(base)?;
     let mut out = vec![];
     if !root.exists() {
         return Ok(out);
@@ -62,7 +62,7 @@ pub fn create(v: &Vault, base: &str, folder: &str) -> Result<String> {
     if f.is_empty() {
         bail!("Give the folder a name");
     }
-    let abs = v.page(&format!("{base}/{f}"))?;
+    let abs = v.inside(&format!("{base}/{f}"))?;
     if abs.exists() {
         bail!("There's already a folder named “{}”", f.rsplit('/').next().unwrap_or(&f));
     }
@@ -129,8 +129,18 @@ pub fn delete(v: &Vault, base: &str, folder: &str) -> Result<()> {
         bail!("No folder given");
     }
     let parent = f.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
-    let dir = v.page(&format!("{base}/{f}"))?;
+    let dir = v.inside(&format!("{base}/{f}"))?;
+    // "moving its contents up" would pull the files of a linked folder into the vault
+    if dir.symlink_metadata()?.is_symlink() {
+        bail!("“{f}” is a link to a folder somewhere else. Remove the link in Finder instead.");
+    }
     let entries: Vec<_> = std::fs::read_dir(&dir)?.flatten().collect();
+    // hidden files are removed with the folder, which is not ours to do in a folder outside the vault
+    if v.page(&format!("{base}/{f}")).is_err() {
+        if let Some(hidden) = entries.iter().map(|e| e.file_name().to_string_lossy().to_string()).find(|n| n.starts_with('.') && n != ".DS_Store") {
+            bail!("“{f}” is outside your vault and holds hidden files ({hidden}). Delete it in Finder instead.");
+        }
+    }
     // check for clashes before moving anything, so a refusal leaves the folder as it was
     for e in &entries {
         let name = e.file_name().to_string_lossy().to_string();
@@ -138,7 +148,7 @@ pub fn delete(v: &Vault, base: &str, folder: &str) -> Result<()> {
             continue;
         }
         // something that can't be moved stops the delete before anything has moved
-        v.page(&format!("{base}/{f}/{name}"))?;
+        v.inside(&format!("{base}/{f}/{name}"))?;
         let to = if parent.is_empty() { format!("{base}/{name}") } else { format!("{base}/{parent}/{name}") };
         if v.abs(&to).exists() {
             bail!("“{name}” is already in the folder above. Move or rename it first.");

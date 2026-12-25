@@ -18,7 +18,7 @@ pub fn open(db_path: &Path) -> Result<Connection> {
         fs::create_dir_all(dir)?;
     }
     let conn = Connection::open(db_path)?;
-    // WAL + busy timeout: the app and the Claude (MCP) server can use the index at the same time
+    // WAL + busy timeout: a second process reading the index doesn't block a write
     conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=OFF; PRAGMA busy_timeout=5000;")?;
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version != SCHEMA_VERSION {

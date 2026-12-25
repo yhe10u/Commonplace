@@ -535,7 +535,7 @@ pub fn download_cover(v: &Vault, url: &str, title: &str) -> Result<String> {
     if bytes.len() < 200 {
         bail!("The cover image was empty");
     }
-    let dir = v.page("Attachments/covers")?;
+    let dir = v.inside("Attachments/covers")?;
     std::fs::create_dir_all(&dir)?;
     let base = markdown::slug(title);
     let mut name = format!("{base}.{ext}");

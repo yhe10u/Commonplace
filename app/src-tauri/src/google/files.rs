@@ -1,6 +1,6 @@
-//! Reading and writing the local event files. Their paths come from walking `Calendar/`, never from
-//! outside, so they go through the vault's `*_found` calls: a hidden file, or a `Calendar` that is a link,
-//! has to take the google_id it is given, or every sync would send the event again.
+//! Reading and writing the local event files. Their paths come from walking `Calendar/`. A hidden file,
+//! or a `Calendar` that is a link, has to take the google_id it is given, or every sync would send the
+//! event again.
 use super::*;
 
 pub(super) struct Local_ {
@@ -49,12 +49,12 @@ pub(super) fn write_from_google(v: &Vault, existing: Option<&str>, f: &Fields, c
     let mut rel = calendar::file_for(v, &probe, existing);
     if let Some(old) = existing.filter(|p| v.abs(p).exists()) {
         if old != rel {
-            v.rename_found(old, &rel)?;
+            v.rename(old, &rel)?;
         } else {
             rel = old.to_string();
         }
     }
-    let mut doc = v.read_found(&rel).map(|s| markdown::parse(&s)).unwrap_or_default();
+    let mut doc = v.read(&rel).map(|s| markdown::parse(&s)).unwrap_or_default();
     let fm = &mut doc.fm;
     markdown::set(fm, "title", sv(&f.title));
     markdown::set(fm, "date", Value::String(ymd(f.date)));
@@ -73,11 +73,11 @@ pub(super) fn write_from_google(v: &Vault, existing: Option<&str>, f: &Fields, c
         markdown::set(fm, k, val.clone());
     }
     doc.body = if f.notes.trim().is_empty() { String::new() } else { format!("{}\n", f.notes.trim()) };
-    v.write_found(&rel, &markdown::render(&doc))?;
+    v.write(&rel, &markdown::render(&doc))?;
     Ok(rel)
 }
 
 pub(super) fn reread(v: &Vault, rel: &str) -> Option<(serde_yaml::Mapping, String)> {
-    let d = markdown::parse(&v.read_found(rel)?);
+    let d = markdown::parse(&v.read(rel)?);
     Some((d.fm, d.body))
 }
