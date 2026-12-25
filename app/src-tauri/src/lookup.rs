@@ -535,12 +535,13 @@ pub fn download_cover(v: &Vault, url: &str, title: &str) -> Result<String> {
     if bytes.len() < 200 {
         bail!("The cover image was empty");
     }
-    let dir = v.root.join("Attachments/covers");
+    let dir = v.page("Attachments/covers")?;
     std::fs::create_dir_all(&dir)?;
     let base = markdown::slug(title);
     let mut name = format!("{base}.{ext}");
     let mut n = 2;
-    while dir.join(&name).exists() {
+    // (a dangling link counts as taken: writing to it would follow it)
+    while dir.join(&name).symlink_metadata().is_ok() {
         name = format!("{base}-{n}.{ext}");
         n += 1;
     }

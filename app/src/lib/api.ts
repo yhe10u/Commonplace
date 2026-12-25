@@ -1,6 +1,38 @@
 // Typed wrappers around the Rust commands in src-tauri/src/lib.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as send } from "@tauri-apps/api/core";
 import { sfx } from "./sound";
+
+// Calls still on their way, so Quit can wait for a save that leaving a box has just started.
+const pending = new Map<Promise<unknown>, boolean>(); // → does it write something?
+let failedWrites = 0;
+// Nothing else watches the boxes behind these (habit notes, to-dos, the Home canvas), so a failed save
+// stays counted until that thing is saved: a second Quit must not let it go without asking.
+const UNGUARDED = /^(habit_save|tasks_save|layout_save)$/;
+const unsaved = new Set<string>();
+const WRITES = /_(save|append|create|set|move|rename|delete)/;
+const SLOW = /^(lookup_|google_|ideas_|calendar_sync|cover_download|vault_backup|quit_)/; // never waited for
+const invoke = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+  const call = send<T>(cmd, args);
+  if (SLOW.test(cmd)) return call;
+  const writes = WRITES.test(cmd);
+  pending.set(call, writes);
+  const thing = UNGUARDED.test(cmd) ? `${cmd} ${(args?.habit as { id?: string } | undefined)?.id ?? args?.name ?? ""}` : "";
+  call.then(
+    () => { pending.delete(call); unsaved.delete(thing); },
+    () => { pending.delete(call); if (writes) failedWrites++; if (thing) unsaved.add(thing); },
+  );
+  return call;
+};
+export const failures = () => failedWrites;
+/** Wait for what's on its way. False if a write failed since `before` (see failures), or still hasn't finished. */
+export const settled = async (before = failedWrites, limit = 10_000) => {
+  const end = Date.now() + limit;
+  do {
+    await Promise.race([Promise.allSettled([...pending.keys()]), new Promise((r) => setTimeout(r, limit))]);
+    await new Promise((r) => setTimeout(r, 30)); // whatever was waiting on those gets to send its own
+  } while (pending.size && Date.now() < end);
+  return failedWrites === before && !unsaved.size && ![...pending.values()].some(Boolean);
+};
 
 export interface VaultInfo { path: string; name: string }
 export interface InitInfo { config: Record<string, any>; vault: VaultInfo | null; defaultVaultPath: string; vaultError?: string | null }
@@ -244,6 +276,8 @@ export const api = {
   recordFolderDelete: (module: string, folder: string) => invoke<void>("record_folder_delete", { module, folder }),
   recordMove: (path: string, folder: string) => invoke<RecordData>("record_move", { path, folder }),
   recordSave: (record: RecordData) => invoke<RecordData>("record_save", { record }),
+  /** Have the next save of this record keep a history copy of what is on disk now. */
+  recordKeepVersion: (path: string) => invoke<void>("record_keep_version", { path }),
   recordDelete: (path: string) => invoke<void>("record_delete", { path }).then((r) => { sfx("delete"); return r; }),
   calEvents: (from: string, to: string) => invoke<CalEvent[]>("calendar_events", { from, to }),
   calLayers: () => invoke<CalLayer[]>("calendar_layers"),
@@ -267,6 +301,9 @@ export const api = {
   lookupSearch: (provider: LookupProvider, query: string) => invoke<LookupItem[]>("lookup_search", { provider, query }),
   lookupSearchAll: (query: string) => invoke<LookupItem[]>("lookup_search_all", { query }),
   coverDownload: (url: string, title: string) => invoke<string>("cover_download", { url, title }),
+  quitSeen: () => invoke<void>("quit_seen"),
+  quitShow: () => invoke<void>("quit_show"),
+  quitNow: () => invoke<void>("quit_now"),
   journalAppend: (date: string, text: string) => invoke<Entry>("journal_append", { date, text }),
   captureClose: () => invoke<void>("capture_close"),
   captureOpen: () => invoke<void>("capture_open"),

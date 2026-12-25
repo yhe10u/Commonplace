@@ -16,7 +16,7 @@ import type { Setter } from "solid-js";
 
 type Tree = { path: string; folders: Tree[]; notes: NoteSummary[]; count: number };
 
-export function useFolders(p: { note: () => Note | null; setNote: Setter<Note | null>; flush: () => Promise<void>; list: () => NoteSummary[] | undefined; filter: () => string; kindFilter: () => NoteKind | undefined }) {
+export function useFolders(p: { note: () => Note | null; setNote: Setter<Note | null>; flush: () => Promise<boolean>; list: () => NoteSummary[] | undefined; filter: () => string; kindFilter: () => NoteKind | undefined }) {
   const { note, setNote, flush, list, filter, kindFilter } = p;
   const [folders] = createResource(dataVersion, () => api.noteFolders());
   const [dropOn, setDropOn] = createSignal<string | null>(null);
@@ -80,8 +80,8 @@ export function useFolders(p: { note: () => Note | null; setNote: Setter<Note | 
     if (!(await ask({ title: `Delete folder “${folderName(f)}”?`, message: `Nothing inside is deleted: its notes and folders move up to ${up}.`, ok: "Delete folder", danger: true }))) return;
     try {
       await flush();
-      const n = note();
       await api.noteFolderDelete(f);
+      const n = note(); // read afterwards, with anything typed meanwhile
       if (n && (folderOf(n.path) === f || folderOf(n.path).startsWith(f + "/"))) {
         const parent = f.includes("/") ? f.slice(0, f.lastIndexOf("/")) + "/" : "";
         const path = `Notes/${parent}${n.path.slice(6 + f.length + 1)}`;

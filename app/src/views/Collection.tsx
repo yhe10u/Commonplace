@@ -8,13 +8,15 @@ import { Ico } from "../components/Icon";
 import { api, type Field, type Module, type RecordData, type TotalKind, type View } from "../lib/api";
 import { applyView, coverFieldOf, fieldOf, fmtTotal, FOLDER_KEY, folderOf, groups, imageSrc, isChoice, showsImage, numericField, rowGroups, total, totalLabel, TOTALS, valueOf, viewFields } from "../lib/collections";
 import { relative, ymd } from "../lib/dates";
-import { bump, dataVersion, externalChange, fail, followLink, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
+import { bump, dataVersion, externalChange, fail, followLink, guardLeaving, mayLeave, commitFocused, openCollection, route, setBuilderFor, setRoute, toast } from "../lib/store";
+import { editLog } from "../lib/edits";
 import { CardField, FieldEditor, Pill } from "../components/Fields";
 import { RecordCover } from "../components/RecordCover";
 import Editor from "../components/Editor";
 import { CalendarView, ChartView, ListView, TimelineView } from "./CollectionViews";
 import { openMenu } from "../components/ui";
 import { ask, askText } from "../components/Dialog";
+import { confirmDiscard } from "../lib/discard";
 import { ViewEditor } from "./Builder";
 import { startPointerDrag } from "../lib/drag";
 import LookupDialog, { BulkFillDialog, providerName } from "../components/Lookup";
@@ -37,7 +39,7 @@ export default function Collection() {
     setReady(true);
     return rs.length;
   });
-  createEffect(on(id, () => { setReady(false); setList([]); overlay.clear(); }, { defer: true }));
+  createEffect(on(id, () => { setReady(false); setList([]); overlay.clear(); failed.clear(); }, { defer: true }));
   const records = () => (ready() ? list : undefined);
   const [search, setSearch] = createSignal("");
   /** Folders inside this collection (empty ones too) and the one the Shelf is showing. */
@@ -82,33 +84,56 @@ export default function Collection() {
 
   /** Update one value: shown at once; saved a moment later, with every change since, in order. */
   const dirty = new Set<string>();
-  let flushTimer: number | undefined, saving = false;
-  const flush = async () => {
-    clearTimeout(flushTimer);
-    if (saving) return; // the running flush picks up anything new before it ends
-    saving = true;
+  /** Records whose last save failed: the edit stays in `overlay` and goes again with the next save. */
+  const failed = new Set<string>();
+  const retrying = new Set<string>();
+  const edits = editLog();
+  let flushTimer: number | undefined, running: Promise<void> | undefined;
+  const run = async () => {
     let wrote = false;
-    try {
-      while (dirty.size) {
-        const path = dirty.values().next().value as string;
-        dirty.delete(path);
-        const patch = { ...overlay.get(path) };
+    while (dirty.size) {
+      const path = dirty.values().next().value as string;
+      dirty.delete(path);
+      const waiting = overlay.get(path) ?? {};
+      if (edits.prune(path, waiting)) wrote = true; // refresh, to show the newer value
+      const patch = { ...waiting };
+      if (!Object.keys(patch).length) { overlay.delete(path); continue; }
+      try {
         const r = list.find((x) => x.path === path);
-        if (!r || !Object.keys(patch).length) { overlay.delete(path); continue; }
-        try {
-          await api.recordSave({ ...r, values: { ...r.values, ...patch }, body: null });
-          wrote = true;
-        } catch (e) { fail(e); }
-        // forget what was just saved, but keep anything changed again while saving
-        const now = overlay.get(path) ?? {};
-        for (const k of Object.keys(patch)) if (now[k] === patch[k]) delete now[k];
-        if (Object.keys(now).length) overlay.set(path, now); else overlay.delete(path);
-      }
-    } finally { saving = false; }
+        if (!r) throw "A record was moved or deleted before your edit to it could be saved.";
+        if (retrying.delete(path)) await api.recordKeepVersion(path);
+        // only what was edited here: everything else (the title too) stays as it is on disk
+        await api.recordSave({ ...r, title: "", values: patch, body: null });
+        wrote = true;
+      } catch (e) { failed.add(path); fail(e); continue; }
+      // forget what was just saved, but keep anything changed again while saving
+      const now = overlay.get(path) ?? {};
+      for (const k of Object.keys(patch)) if (now[k] === patch[k]) delete now[k];
+      if (Object.keys(now).length) overlay.set(path, now); else overlay.delete(path);
+    }
     if (wrote) bump();
   };
+  const flush = (): Promise<void> => {
+    clearTimeout(flushTimer);
+    if (running) return running.then(() => (dirty.size ? flush() : undefined));
+    for (const path of failed) { dirty.add(path); retrying.add(path); }
+    failed.clear();
+    running = run().finally(() => { running = undefined; });
+    return running;
+  };
+  guardLeaving({
+    blocks: (next) => (next.view !== "collection" || next.module !== id()) && (dirty.size > 0 || failed.size > 0 || !!running),
+    leave: async () => {
+      await flush();
+      if (!failed.size) return true;
+      if (!(await confirmDiscard())) return false;
+      failed.clear(); dirty.clear(); overlay.clear(); bump();
+      return true;
+    },
+  });
   const setValue = (r: RecordData, key: string, value: any) => {
     overlay.set(r.path, { ...overlay.get(r.path), [key]: value });
+    edits.typed(r.path, key);
     dirty.add(r.path);
     setList((x) => x.path === r.path, "values", key, value);
     clearTimeout(flushTimer);
@@ -300,7 +325,7 @@ function Table(p: {
           </Show>
           <tr class="add-row">
             <td colspan={cols().length + 1}>
-              <input class="tag-input" style={{ width: "100%" }} placeholder="＋ New — type a name and press Enter" value={draft()}
+              <input class="tag-input" style={{ width: "100%" }} data-unsent="" placeholder="＋ New — type a name and press Enter" value={draft()}
                 onInput={(e) => setDraft(e.currentTarget.value)}
                 onKeyDown={async (e) => { if (e.key === "Enter" && draft().trim()) { await p.create(draft().trim()); setDraft(""); } }} />
             </td>
@@ -399,10 +424,31 @@ function Gallery(p: {
   const [dropOn, setDropOn] = createSignal<string | null>(null);
   /** Do something, refresh, then optionally navigate (the callback `what` returns runs after the refresh starts). */
   const run = async (what: () => Promise<void | (() => void)>) => { try { const after = await what(); bump(); if (typeof after === "function") after(); } catch (e) { fail(e); } };
-  const moveRecord = (path: string, to: string) => run(async () => { await api.recordMove(path, to); });
-  const moveFolder = (f: string, into: string) => run(async () => {
+  /** A move or rename changes paths. What's typed is saved first, and an open record under `under`
+   *  is closed for the move, then opened again where it went. */
+  const relocate = async (under: string, what: () => Promise<{ now: (path: string) => string; after?: () => void }>) => {
+    commitFocused();
+    if (!(await mayLeave())) return;
+    const open = route().record;
+    const hit = !!open && (open === under || open.startsWith(`${under}/`));
+    if (hit) setRoute({ ...route(), record: undefined });
+    try {
+      const done = await what();
+      bump();
+      done.after?.();
+      if (hit) setRoute({ ...route(), record: done.now(open!) });
+    } catch (e) { fail(e); if (hit) setRoute({ ...route(), record: open }); }
+  };
+  const dir = (f: string) => (f ? `${p.module.folder}/${f}` : p.module.folder);
+  /** The folder being shown goes with `f` to `to`. */
+  const showFolderAt = (f: string, to: string) => (p.folder === f || p.folder.startsWith(`${f}/`) ? () => p.setFolder(to + p.folder.slice(f.length)) : undefined);
+  const moveRecord = (path: string, to: string) => relocate(path, async () => {
+    const moved = await api.recordMove(path, to);
+    return { now: () => moved.path };
+  });
+  const moveFolder = (f: string, into: string) => relocate(dir(f), async () => {
     const n = await api.recordFolderMove(p.module.id, f, into);
-    if (p.folder === f || p.folder.startsWith(`${f}/`)) return () => p.setFolder(n + p.folder.slice(f.length));
+    return { now: (path) => dir(n) + path.slice(dir(f).length), after: showFolderAt(f, n) };
   });
   const newFolder = async (parent = p.folder) => {
     const name = await askText({ title: parent ? `New folder in ${leaf(parent)}` : "New folder", placeholder: "Folder name", ok: "Create" });
@@ -412,15 +458,19 @@ function Gallery(p: {
   const renameFolder = async (f: string) => {
     const name = await askText({ title: "Rename folder", value: leaf(f), ok: "Rename" });
     if (!name?.trim() || name.trim() === leaf(f)) return;
-    run(async () => {
+    relocate(dir(f), async () => {
       const n = await api.recordFolderRename(p.module.id, f, name.trim());
-      if (p.folder === f || p.folder.startsWith(`${f}/`)) return () => p.setFolder(n + p.folder.slice(f.length));
+      return { now: (path) => dir(n) + path.slice(dir(f).length), after: showFolderAt(f, n) };
     });
   };
   const deleteFolder = async (f: string) => {
     const n = inside(f).length;
     if (!(await ask({ title: `Delete the folder “${leaf(f)}”?`, message: `${n ? `Its ${n} ${n === 1 ? "record moves" : "records move"} up one level. ` : ""}Nothing else is deleted.`, ok: "Delete folder", danger: true }))) return;
-    run(async () => { await api.recordFolderDelete(p.module.id, f); if (p.folder === f || p.folder.startsWith(`${f}/`)) return () => p.setFolder(parentOf(f)); });
+    relocate(dir(f), async () => {
+      await api.recordFolderDelete(p.module.id, f);
+      const inView = p.folder === f || p.folder.startsWith(`${f}/`);
+      return { now: (path) => dir(parentOf(f)) + path.slice(dir(f).length), after: inView ? () => p.setFolder(parentOf(f)) : undefined };
+    });
   };
   const moveMenu = (x: number, y: number, path: string) => setTimeout(() => openMenu(new MouseEvent("contextmenu", { clientX: x, clientY: y }), [
     ...(folderOf({ path } as RecordData) !== "" ? [{ label: "Top level", icon: "⌂", action: () => moveRecord(path, "") }] : []),
@@ -429,7 +479,10 @@ function Gallery(p: {
     { label: "New folder…", icon: "＋", action: async () => {
       const name = await askText({ title: "New folder", placeholder: "Folder name", ok: "Create and move" });
       if (!name?.trim()) return;
-      run(async () => { const f = await api.recordFolderCreate(p.module.id, name.trim()); await api.recordMove(path, f); });
+      relocate(path, async () => {
+        const moved = await api.recordMove(path, await api.recordFolderCreate(p.module.id, name.trim()));
+        return { now: () => moved.path };
+      });
     } },
   ]), 0);
   const dragCard = (e: PointerEvent, kind: "r" | "f", key: string) => startPointerDrag(e, {
@@ -582,10 +635,46 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
   let queue: Promise<unknown> = Promise.resolve();
   let bodyTimer: number | undefined;
   let bodyDirty = false;
+  // a save that failed: that text or those values are only on screen until a later save works
+  let unsavedBody = false;
+  let unsavedTitle = false;
+  /** Fields edited here and not saved yet. Only these are written, so edits made elsewhere survive. */
+  let changed: Record<string, any> = {};
+  let valuesFailed = false;
+  const edits = editLog();
+  const valuesWaiting = () => Object.keys(changed).length > 0;
+
+  /** Save what's waiting. False means some of it couldn't be saved. */
+  const settle = async () => {
+    do { flushBody(); await queue; } while (bodyDirty || valueTimer !== undefined || pendingSaves > 0);
+    return !unsavedBody && !unsavedTitle && !valuesWaiting();
+  };
+  const discard = () => {
+    clearTimeout(valueTimer);
+    valueTimer = undefined;
+    clearTimeout(bodyTimer);
+    bodyDirty = unsavedBody = unsavedTitle = false;
+    changed = {};
+    valuesFailed = false;
+  };
+  /** Before this record is replaced or closed: saved, or the user agreed to lose the typing. */
+  const canLeave = async () => {
+    if (await settle()) return true;
+    if (!(await confirmDiscard())) return false;
+    discard();
+    return true;
+  };
 
   const load = async (path: string) => {
+    const open = rec()?.path;
+    const leaving = !!open && path !== open;
+    const stay = () => setRoute({ ...route(), record: open });
     try {
+      // following a link changes the record under an open panel: save the old one first
+      if (leaving && !(await canLeave())) return stay();
       const r = await api.recordGet(path);
+      // more may have been typed into the old record while this one was being read
+      if (leaving && !(await canLeave())) return stay();
       setRec(r);
       setTitle(r.title);
       setKey(`${path}:${Date.now()}`);
@@ -596,17 +685,18 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
   createEffect(on(externalChange, (c) => {
     const r = rec();
     if (!r || !c.paths.includes(r.path)) return;
-    if (bodyDirty) return toast("This record changed on disk. Your unsaved notes were kept, and the other version is saved in the vault's history (.commonplace/history).");
+    if (bodyDirty || unsavedBody || unsavedTitle || valuesWaiting()) return toast("This record changed on disk. Your unsaved notes were kept, and the other version is saved in the vault's history (.commonplace/history).");
     load(r.path);
   }, { defer: true }));
   // values changed elsewhere in the app (e.g. filled by Look up) → refresh fields, keep typed notes
   createEffect(on(dataVersion, async () => {
     const r = rec();
-    if (!r || valueTimer !== undefined || pendingSaves > 0) return; // our own edits are still on their way: they are newer than disk
+    // (not while notes are unsaved: reading the file now would pass an outside edit off as already seen)
+    if (!r || bodyDirty || unsavedBody || unsavedTitle || valuesWaiting() || valueTimer !== undefined || pendingSaves > 0) return; // our own edits are still on their way: they are newer than disk
     try {
       const fresh = await api.recordGet(r.path);
-      if (valueTimer !== undefined || pendingSaves > 0) return; // an edit began while reading
-      setRec((cur) => (cur ? { ...cur, values: fresh.values } : cur));
+      if (bodyDirty || valueTimer !== undefined || pendingSaves > 0) return; // an edit began while reading
+      setRec((cur) => (cur ? { ...cur, values: { ...fresh.values, ...changed } } : cur));
     } catch {}
   }, { defer: true }));
 
@@ -618,14 +708,28 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
       const r = rec();
       if (!r) { pendingSaves--; return; }
       setStatus("Saving…");
+      let sending: Record<string, any> = {};
       try {
-        // the values sent are the latest on screen, not the ones from when this save was asked for
-        const saved = await api.recordSave({ ...r, ...patch, ...(patch.values ? { values: r.values } : {}) });
+        edits.prune(r.path, changed);
+        if (valuesFailed) await api.recordKeepVersion(r.path);
+        sending = { ...changed };
+        // no title unless this save renames: a title changed elsewhere stays
+        const saved = await api.recordSave({ ...r, title: "", ...patch, values: sending });
+        valuesFailed = false;
+        for (const k of Object.keys(sending)) if (changed[k] === sending[k]) delete changed[k];
         // keep what is on screen (it may be newer than this save); take only the new name and path
         setRec((cur) => (cur ? { ...cur, path: saved.path, title: saved.title } : cur));
-        if (saved.path !== r.path) setRoute({ ...route(), record: saved.path });
+        if (saved.path !== r.path && route().record === r.path) setRoute({ ...route(), record: saved.path });
         setStatus("✓ Saved");
-      } catch (e) { setStatus("Not saved"); fail(e); }
+        if (patch.body != null) unsavedBody = false;
+        if (patch.title !== undefined) unsavedTitle = false;
+      } catch (e) {
+        if (patch.body != null) unsavedBody = true;
+        if (patch.title !== undefined) unsavedTitle = true;
+        if (valuesWaiting()) valuesFailed = true;
+        setStatus("Not saved");
+        fail(e);
+      }
       pendingSaves--;
       if (pendingSaves === 0) bump();
     });
@@ -637,30 +741,38 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
     const r = rec();
     if (!r) return;
     setRec({ ...r, values: { ...r.values, [k]: v } });
+    changed[k] = v;
+    edits.typed(r.path, k);
     clearTimeout(valueTimer);
-    valueTimer = window.setTimeout(() => { valueTimer = undefined; save({ values: {}, body: null }); }, 250);
+    valueTimer = window.setTimeout(() => { valueTimer = undefined; save({ body: null }); }, 250);
   };
   const flushBody = () => {
-    if (valueTimer !== undefined) { clearTimeout(valueTimer); valueTimer = undefined; save({ values: {}, body: null }); }
+    if (valueTimer !== undefined || valuesWaiting()) { clearTimeout(valueTimer); valueTimer = undefined; save({ body: null }); }
+    if (unsavedTitle && title().trim()) save({ title: title().trim(), body: null });
     clearTimeout(bodyTimer);
-    if (!bodyDirty) return;
+    if (!bodyDirty && !unsavedBody) return;
     bodyDirty = false;
     save({ body: rec()?.body ?? "" });
   };
   onCleanup(flushBody);
+  guardLeaving({
+    blocks: (next) => (next.view !== "collection" || next.module !== p.module.id || !next.record)
+      && (bodyDirty || unsavedBody || unsavedTitle || valuesWaiting() || pendingSaves > 0),
+    leave: canLeave,
+  });
   const commitTitle = () => {
     const t = title().trim();
     if (rec() && t && t !== rec()!.title) save({ title: t, body: null }).then(() => toast("Renamed. Links were updated."));
-    else setTitle(rec()?.title ?? "");
+    else { unsavedTitle = false; setTitle(rec()?.title ?? ""); }
   };
   const remove = async () => {
     const r = rec();
     if (!r || !(await ask({ title: `Delete “${r.title}”?`, message: "The file moves to your vault's .commonplace/trash folder.", ok: "Delete", danger: true }))) return;
-    try { await api.recordDelete(r.path); bump(); p.onClose(); } catch (e) { fail(e); }
+    try { await api.recordDelete(r.path); discard(); bump(); p.onClose(); } catch (e) { fail(e); }
   };
   const [backlinks] = createResource(() => (rec() ? `${rec()!.path}|${dataVersion()}` : null), (k) => api.backlinks(k.split("|")[0]));
 
-  const closePanel = () => { flushBody(); p.onClose(); };
+  const closePanel = async () => { commitFocused(); if (await canLeave()) p.onClose(); };
   const overlay = useOverlay(() => true, closePanel);
 
   return (
@@ -691,8 +803,9 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
                 <span class="pk" title="Where this record sits inside the collection's folder">Folder</span>
                 <span class="pv">
                   <select class="fe-input" value={folderOf(r())} onChange={async (e) => {
-                    flushBody();
-                    try { const moved = await api.recordMove(r().path, e.currentTarget.value); setRoute({ ...route(), record: moved.path }); bump(); } catch (err) { fail(err); e.currentTarget.value = folderOf(r()); }
+                    const select = e.currentTarget;
+                    if (!(await settle())) { select.value = folderOf(r()); return; }
+                    try { const moved = await api.recordMove(r().path, select.value); setRoute({ ...route(), record: moved.path }); bump(); } catch (err) { fail(err); select.value = folderOf(r()); }
                   }}>
                     <option value="">Top level</option>
                     <For each={folderList()}>{(f) => <option value={f}>{"\u00a0\u00a0".repeat(f.split("/").length - 1) + leaf(f)}</option>}</For>

@@ -1,6 +1,7 @@
 //! Journal entries and their templates.
 use super::{err, AppState, Res};
 use crate::journal;
+use tauri::Emitter;
 use tauri::{State};
 
 #[tauri::command]
@@ -79,6 +80,9 @@ pub fn journal_apply_template(state: State<AppState>, name: String, date: String
 }
 
 #[tauri::command]
-pub fn journal_append(state: State<AppState>, date: String, text: String) -> Res<journal::Entry> {
-    journal::append(&*state.vault()?, &date, &text).map_err(err)
+pub fn journal_append(app: tauri::AppHandle, state: State<AppState>, date: String, text: String) -> Res<journal::Entry> {
+    let entry = journal::append(&*state.vault()?, &date, &text).map_err(err)?;
+    // the file watcher stays quiet about the app's own writes, so tell the open pages
+    let _ = app.emit("vault-changed", crate::vault::ChangeEvent { paths: vec![entry.path.clone()], modules: vec!["journal".into()] });
+    Ok(entry)
 }

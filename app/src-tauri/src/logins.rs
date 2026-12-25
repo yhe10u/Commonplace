@@ -180,6 +180,25 @@ mod tests {
     }
 
     #[test]
+    fn logins_imported_together_with_hidden_titles_are_all_kept() {
+        let _turn = crate::lock::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        lock::lock();
+        lock::setup(&v, "a long enough passphrase", Kdf::FAST).unwrap();
+        let csv_path = dir.path().join("export.csv");
+        let rows: String = (0..5).map(|i| format!("Site {i},https://s{i}.example,me,secret-{i},\n")).collect();
+        std::fs::write(&csv_path, format!("name,url,username,password,note\n{rows}")).unwrap();
+        assert_eq!(import_csv(&v, csv_path.to_str().unwrap(), true).unwrap().created, 5);
+
+        let list = notes::list(&v, Some("login"), None).unwrap();
+        assert_eq!(list.len(), 5, "a login overwrote another");
+        let bodies: String = list.iter().map(|n| notes::get(&v, &n.path).unwrap().body).collect();
+        assert!((0..5).all(|i| bodies.contains(&format!("secret-{i}"))));
+        lock::lock();
+    }
+
+    #[test]
     fn compose_puts_fields_in_a_fenced_block() {
         let body = compose(&LoginFields { username: "a\"b".into(), password: "p".into(), ..Default::default() }, "notes here");
         assert!(body.starts_with("```login\n{") && body.contains("\\\"") && body.ends_with("```\n\nnotes here"));

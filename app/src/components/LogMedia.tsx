@@ -105,7 +105,7 @@ export default function LogMedia(p: { onClose: () => void }) {
   };
 
   return (
-    <Modal title="Log media" onClose={p.onClose} width={620}>
+    <Modal search title="Log media" onClose={p.onClose} width={620}>
       <Show when={picked()} fallback={
         <>
           <input class="input" style={{ "font-size": "15px", padding: "10px 12px" }} placeholder="Search any book, film, show, anime, manga, game or album…"

@@ -37,7 +37,7 @@ pub fn of(base: &str, path: &str) -> String {
 
 /// Every folder under `base`, empty ones included, sorted.
 pub fn list(v: &Vault, base: &str) -> Result<Vec<String>> {
-    let root = v.abs(base);
+    let root = v.page(base)?;
     let mut out = vec![];
     if !root.exists() {
         return Ok(out);
@@ -62,7 +62,7 @@ pub fn create(v: &Vault, base: &str, folder: &str) -> Result<String> {
     if f.is_empty() {
         bail!("Give the folder a name");
     }
-    let abs = v.abs(&format!("{base}/{f}"));
+    let abs = v.page(&format!("{base}/{f}"))?;
     if abs.exists() {
         bail!("There's already a folder named “{}”", f.rsplit('/').next().unwrap_or(&f));
     }
@@ -129,7 +129,7 @@ pub fn delete(v: &Vault, base: &str, folder: &str) -> Result<()> {
         bail!("No folder given");
     }
     let parent = f.rsplit_once('/').map(|(p, _)| p.to_string()).unwrap_or_default();
-    let dir = v.abs(&format!("{base}/{f}"));
+    let dir = v.page(&format!("{base}/{f}"))?;
     let entries: Vec<_> = std::fs::read_dir(&dir)?.flatten().collect();
     // check for clashes before moving anything, so a refusal leaves the folder as it was
     for e in &entries {
@@ -137,6 +137,8 @@ pub fn delete(v: &Vault, base: &str, folder: &str) -> Result<()> {
         if name.starts_with('.') {
             continue;
         }
+        // something that can't be moved stops the delete before anything has moved
+        v.page(&format!("{base}/{f}/{name}"))?;
         let to = if parent.is_empty() { format!("{base}/{name}") } else { format!("{base}/{parent}/{name}") };
         if v.abs(&to).exists() {
             bail!("“{name}” is already in the folder above. Move or rename it first.");

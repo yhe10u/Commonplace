@@ -1,9 +1,10 @@
+import { quit } from "./lib/quit";
 import { createSignal, lazy, Match, onCleanup, onMount, Show, Switch, type JSX } from "solid-js";
 import { Motion } from "solid-motionone";
 import { api } from "./lib/api";
 import type { View } from "./lib/store";
 import {
-  applyTheme, builderFor, captureOpen, fail, logMediaOpen, setLogMediaOpen, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setSideMode, setVault, sideMode, startWatching, vault, readerOn, setReaderOn,
+  applyTheme, commitFocused, mayLeave, builderFor, captureOpen, fail, logMediaOpen, setLogMediaOpen, go, openJournal, setCaptureOpen, paletteOpen, route, setConfig, setPaletteOpen, setSideMode, setVault, sideMode, startWatching, vault, readerOn, setReaderOn,
 } from "./lib/store";
 import Sidebar from "./components/Sidebar";
 import Palette from "./components/Palette";
@@ -54,6 +55,8 @@ export default function App() {
     // the window's close button closes the vault and shows the start screen.
     // Leaving the pages makes them save what's unsaved; the vault closes after.
     const un3 = await listen("close-vault", async () => {
+      commitFocused();
+      if (!(await mayLeave())) return;
       setPaletteOpen(false);
       setCaptureOpen(false);
       setVault(null);
@@ -62,6 +65,8 @@ export default function App() {
       go("home");
     });
     onCleanup(un3);
+    const un4 = await listen("quit-requested", () => void quit());
+    onCleanup(un4);
   });
 
   useAutoLock();

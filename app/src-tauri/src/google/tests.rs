@@ -172,6 +172,78 @@ fn two_way_sync() {
     assert!(gid(&find(&v, "Gym").unwrap().1).is_none());
 }
 
+/// An event file the user made by hand, which the app itself would not have named this way.
+fn by_hand(v: &Vault, path: &str, title: &str) {
+    fs::create_dir_all(v.abs(path).parent().unwrap()).unwrap();
+    fs::write(v.abs(path), format!("---\ntitle: {title}\ndate: 2026-12-20\ncalendar: Google\n---\n")).unwrap();
+}
+
+#[test]
+fn a_hidden_event_file_is_sent_once() {
+    for p in ["Calendar/.2026-12-20 Draft.md", "Calendar/.old/2026-12-20 Draft.md"] {
+        let (_d, v) = setup();
+        let mut g = Fake::default();
+        by_hand(&v, p, "Draft");
+        by_hand(&v, "Calendar/zz.md", "Ordinary");
+        let errors: Vec<String> = (0..3).flat_map(|_| sync_with(&v, &mut g).unwrap().errors).collect();
+        assert_eq!(g.log.iter().filter(|l| l.contains("Draft")).count(), 1, "{p}: {:?}", g.log);
+        assert_eq!(g.log.iter().filter(|l| l.contains("Ordinary")).count(), 1, "{p}: {:?}", g.log);
+        assert!(errors.is_empty(), "{p}: {errors:?}");
+        assert!(gid(&find(&v, "Draft").unwrap().1).is_some());
+    }
+}
+
+#[test]
+fn a_calendar_folder_that_is_a_link_is_sent_once() {
+    let (_d, v) = setup();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let _ = fs::remove_dir_all(v.abs("Calendar"));
+    std::os::unix::fs::symlink(elsewhere.path(), v.abs("Calendar")).unwrap();
+    by_hand(&v, "Calendar/2026-12-20 Draft.md", "Draft");
+    let mut g = Fake::default();
+    for _ in 0..3 {
+        let r = sync_with(&v, &mut g).unwrap();
+        assert!(r.errors.is_empty(), "{r:?}");
+    }
+    assert!(gid(&find(&v, "Draft").unwrap().1).is_some());
+    assert_eq!(g.log, ["insert \"Draft\""]);
+}
+
+#[test]
+fn a_hidden_event_file_follows_changes_on_both_sides() {
+    let (_d, v) = setup();
+    let mut g = Fake::default();
+    let p = "Calendar/.old/2026-12-20 Draft.md";
+    by_hand(&v, p, "Draft");
+    sync_with(&v, &mut g).unwrap();
+    let id = gid(&find(&v, "Draft").unwrap().1).unwrap();
+    g.log.clear();
+
+    // an edit here is sent to the same event
+    let text = fs::read_to_string(v.abs(p)).unwrap();
+    fs::write(v.abs(p), format!("{text}bring snacks\n")).unwrap();
+    sync_with(&v, &mut g).unwrap();
+    assert_eq!(g.log, [format!("patch {id}")]);
+
+    // an edit on Google reaches the file
+    let mut e = g.events[&id].clone();
+    e["summary"] = json!("Final");
+    g.put(e);
+    let r = sync_with(&v, &mut g).unwrap();
+    assert!(r.errors.is_empty(), "{r:?}");
+    assert!(find(&v, "Draft").is_none() && gid(&find(&v, "Final").unwrap().1) == Some(id));
+
+    // a deletion on Google moves a hidden file to the trash, and nothing is sent back
+    by_hand(&v, p, "Second");
+    sync_with(&v, &mut g).unwrap();
+    let id = gid(&find(&v, "Second").unwrap().1).unwrap();
+    g.delete("primary", &id).unwrap();
+    g.log.clear();
+    let r = sync_with(&v, &mut g).unwrap();
+    assert!(r.errors.is_empty() && r.removed == 1, "{r:?}");
+    assert!(find(&v, "Second").is_none() && g.log.is_empty(), "{:?}", g.log);
+}
+
 #[test]
 fn mass_deletion_is_refused() {
     let (_d, v) = setup();

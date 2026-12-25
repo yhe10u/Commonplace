@@ -6,7 +6,8 @@ import { Ico } from "../components/Icon";
 import Reader, { ReadToggle, type ReaderApi } from "../components/Reader";
 import { api, type Entry, type EntrySummary, type Related, type Template } from "../lib/api";
 import { addDays, dateWithYear, distance, isoWeek, longDate, MONTHS, MOODS, parse, relative, shortDate, today, weekStart } from "../lib/dates";
-import { bump, dataVersion, externalChange, fail, followLink, go, openHabit, openJournal, route, toast } from "../lib/store";
+import { bump, dataVersion, externalChange, fail, followLink, go, guardLeaving, openHabit, openJournal, route, setRoute, toast } from "../lib/store";
+import { confirmDiscard } from "../lib/discard";
 import Editor from "../components/Editor";
 import { readerOn, setReaderOn } from "../lib/store";
 import { persistedJSON, persistedSet } from "../lib/persisted";
@@ -81,25 +82,47 @@ export default function Journal() {
     e.exists || !!e.title.trim() || e.mood != null || e.energy != null || e.tags.length > 0 ||
     (!!e.body.trim() && e.body.trim() !== templateBody.trim());
 
-  const flush = async () => {
+  /** The last save, so saves run in order and a caller can wait for one already on its way. */
+  let saving: Promise<boolean> = Promise.resolve(true);
+  let inFlight = 0;
+  /** Save what's typed. False means it couldn't be saved and is still only on screen. */
+  const flush = (): Promise<boolean> => {
     clearTimeout(timer);
     const e = entry();
-    if (!dirty || !e) return;
-    if (!meaningful(e)) { dirty = false; setStatus(""); return; }
+    if (dirty && e && !meaningful(e)) { dirty = false; setStatus(""); }
+    if (!dirty || !e) return saving.then((ok) => ok || !dirty);
     dirty = false;
     setStatus("saving");
-    try {
-      const saved = await api.journalSave(e);
-      // keep the live editor text; only take what the backend added (exists/path)
-      setEntry((cur) => (cur && cur.date === saved.date ? { ...cur, exists: true, path: saved.path } : cur));
-      setStatus("saved");
-      bump();
-    } catch (err) {
-      dirty = true;
-      setStatus("unsaved");
-      fail(err);
-    }
+    inFlight++;
+    saving = saving.then(async () => {
+      try {
+        const saved = await api.journalSave(e);
+        // keep the live editor text; only take what the backend added (exists/path)
+        setEntry((cur) => (cur && cur.date === saved.date ? { ...cur, exists: true, path: saved.path } : cur));
+        setStatus("saved");
+        bump();
+        return true;
+      } catch (err) {
+        dirty = true;
+        setStatus("unsaved");
+        fail(err);
+        return false;
+      } finally { inFlight--; }
+    });
+    return saving;
   };
+  /** Before another day replaces this one: saved, or the user agreed to lose the typing. */
+  const savedAll = async () => {
+    do { if (!(await flush())) return false; } while (dirty); // more can arrive during a save
+    return true;
+  };
+  const canLeave = async () => {
+    if (await savedAll()) return true;
+    if (!(await confirmDiscard())) return false;
+    dirty = false;
+    return true;
+  };
+  guardLeaving({ blocks: (next) => next.view !== "journal" && (dirty || inFlight > 0), leave: canLeave });
   const change = (patch: Partial<Entry>, immediate = false) => {
     const e = entry();
     if (!e) return;
@@ -110,9 +133,17 @@ export default function Journal() {
     timer = window.setTimeout(flush, immediate ? 0 : 700);
   };
   const load = async (d: string) => {
-    await flush();
+    const open = entry()?.date;
+    const leaving = !!open && d !== open;
+    const stay = () => setRoute({ ...route(), date: open, anchor: undefined });
+    // back on the day that still holds unsaved text: keep what is on screen
+    if (!leaving && dirty) return;
+    if (leaving && !(await canLeave())) return stay();
     try {
       const e = await api.journalGet(d);
+      // more may have been typed into the old day while this one was being read
+      if (leaving && !(await canLeave())) return stay();
+      if (!leaving && dirty) return; // typed while the day was being read again: keep the screen
       templateBody = e.exists ? "" : e.body;
       dirty = false;
       setEntry(e);
@@ -249,8 +280,9 @@ export default function Journal() {
     const e = entry();
     if (!e?.exists || !(await ask({ title: "Delete this entry?", message: `The entry for ${longDate(e.date)} moves to your vault's .commonplace/trash folder.`, ok: "Delete", danger: true }))) return;
     try {
-      dirty = false;
+      clearTimeout(timer);
       await api.journalDelete(e.date);
+      dirty = false; // only once it is gone
       bump();
       load(e.date);
       toast("Entry moved to .commonplace/trash");

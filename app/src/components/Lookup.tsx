@@ -6,6 +6,10 @@ import { fieldOf, isChoice } from "../lib/collections";
 import { bump, fail, toast } from "../lib/store";
 import { Modal } from "./ui";
 
+/** A record's fields as they are on disk now ("only empty fields" must not be judged from an old copy). */
+const valuesNow = async (r: RecordData) =>
+  (await api.records(r.module)).find((x) => x.path === r.path)?.values ?? r.values;
+
 export const PROVIDERS: { id: LookupProvider; label: string; short: string; source: string; fields: string[] }[] = [
   { id: "books", label: "Books", short: "Open Library", source: "Open Library", fields: ["cover", "author", "pages", "year", "genres", "link"] },
   { id: "anime", label: "Anime", short: "AniList", source: "AniList", fields: ["cover", "episodes", "studio", "season", "year", "genres", "link", "summary"] },
@@ -93,8 +97,9 @@ export default function LookupDialog(p: { module: Module; record?: RecordData; o
     setBusy(i);
     try {
       if (p.record) {
-        const vals = await valuesFrom(p.module, item, p.record.values, onlyEmpty());
-        await api.recordSave({ ...p.record, values: { ...p.record.values, ...vals }, body: null });
+        const vals = await valuesFrom(p.module, item, await valuesNow(p.record), onlyEmpty());
+        // only what was filled: the rest (the title too) may have changed since this record was read
+        await api.recordSave({ ...p.record, title: "", values: vals, body: null });
         toast(Object.keys(vals).length === 0 ? "Nothing to fill: those fields already have values (untick “Only fill empty fields” to replace them)" : `Filled ${Object.keys(vals).length} field${Object.keys(vals).length === 1 ? "" : "s"} from ${providerName(provider())?.short}`);
         bump();
         p.onDone(p.record.path);
@@ -114,7 +119,7 @@ export default function LookupDialog(p: { module: Module; record?: RecordData; o
   };
 
   return (
-    <Modal title={p.record ? `Look up “${p.record.title}”` : `Add to ${p.module.name}`} onClose={p.onClose} width={560}>
+    <Modal search title={p.record ? `Look up “${p.record.title}”` : `Add to ${p.module.name}`} onClose={p.onClose} width={560}>
       <input class="input" style={{ "font-size": "15px", padding: "10px 12px" }} placeholder={`Search ${providerName(provider())?.label.toLowerCase()} by title…`}
         value={q()} onInput={(e) => setQ(e.currentTarget.value)} ref={(el) => queueMicrotask(() => { el.focus(); el.select(); })}
         onKeyDown={(e) => { if (e.key === "Enter" && results()?.[0]) pick(results()![0], 0); }} />
@@ -172,9 +177,9 @@ export function BulkFillDialog(p: { module: Module; onClose: () => void }) {
         const found = await api.lookupSearch(provider(), r.title);
         if (!found.length) { setMissed((m) => [...m, r.title]); }
         else {
-          const vals = await valuesFrom(p.module, found[0], r.values, true);
+          const vals = await valuesFrom(p.module, found[0], await valuesNow(r), true);
           if (Object.keys(vals).length) {
-            await api.recordSave({ ...r, values: { ...r.values, ...vals }, body: null });
+            await api.recordSave({ ...r, title: "", values: vals, body: null });
             setFilled((n) => n + 1);
           }
         }

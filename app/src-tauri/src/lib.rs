@@ -44,6 +44,13 @@ pub fn run() {
         // launched at login with --hidden: start quietly in the menu bar
         .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
         .manage(commands::AppState::default())
+        // Cmd+Q and the menu-bar icon's Quit both arrive here
+        .menu(desktop::app_menu)
+        .on_menu_event(|app, e| {
+            if e.id.as_ref() == desktop::QUIT {
+                desktop::request_quit(app);
+            }
+        })
         .setup(|app| {
             if let Ok(exe) = std::env::current_exe() {
                 migrate::claude_desktop(&exe.to_string_lossy());
@@ -200,6 +207,7 @@ pub fn run() {
             commands::collections::record_get,
             commands::collections::record_create,
             commands::collections::record_save,
+            commands::collections::record_keep_version,
             commands::collections::record_delete,
             commands::calendar::calendar_events,
             commands::calendar::calendar_layers,
@@ -232,6 +240,9 @@ pub fn run() {
             commands::app::vault_backup,
             commands::app::autostart_get,
             commands::app::autostart_set,
+            commands::app::quit_seen,
+            commands::app::quit_show,
+            commands::app::quit_now,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Commonplace")

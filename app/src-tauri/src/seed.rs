@@ -21,7 +21,7 @@ pub fn ensure_defaults(v: &Vault) -> Result<()> {
     ];
     for (name, icon, body) in templates {
         let rel = format!("Templates/{name}.md");
-        if !v.abs(&rel).exists() {
+        if v.page(&rel).is_ok() && !v.abs(&rel).exists() {
             v.write(&rel, &format!("---\nfor: journal\nicon: \"{icon}\"\n---\n\n{body}"))?;
         }
     }

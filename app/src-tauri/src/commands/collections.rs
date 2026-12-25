@@ -74,6 +74,15 @@ pub fn record_move(state: State<AppState>, path: String, folder: String) -> Res<
     modules::record_move(&*state.vault()?, &path, &folder).map_err(err)
 }
 
+/// Before an edit that couldn't be saved is tried again: whatever is on disk by now is kept in history.
+#[tauri::command]
+pub fn record_keep_version(state: State<AppState>, path: String) -> Res<()> {
+    let v = state.vault()?;
+    v.page(&path).map_err(err)?;
+    v.mark_unseen(&path);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn record_save(state: State<AppState>, record: modules::Record) -> Res<modules::Record> {
     modules::record_save(&*state.vault()?, &record).map_err(err)

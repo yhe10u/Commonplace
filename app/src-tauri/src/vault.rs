@@ -11,7 +11,10 @@ use rusqlite::Connection;
 use serde::Serialize;
 use std::{
     collections::HashMap,
+    ffi::OsStr,
     fs,
+    io::Write,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
@@ -20,6 +23,23 @@ use tauri::{AppHandle, Emitter};
 
 /// The hidden folder inside a vault for the index, layouts, settings and trash.
 pub const META: &str = ".commonplace";
+
+/// Characters that exFAT and HFS+ drives skip over in a file name on macOS, so that there
+/// "\u{feff}.." means ".." and "\u{feff}.commonplace" means ".commonplace".
+pub fn ignorable(c: char) -> bool {
+    matches!(c, '\u{200c}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{206a}'..='\u{206f}' | '\u{feff}')
+}
+
+/// A name as a drive may read it: without `ignorable` characters, and with exFAT's stand-in for a dot as a dot.
+fn as_read(name: &OsStr) -> String {
+    name.to_string_lossy().chars().filter(|c| !ignorable(*c)).map(|c| if c == '\u{f029}' { '.' } else { c }).collect()
+}
+
+/// A name the vault's pages may not use: hidden ones, "..", and anything a drive would read as those.
+fn off_limits(name: &OsStr) -> bool {
+    let seen = as_read(name);
+    seen.is_empty() || seen.starts_with('.')
+}
 
 /// Is this folder a Commonplace vault (including one made by an earlier version)?
 pub fn is_vault(p: &Path) -> bool {
@@ -141,15 +161,54 @@ impl Vault {
         self.root.join(rel)
     }
 
+    /// `abs` for a file or folder that is the user's own doing: an event file the Google sync found on
+    /// disk, or the folder of a collection that already exists. Refused: absolute paths, `..`, `.`, empty
+    /// parts and `.commonplace`. Hidden names and links the user made are fine here, unlike in `page`,
+    /// which is the check for every path that is named from outside.
+    pub(crate) fn inside(&self, rel: &str) -> Result<PathBuf> {
+        let parts: Vec<String> = rel.split('/').map(|part| as_read(OsStr::new(part))).collect();
+        if parts.iter().any(|p| matches!(p.as_str(), "" | "." | "..")) || parts[0].eq_ignore_ascii_case(META) {
+            anyhow::bail!("That path is outside the vault's pages");
+        }
+        Ok(self.abs(rel))
+    }
+
+    /// `abs` for a path that came from the window, Claude or a file: it has to name a page inside
+    /// this vault. Refused: absolute paths, `..`, `.`, empty parts (`a//b`), hidden files and folders (which covers
+    /// `.commonplace`), and anything a symlink leads out of the vault.
+    pub fn page(&self, rel: &str) -> Result<PathBuf> {
+        // split by hand: `Path::components` skips "." and empty parts, and "Books/./Dune.md" would then
+        // be a second name for a page the index knows as "Books/Dune.md"
+        if rel.split('/').any(|part| off_limits(OsStr::new(part))) {
+            anyhow::bail!("That path is outside the vault's pages");
+        }
+        let abs = self.abs(rel);
+        // the nearest part that is already on disk says where the whole path really leads
+        if let Some(near) = abs.ancestors().find(|p| p.exists()) {
+            let (Ok(real), Ok(root)) = (near.canonicalize(), self.root.canonicalize()) else {
+                anyhow::bail!("That path is outside the vault's pages");
+            };
+            if !real.strip_prefix(&root).is_ok_and(|rest| rest.components().all(|c| !off_limits(c.as_os_str()))) {
+                anyhow::bail!("{rel} goes through a link that leads out of the vault's pages, so Commonplace leaves it alone");
+            }
+        }
+        Ok(abs)
+    }
+
     /// Read a file to look at it (checks, listings). This does not count as the app having loaded it.
     pub fn read(&self, rel: &str) -> Option<String> {
-        fs::read_to_string(self.abs(rel)).ok()
+        fs::read_to_string(self.page(rel).ok()?).ok()
+    }
+
+    /// `read` for a file the app found itself (see `inside`).
+    pub(crate) fn read_found(&self, rel: &str) -> Option<String> {
+        fs::read_to_string(self.inside(rel).ok()?).ok()
     }
 
     /// Read a file the app is going to show for editing, or change and write back. From here on, a write
     /// that finds the file different on disk knows something else changed it in between.
     pub fn load(&self, rel: &str) -> Option<String> {
-        let text = fs::read_to_string(self.abs(rel)).ok()?;
+        let text = fs::read_to_string(self.page(rel).ok()?).ok()?;
         self.remember(rel, &text);
         Some(text)
     }
@@ -161,6 +220,18 @@ impl Vault {
     /// About to overwrite `rel`: if it changed on disk since this process last read or wrote it (an edit
     /// from Obsidian, a sync, or Claude), keep that version under `.commonplace/history/` first, so the
     /// newer text being saved never silently destroys the outside change.
+    /// Treat what is on disk as not seen by whoever writes this file next, so that write keeps a
+    /// copy of it in history. For text that reached the file behind an open page's back.
+    pub fn mark_unseen(&self, rel: &str) {
+        self.known.lock().unwrap_or_else(|e| e.into_inner()).insert(rel.to_string(), 0);
+    }
+
+    /// Are these two names one file? (The drive ignores capitals: "Dune.md" and "dune.md".)
+    pub fn same_file(&self, a: &str, b: &str) -> bool {
+        let id = |rel: &str| fs::symlink_metadata(self.abs(rel)).ok().map(|m| (m.dev(), m.ino()));
+        id(a).is_some() && id(a) == id(b)
+    }
+
     fn keep_outside_version(&self, rel: &str) {
         if rel.starts_with(META) {
             return;
@@ -204,6 +275,17 @@ impl Vault {
     /// Write a file atomically (temp file + rename), then index it right away so
     /// the watcher sees an unchanged mtime and does not echo the change back.
     pub fn write(&self, rel: &str, content: &str) -> Result<()> {
+        self.refuse_locked(rel, content)?;
+        self.write_unchecked(rel, content)
+    }
+
+    /// `write` for a file the app found itself (see `inside`).
+    pub(crate) fn write_found(&self, rel: &str, content: &str) -> Result<()> {
+        self.refuse_locked(rel, content)?;
+        self.write_at(self.inside(rel)?, rel, content)
+    }
+
+    fn refuse_locked(&self, rel: &str, content: &str) -> Result<()> {
         // a locked note is never overwritten with plain text (by an edit, an import or the Claude server)
         if rel.ends_with(".md") && !content.contains(crate::seal::ARMOR_BEGIN) {
             if let Ok(old) = fs::read_to_string(self.abs(rel)) {
@@ -212,12 +294,15 @@ impl Vault {
                 }
             }
         }
-        self.write_unchecked(rel, content)
+        Ok(())
     }
 
     /// `write` without the locked-note guard: for locking and unlocking themselves.
     pub fn write_unchecked(&self, rel: &str, content: &str) -> Result<()> {
-        let abs = self.abs(rel);
+        self.write_at(self.page(rel)?, rel, content)
+    }
+
+    fn write_at(&self, abs: PathBuf, rel: &str, content: &str) -> Result<()> {
         if let Some(dir) = abs.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -227,7 +312,9 @@ impl Vault {
         ));
         self.keep_outside_version(rel);
         self.touch(rel);
-        fs::write(&tmp, content)?;
+        // whatever sits at the temporary name (a link, say) is removed, never written through
+        let _ = fs::remove_file(&tmp);
+        fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?.write_all(content.as_bytes())?;
         fs::rename(&tmp, &abs)?;
         self.remember(rel, content);
         index::reindex_file(&self.db(), &self.root, rel, &self.registry())?;
@@ -235,9 +322,17 @@ impl Vault {
     }
 
     pub fn remove_to_trash(&self, rel: &str) -> Result<()> {
+        self.trash_at(self.page(rel)?, rel)
+    }
+
+    /// `remove_to_trash` for a file the app found itself (see `inside`).
+    pub(crate) fn trash_found(&self, rel: &str) -> Result<()> {
+        self.trash_at(self.inside(rel)?, rel)
+    }
+
+    fn trash_at(&self, abs: PathBuf, rel: &str) -> Result<()> {
         self.touch(rel);
         self.known.lock().unwrap_or_else(|e| e.into_inner()).remove(rel);
-        let abs = self.abs(rel);
         if abs.exists() {
             let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
             let name = abs.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -250,7 +345,22 @@ impl Vault {
     }
 
     pub fn rename(&self, from: &str, to: &str) -> Result<()> {
-        let (a, b) = (self.abs(from), self.abs(to));
+        self.rename_at(self.page(from)?, self.page(to)?, from, to)
+    }
+
+    /// `rename` for a file the app found itself (see `inside`).
+    pub(crate) fn rename_found(&self, from: &str, to: &str) -> Result<()> {
+        self.rename_at(self.inside(from)?, self.inside(to)?, from, to)
+    }
+
+    fn rename_at(&self, a: PathBuf, b: PathBuf, from: &str, to: &str) -> Result<()> {
+        // `fs::rename` replaces whatever is there, so another file in the way stops the move
+        // (the same file under a different capitalisation is fine)
+        if let (Ok(old), Ok(new)) = (fs::metadata(&a), fs::metadata(&b)) {
+            if (old.dev(), old.ino()) != (new.dev(), new.ino()) {
+                anyhow::bail!("There is already a file at {to}");
+            }
+        }
         if let Some(dir) = b.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -270,7 +380,7 @@ impl Vault {
 
     /// Move or rename a whole folder and re-index the files inside it.
     pub fn rename_dir(&self, from: &str, to: &str) -> Result<()> {
-        let (a, b) = (self.abs(from), self.abs(to));
+        let (a, b) = (self.page(from)?, self.page(to)?);
         if b.exists() {
             anyhow::bail!("A folder named “{}” is already there", to.rsplit('/').next().unwrap_or(to));
         }
@@ -456,6 +566,134 @@ pub fn write_config(app: &AppHandle, value: &serde_json::Value) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paths_that_leave_the_vault_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let secret = outside.path().join("secret.md");
+        fs::write(&secret, "keep me").unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("Notes/away")).unwrap();
+        std::os::unix::fs::symlink(&secret, dir.path().join("Notes/link.md")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join(META), dir.path().join("Notes/meta")).unwrap();
+        let n = crate::notes::create(&v, "Mine", "permanent", "body", "").unwrap();
+
+        let absolute = secret.to_string_lossy().to_string();
+        let bad = [
+            "", absolute.as_str(), "../secret.md", "Notes/../../secret.md", "./.commonplace/keys.json",
+            ".commonplace/keys.json", ".Commonplace/keys.json", "Notes/.hidden.md", "Notes/away/secret.md",
+            "Notes/away/new.md", "Notes/link.md", "\u{feff}.commonplace/keys.json", "Notes/\u{feff}../x.md",
+            "\u{feff}../secret.md", "\u{200c}.hidden.md", "Notes/meta/keys.json",
+            "./Notes/Mine.md", "Notes/./Mine.md", "Notes//Mine.md", "Notes/Mine.md/",
+        ];
+        for rel in bad {
+            assert!(v.page(rel).is_err(), "{rel:?} was allowed");
+            assert!(v.read(rel).is_none() && v.load(rel).is_none(), "{rel:?} was read");
+            assert!(v.write(rel, "overwritten").is_err(), "{rel:?} was written");
+            assert!(v.remove_to_trash(rel).is_err(), "{rel:?} was deleted");
+            assert!(v.rename(&n.path, rel).is_err(), "moved onto {rel:?}");
+            assert!(v.rename(rel, "Notes/Taken.md").is_err(), "moved {rel:?}");
+        }
+        assert_eq!(fs::read_to_string(&secret).unwrap(), "keep me");
+        assert!(dir.path().join(META).exists() && v.abs(&n.path).exists());
+    }
+
+    #[test]
+    fn files_the_app_found_itself_still_stay_in_the_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(&dir.path().join("vault")).unwrap();
+        fs::write(dir.path().join("x.md"), "keep me").unwrap();
+        fs::write(v.abs(".commonplace/x.md"), "keep me").unwrap();
+        v.write("Notes/a.md", "a").unwrap();
+        let absolute = dir.path().join("x.md").to_string_lossy().to_string();
+        for bad in ["", absolute.as_str(), "../x.md", "Notes/../../x.md", "./Notes/a.md", "Notes//a.md", ".commonplace/x.md", ".Commonplace/x.md", "./.commonplace/x.md", "\u{feff}.commonplace/x.md", "\u{f029}commonplace/x.md"] {
+            assert!(v.read_found(bad).is_none(), "{bad:?} was read");
+            assert!(v.write_found(bad, "changed").is_err(), "{bad:?} was written");
+            assert!(v.trash_found(bad).is_err(), "{bad:?} was deleted");
+            assert!(v.rename_found(bad, "Notes/b.md").is_err() && v.rename_found("Notes/a.md", bad).is_err(), "{bad:?} was moved");
+            assert!(v.page(bad).is_err(), "{bad:?} is a page");
+        }
+        for kept in [dir.path().join("x.md"), v.abs(".commonplace/x.md")] {
+            assert_eq!(fs::read_to_string(kept).unwrap(), "keep me");
+        }
+        assert_eq!(v.read("Notes/a.md").as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn a_link_left_at_the_temporary_name_is_not_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("target");
+        fs::write(&target, "keep me").unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        std::os::unix::fs::symlink(&target, dir.path().join("Notes/a.md.commonplace-tmp")).unwrap();
+        v.write("Notes/a.md", "new text").unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "keep me");
+        assert_eq!(v.read("Notes/a.md").unwrap(), "new text");
+    }
+
+    #[test]
+    fn folder_work_stays_inside_the_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::create_dir_all(outside.path().join("keep/.git")).unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("Notes/away")).unwrap();
+        assert!(crate::folders::delete(&v, "Notes", "away/keep").is_err());
+        assert!(crate::folders::create(&v, "Notes", "away/new").is_err());
+        assert!(crate::folders::list(&v, "../").is_err());
+        assert!(crate::modules::delete(&v, "../../x").is_err());
+        assert!(outside.path().join("keep/.git").exists() && !outside.path().join("new").exists());
+    }
+
+    #[test]
+    fn a_collection_whose_folder_is_now_a_link_can_still_be_edited() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let module = |j: serde_json::Value| serde_json::from_value::<crate::modules::Module>(j).unwrap();
+        let books = crate::modules::save(&v, &module(serde_json::json!({"name": "Books"}))).unwrap();
+        fs::rename(v.abs("Books"), elsewhere.path().join("Books")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path().join("Books"), v.abs("Books")).unwrap();
+        crate::modules::save(&v, &crate::modules::Module { icon: "B".into(), ..books }).unwrap();
+        assert_eq!(crate::modules::get(&v, "books").unwrap().icon, "B");
+
+        // records behind the link are still left alone, and a new collection can't start on a link
+        assert!(crate::modules::record_create(&v, "books", "Dune", &Default::default()).is_err());
+        std::os::unix::fs::symlink(elsewhere.path(), v.abs("Films")).unwrap();
+        assert!(crate::modules::save(&v, &module(serde_json::json!({"name": "Films"}))).is_err());
+
+        // nor does a manifest that names a folder outside the vault get one made
+        for folder in ["../planted", ".commonplace/planted", "/"] {
+            v.write_json("modules/old.module.json", &serde_json::json!({"id": "old", "name": "Old", "kind": "collection", "folder": folder})).unwrap();
+            assert!(crate::modules::save(&v, &module(serde_json::json!({"id": "old", "name": "Old"}))).is_err(), "{folder}");
+        }
+        assert!(!v.abs("../planted").exists() && !v.abs(".commonplace/planted").exists());
+    }
+
+    #[test]
+    fn a_linked_folder_is_reported_and_the_vault_still_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        for name in ["Journal", "Templates"] {
+            std::os::unix::fs::symlink(outside.path(), dir.path().join(name)).unwrap();
+        }
+        let v = Vault::open(dir.path()).unwrap();
+        crate::seed::ensure_defaults(&v).unwrap();
+        assert!(crate::journal::get(&v, "2026-12-21").is_err(), "not shown as an empty day");
+    }
+
+    #[test]
+    fn a_move_never_replaces_another_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        v.write("Notes/a.md", "a").unwrap();
+        v.write("Notes/b.md", "b").unwrap();
+        assert!(v.rename("Notes/a.md", "Notes/b.md").is_err());
+        assert_eq!((v.read("Notes/a.md").unwrap().as_str(), v.read("Notes/b.md").unwrap().as_str()), ("a", "b"));
+        v.rename("Notes/a.md", "Notes/A.md").unwrap(); // only the capitals change
+    }
 
     fn history_texts(v: &Vault, rel: &str) -> Vec<String> {
         let dir = v.root.join(META).join("history").join(rel);

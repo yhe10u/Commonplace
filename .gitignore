@@ -14,6 +14,7 @@ app/Attachments/
 app/Calendar/
 app/Tasks.md
 .commonplace/
+.ltms/
 
 # --- installers and local downloads (published as GitHub releases instead) ---
 dist/

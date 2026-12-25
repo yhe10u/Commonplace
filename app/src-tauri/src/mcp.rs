@@ -273,6 +273,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
             Ok(json!(rs.into_iter().map(|r| json!({"title": r.title, "path": r.path, "values": r.values})).collect::<Vec<_>>()))
         }
         "record_create" => {
+            v.reload_modules()?; // a collection made in the app since this server started
             let id = collection_id(v, arg(a, "collection"))?;
             let vals = a["values"].as_object().cloned().unwrap_or_default();
             let mut r = modules::record_create(v, &id, arg(a, "title").ok_or_else(|| anyhow!("title is required"))?, &vals)?;
@@ -283,6 +284,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
             Ok(json!(format!("Added [[{}]] ({})", r.title, r.path)))
         }
         "record_update" => {
+            v.reload_modules()?; // a collection made in the app since this server started
             let path = match arg(a, "path") {
                 Some(p) => p.to_string(),
                 None => {
@@ -292,6 +294,9 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
                 }
             };
             let mut r = modules::record_get(v, &path)?;
+            if r.module.is_empty() || !path.ends_with(".md") {
+                bail!("That file is not a record in a collection");
+            }
             for (k, val) in a["values"].as_object().cloned().unwrap_or_default() {
                 r.values.insert(k, val);
             }
@@ -408,9 +413,7 @@ fn read_page(v: &Vault, a: &Json) -> Result<Json> {
         }
         _ => bail!("Give a path or a name"),
     };
-    if path.contains("..") || path.starts_with('/') || path.starts_with(".commonplace") {
-        bail!("That path is outside the vault's pages");
-    }
+    v.page(&path)?;
     let text = v.read(&path).ok_or_else(|| anyhow!("No file at {path}"))?;
     if text.contains(crate::seal::ARMOR_BEGIN) {
         bail!("That page is locked, so it is not shared with Claude");
@@ -479,3 +482,100 @@ fn record_from_lookup(v: &Vault, a: &Json) -> Result<Json> {
     Ok(json!({"added": r.title, "path": r.path, "values": r.values, "otherResults": items.iter().skip(1).take(4).map(|i| format!("{}{}", i.title, i.year.map(|y| format!(" ({y})")).unwrap_or_default())).collect::<Vec<_>>()}))
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    /// A vault with a Books collection and one record, next to a folder that is not the vault's.
+    fn setup() -> (tempfile::TempDir, tempfile::TempDir, Vault) {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("other.md"), "---\nsecret: hunter2\n---\nkeep me").unwrap();
+        let v = Vault::open(dir.path()).unwrap();
+        let manifest = json!({"name": "Books", "icon": "cp:book", "fields": [{"name": "Year", "type": "number"}]});
+        call(&v, "collection_save", &json!({"manifest": manifest})).unwrap();
+        call(&v, "record_create", &json!({"collection": "Books", "title": "Dune", "values": {"year": 1}, "notes": "body"})).unwrap();
+        (dir, outside, v)
+    }
+
+    /// Every way a path can point somewhere other than a page, or give a page a second name.
+    /// All but the links use `up`, the relative way from the vault to the folder beside it.
+    fn bad_paths(dir: &std::path::Path, outside: &std::path::Path) -> Vec<String> {
+        let up = format!("../{}", outside.file_name().unwrap().to_string_lossy());
+        symlink(outside, dir.join("Books/away")).unwrap();
+        symlink(outside.join("other.md"), dir.join("Books/link.md")).unwrap();
+        symlink(dir.join(crate::vault::META), dir.join("Books/meta")).unwrap();
+        fs::write(dir.join(".commonplace/calendars.json"), r#"{"url": "hunter2"}"#).unwrap();
+        fs::write(dir.join(".commonplace/private.md"), "---\nsecret: hunter2\n---\nkeep me").unwrap();
+        vec![
+            outside.join("other.md").to_string_lossy().to_string(),
+            format!("{up}/other.md"),
+            format!("Books/../{up}/other.md"),
+            "Books/../Books/Dune.md".into(),
+            ".commonplace/calendars.json".into(),
+            "./.commonplace/calendars.json".into(),
+            "Books/../.commonplace/private.md".into(),
+            "Books/./../.commonplace/private.md".into(),
+            ".Commonplace/calendars.json".into(),
+            "Books/away/other.md".into(),
+            "Books/link.md".into(),
+            "Books/meta/private.md".into(),
+            "./Books/Dune.md".into(),
+            "Books/./Dune.md".into(),
+            "Books//Dune.md".into(),
+        ]
+    }
+
+    #[test]
+    fn record_update_refuses_paths_that_are_not_records() {
+        let (dir, outside, v) = setup();
+        let before = fs::read_to_string(dir.path().join("Books/Dune.md")).unwrap();
+        let mut allowed = vec![];
+        for p in bad_paths(dir.path(), outside.path()) {
+            if let Ok(got) = call(&v, "record_update", &json!({"path": p, "values": {"year": 2}, "append_notes": "added"})) {
+                allowed.push(format!("{p} -> {got}"));
+            }
+        }
+        assert!(allowed.is_empty(), "allowed:\n{}", allowed.join("\n"));
+        for f in [outside.path().join("other.md"), dir.path().join(".commonplace/private.md")] {
+            assert_eq!(fs::read_to_string(&f).unwrap(), "---\nsecret: hunter2\n---\nkeep me", "{f:?} was changed");
+        }
+        assert_eq!(fs::read_to_string(dir.path().join("Books/Dune.md")).unwrap(), before);
+    }
+
+    #[test]
+    fn read_page_refuses_paths_that_are_not_pages() {
+        let (dir, outside, v) = setup();
+        let mut allowed = vec![];
+        for p in bad_paths(dir.path(), outside.path()) {
+            if let Ok(got) = call(&v, "read_page", &json!({"path": p})) {
+                allowed.push(format!("{p} -> {got}"));
+            }
+        }
+        assert!(allowed.is_empty(), "allowed:\n{}", allowed.join("\n"));
+    }
+
+    #[test]
+    fn records_are_still_updated_by_title_and_by_path() {
+        let (dir, _outside, v) = setup();
+        call(&v, "record_update", &json!({"collection": "Books", "title": "dune", "values": {"year": 1965}})).unwrap();
+        assert!(v.read("Books/Dune.md").unwrap().contains("year: 1965"));
+        call(&v, "record_update", &json!({"path": "Books/Dune.md", "values": {"year": 1966}, "append_notes": "more"})).unwrap();
+        let text = v.read("Books/Dune.md").unwrap();
+        assert!(text.contains("year: 1966") && text.contains("body") && text.contains("more"), "{text}");
+
+        // spaces, accents, dots inside a name, and sub-folders are ordinary
+        fs::create_dir_all(dir.path().join("Books/Ciencia ficción")).unwrap();
+        for p in ["Books/Cien años de soledad.md", "Books/Ciencia ficción/L'Étranger… vol. 2.md", "Books/日本語 ノート.md"] {
+            fs::write(dir.path().join(p), "---\nyear: 1\n---\nbody").unwrap();
+            call(&v, "record_update", &json!({"path": p, "values": {"year": 1967}})).unwrap();
+            let page = call(&v, "read_page", &json!({"path": p})).unwrap();
+            assert!(page["markdown"].as_str().unwrap().contains("year: 1967"), "{p}: {page}");
+        }
+        let listed = call(&v, "records_list", &json!({"collection": "Books"})).unwrap();
+        assert_eq!(listed.as_array().unwrap().len(), 4, "each record is listed once: {listed}");
+    }
+}
