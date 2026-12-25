@@ -253,7 +253,13 @@ export function useNotes() {
     })),
     { sep: true, label: "" },
     { label: "New template…", icon: "＋", action: () => setEditing({ name: null, isDefault: false }) },
+    ...((templates() ?? []).some((t) => t.path) ? [{ label: "Edit a template…", icon: "✎", action: () => editMenu(ev) }] : []),
   ]);
+  const editMenu = (ev: MouseEvent) => openMenu(ev, (templates() ?? []).filter((t) => t.path).map((t) => ({
+    label: t.name,
+    icon: t.icon || "—",
+    action: () => setEditing({ name: t.name, isDefault: t.isDefault }),
+  })));
   const isLogin = () => note()?.kind === "login" && note()?.readable;
   const login = createMemo(() => (isLogin() ? parseLogin(note()!.body) : null));
   const words = createMemo(() => ((login()?.rest ?? note()?.body ?? "").match(/[\p{L}\p{N}]+/gu) ?? []).length);
