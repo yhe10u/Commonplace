@@ -824,7 +824,7 @@ function RecordPanel(p: { module: Module; path: string; onClose: () => void; onL
             </div>
             <Editor toolbar value={r().body ?? ""} docKey={key()} onFollow={followLink} pageTitle={r().title}
               onChange={(body) => { setRec({ ...rec()!, body }); bodyDirty = true; clearTimeout(bodyTimer); bodyTimer = window.setTimeout(flushBody, 700); }}
-              placeholder="Notes, quotes, thoughts… Type [[ to link." />
+              placeholder="Notes, quotes, thoughts… Type / for commands, [[ to link." />
             <Show when={backlinks()?.length}>
               <div class="card-h" style={{ "margin-top": "16px" }}><G c="↙" /> Linked from<span class="more">{backlinks()!.length}</span></div>
               <For each={backlinks()}>

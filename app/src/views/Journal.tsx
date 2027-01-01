@@ -525,7 +525,7 @@ export default function Journal() {
                   onChange={(body) => change({ body })}
                   onFollow={followLink}
                   pageTitle={e().date}
-                  placeholder="Write about your day. Type [[ to link a day or a habit."
+                  placeholder="Write about your day. Type / for commands, [[ to link a day or a habit."
                   ref={(a) => (editorApi = a)}
                 />
                 </div>

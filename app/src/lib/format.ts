@@ -1,9 +1,9 @@
 // Formatting commands for the Markdown editor, used by its formatting bar and
 // keyboard shortcuts. Everything writes plain Markdown, so files stay readable
 // anywhere (Obsidian, any text editor).
-import { EditorSelection, type EditorState } from "@codemirror/state";
+import { type Annotation, ChangeSet, EditorSelection, type EditorState, StateEffect, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { indentLess, indentMore, redo, undo } from "@codemirror/commands";
+import { indentLess, indentMore, isolateHistory, redo, undo } from "@codemirror/commands";
 import { startCompletion } from "@codemirror/autocomplete";
 import { findToggles, HEADER, keptMarks } from "./toggles";
 
@@ -127,7 +127,9 @@ export function setBlock(view: EditorView, kind: Block) {
       target === "bullet" ? "- " : target === "number" ? `${n++}. ` : target === "task" ? "- [ ] " : target === "quote" ? "> " : "";
     changes.push({ from: line.from + kept, to: line.from + kept + m[0].length, insert: indent + prefix });
   }
-  view.dispatch({ changes, scrollIntoView: true, userEvent: "input" });
+  // a cursor waiting where a marker goes (an empty line) ends up after it, ready to type
+  const set = state.changes(changes);
+  view.dispatch({ changes: set, ...(from === to ? { selection: { anchor: set.mapPos(from, 1) } } : {}), scrollIntoView: true, userEvent: "input" });
   view.focus();
   return true;
 }
@@ -232,7 +234,48 @@ export function insertWikilink(view: EditorView) {
 
 export const insertTable = (view: EditorView) =>
   insertBlock(view, "| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |", 2);
-export const insertRule = (view: EditorView) => insertBlock(view, "---");
+/** Runs a command that changes the page in several steps as one step, so that one undo reverses it.
+ *  The commands see a stand-in view; each change still passes the editor's own guards. */
+export function asOne(view: EditorView, run: (v: EditorView) => unknown, annotations: Annotation<unknown>[] = []) {
+  let state = view.state;
+  let changes = ChangeSet.empty(state.doc.length);
+  let effects: readonly StateEffect<unknown>[] = [];
+  run({
+    get state() { return state; },
+    dom: view.dom,
+    focus() {},
+    dispatch(spec: TransactionSpec) {
+      const tr = state.update(spec);
+      changes = changes.compose(tr.changes);
+      effects = [...StateEffect.mapEffects(effects, tr.changes), ...tr.effects];
+      state = tr.state;
+    },
+  } as unknown as EditorView);
+  // "private": already checked step by step, so not to be checked again
+  // (and what is typed next is a step of its own)
+  view.dispatch({ changes, selection: state.selection, effects, annotations: [isolateHistory.of("full"), ...annotations], userEvent: "private", scrollIntoView: true });
+  view.focus();
+}
+
+export const insertRule = (view: EditorView) => { asOne(view, addRule); return true; };
+
+function addRule(view: EditorView) {
+  insertBlock(view, "---");
+  // carry on below the rule: typing on its line would stop it being one
+  const { state } = view;
+  const line = state.doc.lineAt(state.selection.main.head);
+  if (!/---$/.test(line.text)) return true;
+  const mark = marksAt(state, line.number);
+  const next = line.number < state.doc.lines ? state.doc.line(line.number + 1) : null;
+  const free = next && (mark ? next.text.trim() === mark.trim() : !next.text.trim());
+  const insert = free ? (mark && !next.text.endsWith(" ") ? " " : "") : `\n${mark}`;
+  const at = free ? next.to : line.to;
+  view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length }, userEvent: "input", scrollIntoView: true });
+  // `---` straight under text would turn that text into a heading in other Markdown apps
+  const above = line.number > 1 ? view.state.doc.line(line.number - 1).text : "";
+  if (above.replace(/^(\s*>)+/, "").trim()) view.dispatch({ changes: { from: line.from, insert: `${mark.trimEnd()}\n` }, userEvent: "input" });
+  return true;
+}
 export function insertCodeBlock(view: EditorView) {
   const { state } = view;
   const { from, to } = state.selection.main;

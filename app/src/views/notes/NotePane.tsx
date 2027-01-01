@@ -121,7 +121,7 @@ export function NotePane(p: { s: NotesState }) {
               onFollow={followLink}
               pageTitle={n().title}
               ref={(a) => (refs.editor = a)}
-              placeholder="Write one idea in your own words. Type [[ to link another note, a day, or a habit. Right-click a paragraph to copy a link to it; ![[Note]] on its own line shows a note inline."
+              placeholder="Write one idea in your own words. Type / for commands, [[ to link another note, a day, or a habit. Right-click a paragraph to copy a link to it; ![[Note]] on its own line shows a note inline."
             />
             </div>
             </Show>
