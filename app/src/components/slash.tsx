@@ -10,7 +10,7 @@ import {
   Table, TextQuote, Type,
 } from "lucide-solid";
 import { asOne, blockAt, type Block, insertCodeBlock, insertFootnote, insertLink, insertRule, insertTable, insertWikilink, keptAt, setBlock } from "../lib/format";
-import { insertPrivate, insertToggle } from "./toggleBlocks";
+import { inPrivate, insertPrivate, insertToggle } from "./toggleBlocks";
 
 type IconC = typeof Type;
 
@@ -153,9 +153,13 @@ export const slashIcon = {
   },
 };
 
+/** Typing in a private toggle must not open a list on the page around it. */
+export const elsewhere = (ctx: CompletionContext) =>
+  !!ctx.view && document.activeElement !== ctx.view.contentDOM && ctx.view.dom.contains(document.activeElement);
+
 export function slashCommands(ctx: CompletionContext): CompletionResult | null {
   const m = ctx.matchBefore(QUERY);
-  if (!m) return null;
+  if (!m || elsewhere(ctx)) return null;
   const slash = m.from + m.text.indexOf("/");
   if (literal(ctx.state, slash) || linking(ctx.state, slash) || ctx.state.field(dismissed, false) === slash) return null;
   const query = ctx.state.sliceDoc(slash + 1, ctx.pos).toLowerCase();
@@ -164,7 +168,8 @@ export function slashCommands(ctx: CompletionContext): CompletionResult | null {
   const inlineOnly = keptAt(ctx.state, ctx.state.doc.lineAt(slash).number) < 0 || inTable(ctx.state, slash);
   // after some writing, a letter or two is more likely prose ("/s", "and /or") than a command
   const casual = written(ctx.state, slash) && query.length > 0 && query.length < 3;
-  const found = COMMANDS.filter((c) => (!inlineOnly || c.inline) && (!casual || c.words.includes(query)))
+  const nested = ctx.state.facet(inPrivate);
+  const found = COMMANDS.filter((c) => (!inlineOnly || c.inline) && !(nested && c.run === insertPrivate) && (!casual || c.words.includes(query)))
     .map((c) => ({ c, s: score(c, query) }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => a.s - b.s);

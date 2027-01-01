@@ -21,15 +21,18 @@ export { route };
  *  `leave`: save it, or ask; false keeps the page open. */
 export interface LeaveGuard { blocks: (next: Route) => boolean; leave: () => Promise<boolean> }
 const guards = new Set<LeaveGuard>();
-export const guardLeaving = (g: LeaveGuard) => { guards.add(g); onCleanup(() => guards.delete(g)); };
+const early = new Set<LeaveGuard>();
+/** `first`: what has to run before pages save themselves (text on its way into a page). */
+export const guardLeaving = (g: LeaveGuard, first = false) => { const set = first ? early : guards; set.add(g); onCleanup(() => set.delete(g)); };
+const allGuards = () => [...early, ...guards];
 /** True once it is safe to close the pages that going to `next` would close (no `next`: all of them). */
 export const mayLeave = async (next?: Route) => {
-  for (const g of [...guards]) if ((!next || g.blocks(next)) && !(await g.leave())) return false;
+  for (const g of allGuards()) if ((!next || g.blocks(next)) && !(await g.leave())) return false;
   return true;
 };
 /** Go somewhere. At once, unless a page has to save first. */
 export const setRoute = (next: Route): void => {
-  if (![...guards].some((g) => g.blocks(next))) { setRouteNow(next); return; }
+  if (!allGuards().some((g) => g.blocks(next))) { setRouteNow(next); return; }
   void mayLeave(next).then((ok) => { if (ok) setRouteNow(next); });
 };
 export const [paletteOpen, setPaletteOpen] = createSignal(false);

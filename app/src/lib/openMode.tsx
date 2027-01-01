@@ -28,7 +28,8 @@ export function useOverlay(isOpen: () => boolean, close: () => void) {
   // the connections drawer: a class on the page lets the right-hand column slide over the overlay
   createEffect(() => document.body.classList.toggle("conn-open", connOpen() && active()));
   onCleanup(() => document.body.classList.remove("conn-open"));
-  const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && active() && !document.querySelector(".modal, .ctx")) close(); };
+  // an Escape that something inside has already used (a suggestion list, a private toggle) is not for closing
+  const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && active() && !document.querySelector(".modal, .ctx")) close(); };
   window.addEventListener("keydown", onEsc);
   onCleanup(() => window.removeEventListener("keydown", onEsc));
   return active;

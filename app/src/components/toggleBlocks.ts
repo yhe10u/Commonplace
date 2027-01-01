@@ -1,10 +1,14 @@
 // Toggle lists in the editor: the `> [!toggle]-` marks are drawn as a triangle that folds the
 // lines under it; a private one is drawn as its own block (see PrivateBlock).
-import { EditorSelection, EditorState, Prec, StateEffect, StateField, type Range, type Text, type TransactionSpec, type Line } from "@codemirror/state";
+import { createSignal } from "solid-js";
+import { EditorSelection, EditorState, type Extension, Facet, Prec, StateEffect, StateField, type Range, type Text, type TransactionSpec, type Line } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
 import { Decoration, type DecorationSet, EditorView, keymap, WidgetType } from "@codemirror/view";
 import { completionStatus } from "@codemirror/autocomplete";
 import { fences, findToggles, HEADER, markLength, SEALED } from "../lib/toggles";
-import { editPrivate, mountPrivate } from "./PrivateBlock";
+import { dropCursor, mountPrivate } from "./PrivateBlock";
+import { api } from "../lib/api";
+import { fail, toast } from "../lib/store";
 import { ensureUnlocked } from "./LockUI";
 
 /** Open or close the toggle whose title line starts here. */
@@ -44,7 +48,121 @@ function findSealed(view: EditorView, sealed: string, el: HTMLElement) {
   return t ? { t, head: view.state.doc.line(t.start + 1), body: view.state.doc.line(t.end + 1) } : null;
 }
 
-const roots = new WeakMap<HTMLElement, () => void>();
+/** How to write inside a private toggle of this editor (its own editor is set up with these). */
+export const innerEditor = Facet.define<(onChange: (text: string) => void) => Extension, ((onChange: (text: string) => void) => Extension) | null>({ combine: (v) => v[0] ?? null });
+/** Set in the editor inside a private toggle. */
+export const inPrivate = Facet.define<boolean, boolean>({ combine: (v) => v.some(Boolean) });
+
+// A backstop. Once the cursor has been in a private toggle, the page takes no typing until the user
+// puts the cursor back: WebKit has ways of carrying it out on its own (see dropCursor), and what
+// followed would be written unencrypted.
+let held = false;
+const release = () => { held = false; };
+const onCard = (e: Event) => !!(e.target as Element).closest?.(".pt");
+document.addEventListener("pointerdown", (e) => {
+  if (onCard(e)) held = true;
+  else if ((e.target as Element).closest?.(".cm-content")) release();
+  // anything else (the formatting bar, say) may leave the cursor where it was: look once it has landed
+  else setTimeout(() => { if (!document.activeElement?.closest(".pt, .cm-content")) release(); });
+}, true);
+// text dragged in from another app arrives without a click, and is meant for where it is dropped
+document.addEventListener("drop", (e) => { if (!onCard(e)) release(); }, true);
+// the focus landing on the page by itself changes nothing; on any other field or button it releases
+document.addEventListener("focusin", (e) => { if (onCard(e)) held = true; else if (!(e.target as Element).classList?.contains("cm-content")) release(); }, true);
+const keepOffPage = EditorState.transactionFilter.of((tr) => {
+  if (!held || !tr.docChanged || tr.startState.facet(inPrivate)) return tr;
+  if (!tr.isUserEvent("input") && !tr.isUserEvent("delete") && !tr.isUserEvent("move")) return tr;
+  queueMicrotask(() => toast("Click on the page before typing there."));
+  return [];
+});
+
+// Every ciphertext a block has held, so that it is known as the same block after it is encrypted
+// again, or after an undo puts an earlier one back.
+const family = new Map<string, number>();
+let families = 0;
+const familyOf = (sealed: string) => family.get(sealed) ?? (family.set(sealed, ++families), families);
+let leftOpen = new WeakMap<object, Set<number>>(); // per page shown
+// locking forgets it, so nothing comes back open by itself after the next unlock
+window.addEventListener("cp-before-lock", () => { leftOpen = new WeakMap(); });
+let fresh = ""; // the block just made
+
+// The last write into a page by a block's own editor. Typing that goes on without a pause is the
+// same undo step, as it is on the page.
+let lastWrite: { el: HTMLElement; doc: Text; start: string; at: number } | null = null;
+const PAUSE = 1000; // ms: after this long, the next write can be undone by itself
+
+interface Mounted { sealed: () => string; set: (title: string, sealed: string) => void; dispose: () => void }
+const mounted = new WeakMap<HTMLElement, Mounted>();
+
+function mount(view: EditorView, el: HTMLElement, startTitle: string, startSealed: string): Mounted {
+  const [title, setTitle] = createSignal(startTitle);
+  const [sealed, setSealed] = createSignal(startSealed);
+  let current = startSealed; // what the page's line holds
+  const page = view.state.field(lineage);
+  const here = () => (view.dom.isConnected && view.state.field(lineage) === page ? findSealed(view, current, el) : null);
+  const opened = () => leftOpen.get(page) ?? (leftOpen.set(page, new Set()), leftOpen.get(page)!);
+  const isNew = startSealed === fresh;
+  if (isNew) fresh = "";
+  const inner = view.state.facet(innerEditor);
+  const dispose = mountPrivate(el, {
+    get title() { return title(); },
+    get sealed() { return sealed(); },
+    place: inner ? {
+      editor: inner,
+      fresh: isNew,
+      resized: () => view.requestMeasure(),
+      wasOpen: () => opened().has(familyOf(current)),
+      keepOpen: (open) => { if (open) opened().add(familyOf(current)); else opened().delete(familyOf(current)); },
+      write: (next) => {
+        const at = here();
+        if (!at) return false;
+        const changes: { from: number; to: number; insert: string }[] = [];
+        if (next.title !== undefined) {
+          const marks = at.head.text.slice(0, at.t.titleAt).replace(/[ \t]+$/, "");
+          changes.push({ from: at.head.from, to: at.head.to, insert: `${marks} ${next.title}` });
+        }
+        const was = current;
+        const joined = !!lastWrite && lastWrite.el === el && lastWrite.doc === view.state.doc && Date.now() - lastWrite.at < PAUSE;
+        if (next.sealed !== undefined) {
+          const from = at.body.from + at.body.text.indexOf(was);
+          changes.push({ from, to: from + was.length, insert: next.sealed });
+          family.set(next.sealed, familyOf(was));
+          if (joined && was !== lastWrite!.start) family.delete(was); // undo can't bring that one back
+          current = next.sealed; // before the page is redrawn: updateDOM looks
+        }
+        // one step for a stretch of typing; checked here, so the guards don't check it again
+        view.dispatch({
+          changes, filter: false,
+          userEvent: joined ? "input.type.compose" : "private",
+          annotations: joined ? [] : isolateHistory.of("before"),
+        });
+        lastWrite = { el, doc: view.state.doc, start: joined ? lastWrite!.start : was, at: Date.now() };
+        return true;
+      },
+      remove: () => {
+        release();
+        const at = here();
+        // the cursor goes where the block was, not back to wherever it last stood on the page
+        if (at) view.dispatch({ changes: { from: at.head.from, to: Math.min(view.state.doc.length, at.body.to + 1) }, selection: { anchor: at.head.from }, scrollIntoView: true, userEvent: "private" });
+        view.focus();
+      },
+      leave: (where) => {
+        release();
+        const at = here();
+        if (at) view.dispatch({ selection: { anchor: where === "after" ? at.body.to : at.head.from }, scrollIntoView: true });
+        view.focus();
+      },
+    } : undefined,
+  });
+  // Redrawn or scrolled far off with the cursor in it (the title counts): the cursor must not be
+  // left to fall into the page around it.
+  const takeAway = () => {
+    if (el.contains(document.activeElement)) dropCursor();
+    else if (el.contains(getSelection()?.anchorNode ?? null)) getSelection()!.removeAllRanges();
+    dispose();
+  };
+  return { sealed: () => current, set: (t, s) => { current = s; setTitle(t); setSealed(s); }, dispose: takeAway };
+}
 
 class PrivateWidget extends WidgetType {
   constructor(readonly title: string, readonly sealed: string, readonly selected: boolean, readonly level: number) { super(); }
@@ -54,35 +172,19 @@ class PrivateWidget extends WidgetType {
     el.className = "cm-private";
     el.classList.toggle("selected", this.selected);
     el.style.setProperty("--tg", String(this.level));
-    el.dataset.k = `${this.title}\n${this.sealed}`;
-    const sealed = this.sealed;
-    roots.set(el, mountPrivate(el, {
-      title: this.title,
-      sealed,
-      onSave: (title, next) => {
-        const at = findSealed(view, sealed, el);
-        if (!at) return false;
-        view.dispatch({ changes: [
-          { from: at.head.from + at.t.titleAt, to: at.head.to, insert: title },
-          { from: at.body.from + at.body.text.indexOf(sealed), to: at.body.to, insert: next },
-        ], userEvent: "private" });
-        return true;
-      },
-      onDelete: () => {
-        const at = findSealed(view, sealed, el);
-        if (at) view.dispatch({ changes: { from: at.head.from, to: Math.min(view.state.doc.length, at.body.to + 1) }, userEvent: "private" });
-      },
-    }));
+    mounted.set(el, mount(view, el, this.title, this.sealed));
     return el;
   }
-  // selecting it must not close it
+  // selecting it, or writing into it, must not draw it afresh
   updateDOM(el: HTMLElement) {
-    if (el.dataset.k !== `${this.title}\n${this.sealed}`) return false;
+    const m = mounted.get(el);
+    if (!m || familyOf(this.sealed) !== familyOf(m.sealed())) return false;
+    m.set(this.title, this.sealed);
     el.classList.toggle("selected", this.selected);
     el.style.setProperty("--tg", String(this.level));
     return true;
   }
-  destroy(el: HTMLElement) { roots.get(el)?.(); roots.delete(el); }
+  destroy(el: HTMLElement) { mounted.get(el)?.dispose(); mounted.delete(el); }
   ignoreEvent() { return true; }
 }
 
@@ -376,50 +478,50 @@ export function insertToggle(view: EditorView) {
   return true;
 }
 
-/** Ask for the title and the secret in a dialog, so the secret is never typed into the page. */
+/** An empty private toggle below the cursor's line, opened ready to type into. */
 export function insertPrivate(view: EditorView) {
+  if (view.state.facet(inPrivate)) { toast("A private toggle can't go inside another one."); return true; }
   const asked = view.state.selection.main.to;
   const page = view.state.field(lineage);
-  void ensureUnlocked().then((ok) => {
-    if (!ok || !view.dom.isConnected) return;
-    editPrivate({
-      title: "", text: "",
-      apply: (title, sealed) => {
-        if (!view.dom.isConnected || view.state.field(lineage) !== page) return false;
-        const doc = view.state.doc;
-        let line = doc.lineAt(Math.min(asked, doc.length));
-        // never in the middle of another private toggle
-        const inside = privateRanges(doc).find((r) => line.from >= r.from && line.to <= r.to);
-        if (inside) line = doc.lineAt(inside.to);
-        // inside a code block it would only read as code: go below the block
-        const code = fences(linesOf(doc)).get(line.number - 1);
-        if (code !== undefined && code >= 0) line = doc.line(code + 1);
-        const parent = around(doc, line.number - 1);
-        const mark = parent ? marksFor(parent.depth + 1) : "> ";
-        const block = `${mark}[!private]- ${title}\n${mark}${sealed}`;
-        const empty = !line.text.slice(parent ? markLength(line.text, parent.depth) : 0).trim();
-        const title_line = parent && parent.start === line.number - 1;
-        let from: number, insert: string;
-        if (parent) {
-          // on an empty line inside it, use that line; otherwise go below this one
-          from = empty && !title_line ? line.from : line.to;
-          insert = (from === line.to ? "\n" : "") + block;
-        } else {
-          // on an empty line, use it; otherwise go below this one. A blank line keeps it apart.
-          from = empty ? line.from : line.to;
-          const lead = !empty ? "\n\n" : line.number > 1 && doc.line(line.number - 1).text.trim() ? "\n" : "";
-          const trail = line.number === doc.lines || doc.line(line.number + 1).text.trim() ? "\n" : "";
-          insert = lead + block + trail;
-        }
-        view.dispatch({
-          changes: { from, to: line.to, insert }, selection: { anchor: from + insert.length },
-          effects: title_line ? flipToggle.of({ at: line.from, open: true }) : [],
-          userEvent: "private", scrollIntoView: true,
-        });
-        return true;
-      },
+  void (async () => {
+    if (!(await ensureUnlocked())) return;
+    held = true;
+    let sealed: string;
+    dropCursor(); // what's typed while it is being made must not land on the page
+    try { sealed = await api.privateSeal(""); } catch (e) { release(); view.focus(); return fail(e); }
+    if (!view.dom.isConnected || view.state.field(lineage) !== page) return release();
+    const doc = view.state.doc;
+    let line = doc.lineAt(Math.min(asked, doc.length));
+    // never in the middle of another private toggle
+    const inside = privateRanges(doc).find((r) => line.from >= r.from && line.to <= r.to);
+    if (inside) line = doc.lineAt(inside.to);
+    // inside a code block it would only read as code: go below the block
+    const code = fences(linesOf(doc)).get(line.number - 1);
+    if (code !== undefined && code >= 0) line = doc.line(code + 1);
+    const parent = around(doc, line.number - 1);
+    const mark = parent ? marksFor(parent.depth + 1) : "> ";
+    const block = `${mark}[!private]- \n${mark}${sealed}`;
+    const empty = !line.text.slice(parent ? markLength(line.text, parent.depth) : 0).trim();
+    const title_line = parent && parent.start === line.number - 1;
+    let from: number, insert: string;
+    if (parent) {
+      // on an empty line inside it, use that line; otherwise go below this one
+      from = empty && !title_line ? line.from : line.to;
+      insert = (from === line.to ? "\n" : "") + block;
+    } else {
+      // on an empty line, use it; otherwise go below this one. A blank line keeps it apart.
+      from = empty ? line.from : line.to;
+      const lead = !empty ? "\n\n" : line.number > 1 && doc.line(line.number - 1).text.trim() ? "\n" : "";
+      const trail = line.number === doc.lines || doc.line(line.number + 1).text.trim() ? "\n" : "";
+      insert = lead + block + trail;
+    }
+    fresh = sealed;
+    view.dispatch({
+      changes: { from, to: line.to, insert }, selection: { anchor: from + insert.length },
+      effects: title_line ? flipToggle.of({ at: line.from, open: true }) : [],
+      userEvent: "private", scrollIntoView: true,
     });
-  });
+  })();
   return true;
 }
 
@@ -473,6 +575,7 @@ const copyOut = EditorView.clipboardOutputFilter.of((text, state) => {
 });
 
 export const toggleLists = [
+  keepOffPage,
   field,
   copyOut,
   dropSpot,

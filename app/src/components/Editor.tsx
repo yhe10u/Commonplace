@@ -14,8 +14,8 @@ import { api } from "../lib/api";
 import { BULLET_STYLES, bulletStyle, glyphFor, setBulletStyle } from "../lib/bullets";
 import { toast } from "../lib/store";
 import { openMenu } from "./ui";
-import { insertPrivate, insertToggle, toggleLists } from "./toggleBlocks";
-import { slashCommands, slashIcon, slashKeys } from "./slash";
+import { innerEditor, inPrivate, insertPrivate, insertToggle, toggleLists } from "./toggleBlocks";
+import { elsewhere, slashCommands, slashIcon, slashKeys } from "./slash";
 import { sfx } from "../lib/sound";
 import { showToolbar } from "../lib/store";
 import {
@@ -113,7 +113,7 @@ function Toolbar(p: { view: () => EditorView | undefined; block: Block; marks: S
     { label: "Code block", icon: "{}", action: () => { const v = p.view(); if (v) insertCodeBlock(v); } },
     { label: "Divider", icon: "—", action: () => { const v = p.view(); if (v) insertRule(v); } },
     { label: "Toggle list   ⌥⌘7", icon: "▸", action: () => { const v = p.view(); if (v) insertToggle(v); } },
-    { label: "Private toggle list…   ⌥⌘8", icon: "🔒", action: () => { const v = p.view(); if (v) insertPrivate(v); } },
+    { label: "Private toggle list   ⌥⌘8", icon: "🔒", action: () => { const v = p.view(); if (v) insertPrivate(v); } },
   ]);
   const S = 15;
   return (
@@ -294,7 +294,7 @@ const blockIds = ViewPlugin.fromClass(
 // ---------- [[ autocomplete ----------
 async function linkCompletions(ctx: CompletionContext): Promise<CompletionResult | null> {
   const m = ctx.matchBefore(/\[\[[^\[\]\n|]*$/);
-  if (!m) return null;
+  if (!m || elsewhere(ctx)) return null;
   const query = m.text.slice(2);
   const targets = await api.linkTargets(query).catch(() => []);
   const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + 2);
@@ -347,6 +347,18 @@ const tabKeys = keymap.of([
 export default function Editor(p: EditorProps) {
   let host!: HTMLDivElement;
   let view: EditorView | undefined;
+  // the editor inside a private toggle that was last typed in: the formatting bar follows it
+  let inner: EditorView | undefined;
+  const target = () => (inner && view?.dom.contains(inner.dom) ? inner : view);
+  // once a title or other field has the cursor, the bar belongs to the page again
+  const leftInner = (e: FocusEvent) => {
+    const el = e.target as HTMLElement;
+    if (!inner || !view || inner.dom.contains(el) || !el.matches("input, textarea")) return;
+    inner = undefined;
+    track(view.state);
+  };
+  onMount(() => document.addEventListener("focusin", leftInner));
+  onCleanup(() => document.removeEventListener("focusin", leftInner));
   const [block, setBlockState] = createSignal<Block>("p");
   const [marks, setMarks] = createSignal<Set<Mark>>(new Set());
   const track = (st: EditorState) => {
@@ -356,7 +368,8 @@ export default function Editor(p: EditorProps) {
     if (m.size !== cur.size || [...m].some((x) => !cur.has(x))) setMarks(m);
   };
 
-  const extensions = () => [
+  /** What writing in this app does, on a page or inside one of its private toggles. */
+  const writing = () => [
     history(),
     tabKeys,
     formatKeys,
@@ -366,20 +379,54 @@ export default function Editor(p: EditorProps) {
     markdown({ base: markdownLanguage }),
     syntaxHighlighting(highlight),
     EditorView.lineWrapping,
-    placeholder(p.placeholder ?? "Start writing…"),
     wikilinks,
     highlights,
     tasks,
     bullets,
-    embeds,
-    blockIds,
     slashKeys,
     toggleLists,
     // no typing delay: both lists are local, and Enter right after the last letter must reach them
     autocompletion({ override: [linkCompletions, slashCommands], activateOnTypingDelay: 0, icons: false, addToOptions: [slashIcon] }),
+  ];
+  // the editor inside a private toggle: the same writing, with nothing that fetches or saves
+  const inside = (onChange: (text: string) => void) => [
+    writing(),
+    placeholder("Type here. It’s encrypted as you go."),
+    inPrivate.of(true),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) onChange(u.state.doc.toString());
+      if (u.view.hasFocus && (u.docChanged || u.selectionSet || u.focusChanged)) { inner = u.view; track(u.state); }
+    }),
+    EditorView.domEventHandlers({ mousedown: pageMouse }),
+  ];
+  const pageMouse = (e: MouseEvent, v: EditorView) => {
+    const el = e.target as HTMLElement;
+    const task = el.closest(".cm-task") as HTMLElement | null;
+    if (task) {
+      const pos = Number(task.dataset.pos);
+      const cur = v.state.sliceDoc(pos + 1, pos + 2);
+      v.dispatch({ changes: { from: pos + 1, to: pos + 2, insert: cur === " " ? "x" : " " } });
+      e.preventDefault();
+      return true;
+    }
+    const link = el.closest(".cm-wikilink") as HTMLElement | null;
+    if (link && (e.metaKey || e.ctrlKey)) {
+      p.onFollow(link.dataset.target ?? "");
+      e.preventDefault();
+      return true;
+    }
+    return false;
+  };
+  const extensions = () => [
+    writing(),
+    placeholder(p.placeholder ?? "Start writing…"),
+    embeds,
+    blockIds,
+    innerEditor.of(inside),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) p.onChange(u.state.doc.toString());
-      if (u.docChanged || u.selectionSet) track(u.state);
+      if (u.view.hasFocus && (u.selectionSet || u.focusChanged)) inner = undefined;
+      if (u.view === target() && (u.docChanged || u.selectionSet || u.focusChanged)) track(u.state);
     }),
     EditorView.domEventHandlers({
       contextmenu(e, v) {
@@ -407,24 +454,7 @@ export default function Editor(p: EditorProps) {
         openMenu(e, items);
         return true;
       },
-      mousedown(e, v) {
-        const el = e.target as HTMLElement;
-        const task = el.closest(".cm-task") as HTMLElement | null;
-        if (task) {
-          const pos = Number(task.dataset.pos);
-          const cur = v.state.sliceDoc(pos + 1, pos + 2);
-          v.dispatch({ changes: { from: pos + 1, to: pos + 2, insert: cur === " " ? "x" : " " } });
-          e.preventDefault();
-          return true;
-        }
-        const link = el.closest(".cm-wikilink") as HTMLElement | null;
-        if (link && (e.metaKey || e.ctrlKey)) {
-          p.onFollow(link.dataset.target ?? "");
-          e.preventDefault();
-          return true;
-        }
-        return false;
-      },
+      mousedown: pageMouse,
     }),
   ];
   const makeState = (doc: string) => EditorState.create({ doc, extensions: extensions() });
@@ -468,7 +498,7 @@ export default function Editor(p: EditorProps) {
 
   return (
     <>
-      <Show when={p.toolbar && showToolbar()}><Toolbar view={() => view} block={block()} marks={marks()} /></Show>
+      <Show when={p.toolbar && showToolbar()}><Toolbar view={target} block={block()} marks={marks()} /></Show>
       <div ref={host} />
     </>
   );
