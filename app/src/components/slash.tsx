@@ -83,6 +83,8 @@ const QUERY = /(?:^|\s)\/(?:[^\s/][^/\n]{0,30})?$/;
 const MARKERS = /^\s*(>\s*)*(\[!\w+\][+-]?|[-*+]|\d+[.)]|#{1,6})?(\s+\[[ xX]\])?\s*$/;
 /** Whether there is writing before the slash on its line. */
 const written = (state: EditorState, slash: number) => !MARKERS.test(state.sliceDoc(state.doc.lineAt(slash).from, slash));
+/** Inside a `[[` still being typed, a slash is part of the page's name. */
+const linking = (state: EditorState, slash: number) => /\[\[[^\]]*$/.test(state.sliceDoc(state.doc.lineAt(slash).from, slash));
 
 // where the menu was last closed with Escape: that slash stays ordinary text
 const dismiss = StateEffect.define<number>();
@@ -102,6 +104,7 @@ function open(view: EditorView) {
   const m = completionStatus(view.state) && QUERY.exec(line.text.slice(0, head - line.from));
   if (!m) return null;
   const slash = line.from + m.index + m[0].indexOf("/");
+  if (linking(view.state, slash)) return null; // the open list is the page suggestions
   return { slash, query: view.state.sliceDoc(slash + 1, head), written: written(view.state, slash) };
 }
 
@@ -154,7 +157,7 @@ export function slashCommands(ctx: CompletionContext): CompletionResult | null {
   const m = ctx.matchBefore(QUERY);
   if (!m) return null;
   const slash = m.from + m.text.indexOf("/");
-  if (literal(ctx.state, slash) || ctx.state.field(dismissed, false) === slash) return null;
+  if (literal(ctx.state, slash) || linking(ctx.state, slash) || ctx.state.field(dismissed, false) === slash) return null;
   const query = ctx.state.sliceDoc(slash + 1, ctx.pos).toLowerCase();
   if (/\s$/.test(query)) return null; // a finished word: Enter means a new line
   // a toggle's title and a table row only take what fits inside a line

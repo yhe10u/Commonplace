@@ -1,6 +1,6 @@
 // Toggle lists in the editor: the `> [!toggle]-` marks are drawn as a triangle that folds the
 // lines under it; a private one is drawn as its own block (see PrivateBlock).
-import { EditorSelection, EditorState, Prec, StateEffect, StateField, type Range, type Text, type TransactionSpec } from "@codemirror/state";
+import { EditorSelection, EditorState, Prec, StateEffect, StateField, type Range, type Text, type TransactionSpec, type Line } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, WidgetType } from "@codemirror/view";
 import { completionStatus } from "@codemirror/autocomplete";
 import { fences, findToggles, HEADER, markLength, SEALED } from "../lib/toggles";
@@ -162,6 +162,7 @@ const privateRanges = (doc: Text) => (doc.toString().includes(SEALED)
   : []);
 
 const marksFor = (depth: number) => "> ".repeat(depth);
+const PRIVATE_HEAD = /^[\s>]*\[!private\]/;
 /** What goes between a sealed block and text typed after it: a blank line, or the marks of the toggle it is in. */
 const gapAfter = (depth: number) => (depth > 1 ? `\n${marksFor(depth - 1)}` : "\n\n");
 
@@ -436,17 +437,23 @@ const pasteInside = EditorView.clipboardInputFilter.of((text, state) => {
   if (!text.includes("\n")) return text;
   const { from, to } = at === null ? state.selection.main : { from: at, to: at };
   const line = state.doc.lineAt(from), last = state.doc.lineAt(to);
-  const t = around(state.doc, line.number - 1);
+  const beforeMarks = (l: Line, pos: number, depth: number) => pos - l.from < markLength(l.text, depth);
+  let t = around(state.doc, line.number - 1);
+  // pasting over a toggle from the start of its title replaces it: what counts is the one around it
+  if (t && from !== to && t.start === line.number - 1 && beforeMarks(line, from, t.depth))
+    t = toggles(state.doc).filter((o) => o.kind === "toggle" && o.start < line.number - 1 && o.end >= line.number - 1).pop();
   const mark = t ? marksFor(t.depth) : "";
   const lines = text.split("\n");
-  // in front of the line's marks (a block's start edge) the first line needs them too
-  const bare = !!t && from - line.from < markLength(line.text, t.depth);
+  // in front of the marks the first line needs them too: at a private toggle's start edge, or
+  // when a private toggle is pasted, whose two lines must end up at the same depth
+  const bare = !!t && beforeMarks(line, from, t.depth) && (text.includes(SEALED) || (from === to && PRIVATE_HEAD.test(line.text)));
   // whatever was pasted keeps its own shape, one level further in
   let out = !t ? text : lines.map((l, i) => (i || bare ? mark + l : l)).join("\n");
   if (text.includes(SEALED)) {
     const before = line.text.slice(t ? markLength(line.text, t.depth) : 0, from - line.from);
     if (before.trim()) out = (t ? `\n${mark}` : "\n\n") + out;
-    if (last.text.slice(to - last.from).trim()) out = bare ? `${out}\n${mark.trimEnd()}\n` : `${out}\n${mark}`;
+    // what is left of the last line moves below, with its own marks or new ones
+    if (last.text.slice(to - last.from).trim()) out = t && beforeMarks(last, to, t.depth) ? `${out}\n${mark.trimEnd()}\n` : `${out}\n${mark}`;
   }
   return out;
 });
@@ -458,8 +465,10 @@ const copyOut = EditorView.clipboardOutputFilter.of((text, state) => {
   const a = state.doc.lineAt(s.from).number - 1, b = state.doc.lineAt(s.to).number - 1;
   const t = around(state.doc, a);
   if (!t || a === t.start || b > t.end) return text;
-  // the first line too when it was taken from its very start, or its depth would not match the rest
+  // Taken from the very start of a line, the marks were selected too: everything is copied as it
+  // is. A private toggle is the exception, and loses them on both its lines.
   const fromStart = s.from === state.doc.lineAt(s.from).from;
+  if (fromStart && !PRIVATE_HEAD.test(text)) return text;
   return text.split("\n").map((l, i) => (i || fromStart ? l.slice(markLength(l, t.depth)) : l)).join("\n");
 });
 
