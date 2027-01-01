@@ -14,7 +14,7 @@ export const SHORTCUT_GROUPS: { name: string; rows: Row[] }[] = [
   { name: "Go to", rows: [["⌘1", "Home"], ["⌘2", "Journal"], ["⌘3", "Notes"], ["⌘4", "Habits"], ["⌘5", "Calendar"]] },
   { name: "Writing", rows: [
     ["[[", "Link a note, day or habit"], ["⌘B", "Bold"], ["⌘I", "Italic"], ["⇧⌘X", "Strikethrough"], ["⇧⌘H", "Highlight"], ["⌘E", "Inline code"],
-    ["⌥⌘0", "Normal text"], ["⌥⌘1 – 3", "Heading 1 – 3"], ["⇧⌘7", "Numbered list"], ["⇧⌘8", "Bulleted list"], ["⇧⌘9", "Checklist"], ["⌥⌘F", "Footnote"],
+    ["⌥⌘0", "Normal text"], ["⌥⌘1 – 3", "Heading 1 – 3"], ["⇧⌘7", "Numbered list"], ["⇧⌘8", "Bulleted list"], ["⇧⌘9", "Checklist"], ["⌥⌘F", "Footnote"], ["⌥⌘7", "Toggle list"], ["⌥⌘8", "Private toggle list"], ["⌘↩", "Open or close a toggle"],
     ["Tab", "Indent"], ["⇧Tab", "Outdent"], ["⌘S", "Save now", "it also saves as you type"],
   ] },
   { name: "Journal", rows: [["⌘[", "Previous day"], ["⌘]", "Next day"]] },

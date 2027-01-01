@@ -15,6 +15,7 @@ import { OpenModeSwitch, openMode, OverlayBackdrop, OverlayClose, overlayClass, 
 import { Heatmap, MiniCalendar, MoodPicker, openMenu, range } from "../components/ui";
 import { ask } from "../components/Dialog";
 import TemplateEditor from "../components/TemplateEditor";
+import { visibleText } from "../lib/toggles";
 import { closeness, ideas, turnOnIdeas, useIdeas } from "../lib/ideas";
 import { G } from "../components/Icon";
 
@@ -249,7 +250,7 @@ export default function Journal() {
   const [backlinks] = createResource(() => (entry()?.exists ? `${entry()!.path}|${dataVersion()}` : null), (key) => api.backlinks(key.split("|")[0]));
   const [habitsDone] = createResource(() => [date(), dataVersion()] as const, ([d]) => api.habitsDoneOn(d));
 
-  const words = createMemo(() => (entry()?.body.match(/[\p{L}\p{N}]+/gu) ?? []).length);
+  const words = createMemo(() => (visibleText(entry()?.body ?? "").match(/[\p{L}\p{N}]+/gu) ?? []).length);
 
   // ---------- actions ----------
   const [editing, setEditing] = createSignal<{ name: string | null; isDefault: boolean } | null>(null);

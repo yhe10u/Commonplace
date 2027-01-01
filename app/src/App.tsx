@@ -9,6 +9,7 @@ import {
 import Sidebar from "./components/Sidebar";
 import Palette from "./components/Palette";
 import { ContextMenuHost, Toasts } from "./components/ui";
+import { PrivateEditorHost } from "./components/PrivateBlock";
 import { HabitInputHost } from "./components/HabitInput";
 import Welcome from "./views/Welcome";
 import Home from "./views/Home";
@@ -116,6 +117,7 @@ export default function App() {
       <Show when={ready()}>
         <Show when={vault()} fallback={<Welcome defaultPath={defaultPath()} />}>
           <LockHost />
+          <PrivateEditorHost />
           <div class={`app ${sideMode() === "open" ? "" : "side-mini"}`}>
             <Sidebar />
             <main>

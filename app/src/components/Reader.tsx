@@ -2,7 +2,8 @@
 // Write) to go back to editing. Links work: [[page links]] open the page,
 // web links open in the browser, ![[embeds]] show the embedded text.
 import { bulletStyle } from "../lib/bullets";
-import { createEffect, createMemo, on, Show } from "solid-js";
+import { createEffect, createMemo, on, onCleanup, Show } from "solid-js";
+import { mountPrivate } from "./PrivateBlock";
 import { api } from "../lib/api";
 import { readingStats, renderMarkdown } from "../lib/reader";
 import { readerOn, readerSize, setReaderOn, setReaderSize, type ReaderSize } from "../lib/store";
@@ -42,7 +43,13 @@ export default function Reader(p: { value: string; onFollow: (target: string) =>
       } catch { body.textContent = "Couldn't load this."; }
     }
   };
-  createEffect(on(html, (h) => { if (!box) return; box.innerHTML = h; void fillEmbeds(); }));
+  let mounted: (() => void)[] = [];
+  const unmount = () => { mounted.forEach((d) => d()); mounted = []; };
+  const fillPrivate = () => {
+    for (const el of box.querySelectorAll<HTMLElement>(".rd-private")) mounted.push(mountPrivate(el, { title: el.dataset.title ?? "", sealed: el.dataset.sealed ?? "" }));
+  };
+  createEffect(on(html, (h) => { if (!box) return; unmount(); box.innerHTML = h; fillPrivate(); void fillEmbeds(); }));
+  onCleanup(unmount);
 
   const reveal = (anchor: string) => {
     const a = anchor.replace(/^[#^]/, "");
@@ -65,7 +72,7 @@ export default function Reader(p: { value: string; onFollow: (target: string) =>
     const head = t.closest<HTMLElement>(".rd-embed-h");
     if (head) p.onFollow(head.parentElement?.dataset.t ?? "");
   };
-  const dbl = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("a, .rd-embed")) p.onEdit(); };
+  const dbl = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("a, .rd-embed, .rd-private, summary")) p.onEdit(); };
 
   return (
     <article class={`reader rd-${readerSize()} bs-${bulletStyle()}`} onClick={click} onDblClick={dbl}>

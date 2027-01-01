@@ -5,6 +5,7 @@ import { EditorSelection, type EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { indentLess, indentMore, redo, undo } from "@codemirror/commands";
 import { startCompletion } from "@codemirror/autocomplete";
+import { findToggles, HEADER, keptMarks } from "./toggles";
 
 // ---------- inline marks ----------
 export type Mark = "**" | "*" | "~~" | "`" | "==";
@@ -65,9 +66,35 @@ export function activeMarks(state: EditorState): Set<Mark> {
 export type Block = "p" | "h1" | "h2" | "h3" | "bullet" | "number" | "task" | "quote";
 const PREFIX = /^(\s*)(?:(#{1,6})\s+|>\s?|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)?/;
 
+// inside a toggle list, formatting works on what follows its `>` marks
+const toggleMarks = (state: EditorState) => keptMarks(state.doc.toString().split("\n"));
+
+/** How much of line `n` (from 1) is toggle marks: 0 outside a toggle, -1 on a title. */
+export function keptAt(state: EditorState, n: number) {
+  return /^\s*>/.test(state.doc.line(n).text) ? toggleMarks(state).get(n - 1) ?? 0 : 0;
+}
+
+/** The private toggle that line `n` (from 1) is the title or the sealed row of. */
+const sealedAt = (state: EditorState, n: number) =>
+  findToggles(state.doc.toString().split("\n")).find((t) => t.kind === "private" && (t.start === n - 1 || t.end === n - 1));
+
+/** The marks a new line needs to stay inside the toggle the cursor is in ("" outside one). */
+export function marksAt(state: EditorState, n: number) {
+  const beside = sealedAt(state, n);
+  if (beside) return "> ".repeat(beside.depth - 1);
+  const kept = keptAt(state, n);
+  const text = state.doc.line(n).text;
+  // on a title, new lines go inside that toggle
+  const marks = kept > 0 ? text.slice(0, kept) : kept < 0 ? HEADER.exec(text)?.[1] ?? "" : "";
+  return marks ? `${marks.trimEnd()} ` : "";
+}
+
 /** The kind of block the cursor's line is. */
 export function blockAt(state: EditorState): Block {
-  const t = state.doc.lineAt(state.selection.main.head).text;
+  const line = state.doc.lineAt(state.selection.main.head);
+  const kept = keptAt(state, line.number);
+  if (kept < 0) return "p";
+  const t = line.text.slice(kept);
   const h = /^\s*(#{1,6})\s/.exec(t);
   if (h) return h[1].length === 1 ? "h1" : h[1].length === 2 ? "h2" : "h3";
   if (/^\s*[-*+]\s+\[[ xX]\]/.test(t)) return "task";
@@ -85,16 +112,20 @@ export function setBlock(view: EditorView, kind: Block) {
   const { from, to } = state.selection.main;
   const first = state.doc.lineAt(from).number, last = state.doc.lineAt(to).number;
   const changes = [];
+  const marks = toggleMarks(state);
   let n = 1;
   for (let i = first; i <= last; i++) {
     const line = state.doc.line(i);
-    if (!line.text.trim() && first !== last) continue;
-    const m = PREFIX.exec(line.text)!;
+    const kept = marks.get(i - 1) ?? 0;
+    if (kept < 0) continue;
+    const rest = line.text.slice(kept);
+    if (!rest.trim() && first !== last) continue;
+    const m = PREFIX.exec(rest)!;
     const indent = target.startsWith("h") ? "" : m[1];
     const prefix =
       target === "h1" ? "# " : target === "h2" ? "## " : target === "h3" ? "### " :
       target === "bullet" ? "- " : target === "number" ? `${n++}. ` : target === "task" ? "- [ ] " : target === "quote" ? "> " : "";
-    changes.push({ from: line.from, to: line.from + m[0].length, insert: indent + prefix });
+    changes.push({ from: line.from + kept, to: line.from + kept + m[0].length, insert: indent + prefix });
   }
   view.dispatch({ changes, scrollIntoView: true, userEvent: "input" });
   view.focus();
@@ -107,10 +138,50 @@ function insertBlock(view: EditorView, text: string, cursorAt = text.length) {
   const { state } = view;
   const pos = state.selection.main.to;
   const line = state.doc.lineAt(pos);
+  const sealed = sealedAt(state, line.number);
+  if (sealed) return insertBeside(view, line.number, marksAt(state, line.number), sealed.start === line.number - 1, text, cursorAt);
+  const mark = marksAt(state, line.number);
+  if (mark) return insertInToggle(view, line.number, mark, text, cursorAt);
   const before = line.text.trim() ? "\n\n" : "";
   const at = line.text.trim() ? line.to : line.from;
   const insert = before + text + "\n";
   view.dispatch({ changes: { from: at, to: line.text.trim() ? at : line.to, insert }, selection: { anchor: at + before.length + cursorAt }, scrollIntoView: true, userEvent: "input" });
+  view.focus();
+  return true;
+}
+
+/** Above or below a private toggle (the cursor rests on its edges), never between its two lines. */
+function insertBeside(view: EditorView, n: number, mark: string, above: boolean, text: string, cursorAt: number) {
+  const { state } = view;
+  const line = state.doc.line(n);
+  const blank = mark.trimEnd();
+  const block = text.split("\n").map((l) => mark + l).join("\n");
+  const other = above ? (n > 1 ? state.doc.line(n - 1).text : "") : n < state.doc.lines ? state.doc.line(n + 1).text : "";
+  const busy = !!other.replace(/^(\s*>)+/, "").trim();
+  const before = above ? (busy ? `${blank}\n` : "") : `\n${blank}\n`;
+  const after = above ? `\n${blank}\n` : busy ? `\n${blank}` : "";
+  const from = above ? line.from : line.to;
+  const marks = text.slice(0, cursorAt).split("\n").length;
+  view.dispatch({ changes: { from, insert: before + block + after }, selection: { anchor: from + before.length + cursorAt + marks * mark.length }, scrollIntoView: true, userEvent: "input" });
+  view.focus();
+  return true;
+}
+
+/** The same inside a toggle: every line gets the toggle's marks, so it stays in there. */
+function insertInToggle(view: EditorView, n: number, mark: string, text: string, cursorAt: number) {
+  const { state } = view;
+  const line = state.doc.line(n);
+  const title = keptAt(state, n) < 0;
+  const used = title || !!line.text.slice(keptAt(state, n)).trim();
+  const blank = mark.trimEnd();
+  const block = text.split("\n").map((l) => mark + l).join("\n");
+  const before = used ? (title ? "\n" : `\n${blank}\n`) : "";
+  const next = n < state.doc.lines ? state.doc.line(n + 1).text : "";
+  // a table or rule directly above more text would take it in, or turn it into a heading
+  const after = next.startsWith(blank) && next.slice(blank.length).trim() ? `\n${blank}` : "";
+  const from = used ? line.to : line.from;
+  const marksBefore = text.slice(0, cursorAt).split("\n").length;
+  view.dispatch({ changes: { from, to: line.to, insert: before + block + after }, selection: { anchor: from + before.length + cursorAt + marksBefore * mark.length }, scrollIntoView: true, userEvent: "input" });
   view.focus();
   return true;
 }
@@ -167,7 +238,8 @@ export function insertCodeBlock(view: EditorView) {
   const { from, to } = state.selection.main;
   if (from !== to) {
     const a = state.doc.lineAt(from), b = state.doc.lineAt(to);
-    view.dispatch({ changes: [{ from: a.from, insert: "```\n" }, { from: b.to, insert: "\n```" }], userEvent: "input" });
+    const mark = marksAt(state, a.number);
+    view.dispatch({ changes: [{ from: a.from, insert: `${mark}\`\`\`\n` }, { from: b.to, insert: `\n${mark}\`\`\`` }], userEvent: "input" });
     view.focus();
     return true;
   }
@@ -179,15 +251,42 @@ export function clearFormatting(view: EditorView) {
   const { state } = view;
   const { from, to } = state.selection.main;
   const a = state.doc.lineAt(from), b = state.doc.lineAt(to);
-  const lines = state.sliceDoc(a.from, b.to).split("\n").map((l) =>
-    l.replace(PREFIX, (_, indent) => indent).replace(/(\*\*|__|~~|==)(.+?)\1/g, "$2").replace(/(?<![*\w])\*(?!\*)(.+?)\*/g, "$1").replace(/`([^`]+)`/g, "$1"),
-  );
+  const marks = toggleMarks(state);
+  const lines = state.sliceDoc(a.from, b.to).split("\n").map((l, i) => {
+    const kept = marks.get(a.number - 1 + i) ?? 0;
+    if (kept < 0) return l;
+    return l.slice(0, kept) + l.slice(kept).replace(PREFIX, (_, indent) => indent).replace(/(\*\*|__|~~|==)(.+?)\1/g, "$2").replace(/(?<![*\w])\*(?!\*)(.+?)\*/g, "$1").replace(/`([^`]+)`/g, "$1");
+  });
   view.dispatch({ changes: { from: a.from, to: b.to, insert: lines.join("\n") }, userEvent: "input" });
   view.focus();
   return true;
 }
 
-export const indent = (view: EditorView) => { indentMore(view); view.focus(); return true; };
-export const outdent = (view: EditorView) => { indentLess(view); view.focus(); return true; };
+/** Indent or outdent the selected lines of a toggle after its `>` marks; false if none are in one. */
+export function shiftInToggle(view: EditorView, out: boolean) {
+  const { state } = view;
+  const { from, to } = state.selection.main;
+  const first = state.doc.lineAt(from).number, last = state.doc.lineAt(to).number;
+  const marks = toggleMarks(state);
+  const changes = [];
+  let inside = false;
+  for (let i = first; i <= last; i++) {
+    const kept = marks.get(i - 1) ?? 0;
+    if (kept <= 0) continue;
+    inside = true;
+    const line = state.doc.line(i);
+    const at = line.from + kept;
+    if (!out) changes.push({ from: at, insert: "\t" });
+    else {
+      const lead = /^(\t| {1,4})/.exec(line.text.slice(kept));
+      if (lead) changes.push({ from: at, to: at + lead[0].length });
+    }
+  }
+  if (inside) view.dispatch({ changes, userEvent: "input" });
+  return inside;
+}
+
+export const indent = (view: EditorView) => { if (!shiftInToggle(view, false)) indentMore(view); view.focus(); return true; };
+export const outdent = (view: EditorView) => { if (!shiftInToggle(view, true)) indentLess(view); view.focus(); return true; };
 export const doUndo = (view: EditorView) => { undo(view); view.focus(); return true; };
 export const doRedo = (view: EditorView) => { redo(view); view.focus(); return true; };

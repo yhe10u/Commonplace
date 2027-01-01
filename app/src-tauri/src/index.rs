@@ -186,6 +186,10 @@ fn write_rows(conn: &Connection, rel: &str, module: &str, mtime: i64, content: &
     if crate::seal::Sealed::looks_sealed(&doc.body) {
         doc.body = String::new();
     }
+    // the same for private toggle lists inside an ordinary page
+    if doc.body.contains(markdown::SEALED_LINE) {
+        doc.body = markdown::redact_private(&doc.body).into_owned();
+    }
     let id = markdown::get_str(&doc.fm, "id");
     let mut title = markdown::get_str(&doc.fm, "title")
         .or_else(|| markdown::get_str(&doc.fm, "name"))

@@ -1319,3 +1319,21 @@ body.conn-open .editor-col.ov-full.pin { padding-left: max(28px, calc((100vw - 3
 .reader[class*="bs-"] ul > li.task-list-item::marker, .reader[class*="bs-"] li:has(> input[type=checkbox])::marker { content: "" }
 .kind-chip { font-weight: 500 }
 .kind-chip:disabled { cursor: default }
+
+/* toggle lists: a triangle that folds the lines under its title */
+.tg-chev { display: inline-block; width: 1.3em; color: var(--muted); cursor: pointer; font-style: normal; user-select: none }
+.tg-ph { color: var(--faint) }
+.cm-toggle-h { font-weight: 600 }
+.cm-toggle-h .cm-quote, .cm-toggle-b .cm-quote { color: inherit; font-style: normal }
+.cm-editor .cm-line.cm-toggle-h, .cm-editor .cm-line.cm-toggle-b { padding-left: calc(var(--tg) * 1.3em) !important }
+.rd-toggle-d > summary { cursor: pointer; font-weight: 600 }
+.rd-toggle-d > :not(summary) { margin: .5em 0 0 1.3em }
+.pt { border: 1px solid var(--line); border-radius: 10px; background: var(--card) }
+.cm-private { padding: 4px 0 4px calc(var(--tg) * 1.3em) }
+.cm-private.selected .pt { background: var(--accent-soft, var(--line)) }
+.pt-h { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 10px; text-align: left; font-weight: 600 }
+.pt-h .lic { color: var(--muted); flex: none }
+.pt-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pt-body { padding: 2px 12px 10px 30px }
+.pt-body .rd-body > * { margin-top: .4em; margin-bottom: 0 }
+.pt-acts { display: flex; gap: 6px; margin-top: 10px }

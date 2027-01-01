@@ -441,7 +441,9 @@ pub fn link_first_mention(body: &str, title: &str) -> Option<String> {
         let after = lower[end..].chars().next();
         let word_edge = !before.is_some_and(|c| c.is_alphanumeric()) && !after.is_some_and(|c| c.is_alphanumeric());
         let inside_link = lower[..i].rfind("[[").is_some_and(|o| lower[..i].rfind("]]").is_none_or(|c| c < o));
-        if word_edge && !inside_link && body.is_char_boundary(i) && body.is_char_boundary(end) {
+        // never write into a private toggle's ciphertext
+        let sealed = body.is_char_boundary(i) && markdown::is_sealed_line(&body[body[..i].rfind('\n').map_or(0, |n| n + 1)..].lines().next().unwrap_or(""));
+        if word_edge && !inside_link && !sealed && body.is_char_boundary(i) && body.is_char_boundary(end) {
             let found = &body[i..end];
             let link = if found == title { format!("[[{title}]]") } else { format!("[[{title}|{found}]]") };
             return Some(format!("{}{}{}", &body[..i], link, &body[end..]));
@@ -676,7 +678,7 @@ pub fn page_part(v: &Vault, target: &str) -> Result<PagePart> {
             .map_err(|_| anyhow!("No page called “{name}”"))?
     };
     let src = v.read(&path).ok_or_else(|| anyhow!("No page called “{name}”"))?;
-    let body = markdown::parse(&src).body;
+    let body = markdown::redact_private(&markdown::parse(&src).body).into_owned();
     let module = v.db().query_row("SELECT module FROM files WHERE path=?1", [&path], |r| r.get::<_, String>(0)).unwrap_or_default();
     let (text, found) = match &anchor {
         Some(a) => match extract_part(&body, a) {
@@ -692,7 +694,7 @@ pub fn page_part(v: &Vault, target: &str) -> Result<PagePart> {
 pub fn related(v: &Vault, path: &str) -> Result<Vec<NoteSummary>> {
     const STOP: &[&str] = &["about", "after", "again", "because", "being", "could", "doesn", "every", "first", "their", "there", "these", "thing", "things", "think", "those", "through", "today", "where", "which", "while", "would", "really", "should", "something", "still", "other", "without", "before", "never", "always", "making", "notes", "being"];
     let src = v.read(path).ok_or_else(|| anyhow!("Not found"))?;
-    let body = markdown::parse(&src).body.to_lowercase();
+    let body = markdown::redact_private(&markdown::parse(&src).body).to_lowercase();
     let mut freq: HashMap<String, usize> = HashMap::new();
     for w in body.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 5 && !STOP.contains(w) && !w.chars().all(|c| c.is_ascii_digit())) {
         *freq.entry(w.to_string()).or_default() += 1;

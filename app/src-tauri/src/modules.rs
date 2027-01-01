@@ -450,7 +450,7 @@ pub fn record_get(v: &Vault, path: &str) -> Result<Record> {
         title: title_in(&doc, path),
         module,
         values: markdown::fm_to_json(&doc.fm).as_object().cloned().unwrap_or_default(),
-        excerpt: markdown::excerpt(&doc.body, 120),
+        excerpt: markdown::excerpt(&markdown::redact_private(&doc.body), 120),
         body: Some(doc.body),
         updated,
     })

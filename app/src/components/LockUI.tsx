@@ -22,6 +22,10 @@ export const [blockShots, setBlockShots] = persistedFlag("cp-block-shots", true,
 
 /** Lock everything now. Open notes save first, so nothing typed is lost. */
 export async function lockNow() {
+  // a private toggle being edited goes into its page first, so the page's own save includes it
+  const sealing: Promise<unknown>[] = [];
+  window.dispatchEvent(new CustomEvent("cp-seal-private", { detail: sealing }));
+  await Promise.allSettled(sealing);
   const pending: Promise<unknown>[] = [];
   window.dispatchEvent(new CustomEvent("cp-before-lock", { detail: pending }));
   await Promise.allSettled(pending);

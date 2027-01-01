@@ -168,6 +168,8 @@ pub fn run() {
             commands::notes::note_move,
             commands::notes::note_save,
             commands::locks::lock_status,
+            commands::locks::private_seal,
+            commands::locks::private_open,
             commands::locks::lock_setup,
             commands::locks::lock_unlock,
             commands::locks::lock_unlock_recovery,

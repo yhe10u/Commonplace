@@ -3,11 +3,13 @@
 // footnotes, [[links]], ![[embeds]], ==highlight==) and escapes everything
 // else, so nothing in a note can run as code or load from anywhere unexpected.
 
+import { HEADER, isSealedLine, visibleText } from "./toggles";
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const safeUrl = (u: string) => (/^(https?:\/\/|mailto:)/i.test(u.trim()) ? esc(u.trim()) : null);
 const slug = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 
-interface Ctx { fn: Map<string, number>; defs: Map<string, string>; embeds: boolean }
+interface Ctx { fn: Map<string, number>; defs: Map<string, string>; embeds: boolean; images: boolean }
 
 /** Inline formatting. `s` is raw text; the result is safe HTML. */
 function inline(s: string, cx: Ctx): string {
@@ -21,7 +23,7 @@ function inline(s: string, cx: Ctx): string {
     const shown = label ?? t.replace(/#\^?.*$/, (x) => (x.startsWith("#^") ? "" : ` › ${x.slice(1)}`));
     return stash(`<a class="wl" data-t="${t.trim()}">${shown}</a>`);
   });
-  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt: string, url: string) => { const u = safeUrl(url); return u ? stash(`<img src="${u}" alt="${alt}" loading="lazy">`) : m; });
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt: string, url: string) => { const u = safeUrl(url); return u ? stash(cx.images ? `<img src="${u}" alt="${alt}" loading="lazy">` : `<a href="${u}">${alt || u}</a>`) : m; });
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text: string, url: string) => { const u = safeUrl(url); return u ? stash(`<a href="${u}">${text}</a>`) : m; });
   s = s.replace(/\[\^([^\]\s]+)\](?!:)/g, (_m, id: string) => {
     if (!cx.fn.has(id)) cx.fn.set(id, cx.fn.size + 1);
@@ -50,7 +52,7 @@ function blocks(lines: string[], cx: Ctx): string {
     const line = lines[i];
     if (!line.trim()) { i++; continue; }
 
-    const fence = line.match(/^\s*(```+|~~~+)\s*([\w+-]*)/);
+    const fence = line.match(/^\s*(```+(?![^\n]*`)|~~~+)\s*([\w+-]*)/);
     if (fence) {
       const body: string[] = [];
       i++;
@@ -68,8 +70,22 @@ function blocks(lines: string[], cx: Ctx): string {
       i++; continue;
     }
     if (/^\s*>/.test(line)) {
+      const toggle = HEADER.exec(line);
       const q: string[] = [];
-      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      while (i < lines.length && /^\s*>/.test(lines[i]) && !(q.length && /^\s*>[ \t]?\[!(toggle|private)\]/i.test(lines[i]))) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      if (toggle && /^\[!(toggle|private)\]/i.test(q[0])) {
+        const title = toggle[3];
+        if (toggle[2].toLowerCase() === "toggle") {
+          out.push(`<details class="rd-toggle-d"><summary>${inline(title, cx) || "Toggle"}</summary>${blocks(q.slice(1), cx)}</details>`);
+          continue;
+        }
+        const sealed = q[1]?.trim() ?? "";
+        const opens = isSealedLine(sealed);
+        // the reader puts the real block here; where it can't (an embed), only the title shows
+        out.push(opens ? `<div class="rd-private" data-title="${esc(title)}" data-sealed="${esc(sealed)}"></div>` : `<p class="faint">🔒 ${esc(title) || "Private"}</p>`);
+        if (q.length > (opens ? 2 : 1)) out.push(`<blockquote>${blocks(q.slice(opens ? 2 : 1), cx)}</blockquote>`);
+        continue;
+      }
       out.push(`<blockquote>${blocks(q, cx)}</blockquote>`);
       continue;
     }
@@ -127,9 +143,10 @@ function list(lines: string[], i: number, cx: Ctx): [string, number] {
 }
 
 /** Render a note body for reading. */
-export function renderMarkdown(src: string, opts: { embeds?: boolean } = {}): string {
+/** `images: false` shows pictures as links, so that nothing is fetched until it is clicked. */
+export function renderMarkdown(src: string, opts: { embeds?: boolean; images?: boolean } = {}): string {
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
-  const cx: Ctx = { fn: new Map(), defs: new Map(), embeds: opts.embeds ?? true };
+  const cx: Ctx = { fn: new Map(), defs: new Map(), embeds: opts.embeds ?? true, images: opts.images ?? true };
   const body: string[] = [];
   for (const l of lines) {
     const d = l.match(/^\[\^([^\]\s]+)\]:\s*(.*)$/);
@@ -145,6 +162,6 @@ export function renderMarkdown(src: string, opts: { embeds?: boolean } = {}): st
 
 /** Words and a reading time, for the reader's header. */
 export const readingStats = (src: string) => {
-  const words = (src.match(/[\p{L}\p{N}'’-]+/gu) ?? []).length;
+  const words = (visibleText(src).match(/[\p{L}\p{N}'’-]+/gu) ?? []).length;
   return { words, minutes: Math.max(1, Math.round(words / 230)) };
 };

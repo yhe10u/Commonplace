@@ -1,5 +1,6 @@
 // The Notes page's state: the open note (load, save, lock, rename), the list and its counts,
 // templates, and the actions on a note. The filters, connections and folders come from their own files.
+import { visibleText } from "../../lib/toggles";
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
 import { api, type Note, type NoteKind, type Template } from "../../lib/api";
 import { bump, dataVersion, externalChange, fail, followLink, guardLeaving, commitFocused, openJournal, openHabit, openNote, route, setRoute, toast } from "../../lib/store";
@@ -86,6 +87,8 @@ export function useNotes() {
     clearTimeout(timer);
     timer = window.setTimeout(flush, immediate ? 0 : 700);
   };
+  // saving adds a final newline the editor doesn't have
+  const trimEnds = (s: string) => s.replace(/^\n+|\n+$/g, "");
   const load = async (path: string | undefined) => {
     // reloading the same note (a lock, an unlock, an outside change) goes ahead either way:
     // text must not stay readable on screen because it couldn't be saved
@@ -106,10 +109,14 @@ export function useNotes() {
         toast("This note locked before your last changes could be saved, so they were discarded.", "error");
       }
       dirty = false;
+      // a reload that shows the same text (the lock state was only re-read) keeps the editor as it
+      // is: its cursor and undo, open toggles, and the place a private toggle will be saved into
+      const shown = note();
+      const same = shown?.path === path && shown.readable === n.readable && trimEnds(shown.body) === trimEnds(n.body);
       setNote(n);
       setTitleDraft(n.title);
       setStatus("✓ Saved");
-      setEditorKey(`${path}:${Date.now()}`);
+      if (!same) setEditorKey(`${path}:${Date.now()}`);
       // arrived through [[Note#^block]] or [[Note#Heading]]: jump there
       const anchor = route().anchor;
       if (anchor) setTimeout(() => { if (!reveal(anchor)) toast("That paragraph or heading isn't in this note anymore"); }, 60);
@@ -262,7 +269,7 @@ export function useNotes() {
   })));
   const isLogin = () => note()?.kind === "login" && note()?.readable;
   const login = createMemo(() => (isLogin() ? parseLogin(note()!.body) : null));
-  const words = createMemo(() => ((login()?.rest ?? note()?.body ?? "").match(/[\p{L}\p{N}]+/gu) ?? []).length);
+  const words = createMemo(() => (visibleText(login()?.rest ?? note()?.body ?? "").match(/[\p{L}\p{N}]+/gu) ?? []).length);
   const fo = useFolders({ note, setNote, flush, list, filter, kindFilter });
   // ---------- actions ----------
   const setKind = (kind: NoteKind) => change({ kind }, true);

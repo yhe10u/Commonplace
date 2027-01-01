@@ -138,7 +138,7 @@ pub fn passages(body: &str) -> Vec<String> {
         }
         cur.clear();
     };
-    for raw in body.lines() {
+    for raw in body.lines().filter(|l| !crate::markdown::is_sealed_line(l)) {
         let line = raw.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with("```") || line == "---" {
             flush(&mut cur, &mut paras);

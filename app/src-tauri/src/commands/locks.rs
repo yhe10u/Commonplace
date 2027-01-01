@@ -135,6 +135,16 @@ pub fn note_unlock_solo_recovery(state: State<AppState>, path: String, phrase: S
 }
 
 #[tauri::command]
+pub fn private_seal(state: State<AppState>, text: String) -> Res<String> {
+    lock::seal_block(&*state.vault()?, &text).map_err(err)
+}
+
+#[tauri::command]
+pub fn private_open(state: State<AppState>, sealed: String) -> Res<String> {
+    lock::open_block(&*state.vault()?, &sealed).map_err(err)
+}
+
+#[tauri::command]
 pub fn note_change_solo_password(state: State<AppState>, path: String, old: Option<String>, new: String) -> Res<()> {
     lock::change_solo_password(&*state.vault()?, &path, old.as_deref(), &new, seal::Kdf::STRONG).map_err(err)
 }

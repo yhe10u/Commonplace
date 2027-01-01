@@ -157,7 +157,7 @@ fn call(v: &Vault, name: &str, a: &Json) -> Result<Json> {
             let d = date_arg(a)?;
             let e = journal::get(v, &d)?;
             let done: Vec<String> = habits::done_on_day(v, &d)?.into_iter().map(|h| h.name).collect();
-            Ok(json!({"date": d, "exists": e.exists, "title": e.title, "mood": e.mood, "energy": e.energy, "tags": e.tags, "text": if e.exists { e.body } else { String::new() }, "habitsDone": done, "path": e.path}))
+            Ok(json!({"date": d, "exists": e.exists, "title": e.title, "mood": e.mood, "energy": e.energy, "tags": e.tags, "text": if e.exists { markdown::redact_private(&e.body).into_owned() } else { String::new() }, "habitsDone": done, "path": e.path}))
         }
         "journal_recent" => Ok(serde_json::to_value(journal::list(v, a["limit"].as_i64().unwrap_or(14).clamp(1, 100), None)?)?),
         "journal_append" => {
@@ -435,7 +435,8 @@ fn read_page(v: &Vault, a: &Json) -> Result<Json> {
     }
     let keys = [journal::stem(&path)];
     let links: Vec<String> = index::backlinks(&v.db(), &keys, &path)?.into_iter().map(|(p, ..)| p).collect();
-    let text: String = text.chars().take(60_000).collect();
+    // what's inside a private toggle is not shared, not even sealed
+    let text: String = markdown::redact_private(&text).chars().take(60_000).collect();
     Ok(json!({"path": path, "markdown": text, "linkedFrom": links}))
 }
 

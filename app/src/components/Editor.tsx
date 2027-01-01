@@ -14,11 +14,12 @@ import { api } from "../lib/api";
 import { BULLET_STYLES, bulletStyle, glyphFor, setBulletStyle } from "../lib/bullets";
 import { toast } from "../lib/store";
 import { openMenu } from "./ui";
+import { insertPrivate, insertToggle, toggleLists } from "./toggleBlocks";
 import { sfx } from "../lib/sound";
 import { showToolbar } from "../lib/store";
 import {
   activeMarks, blockAt, type Block, clearFormatting, doRedo, doUndo, indent, insertCodeBlock, insertFootnote, insertLink, insertRule,
-  insertTable, insertWikilink, type Mark, outdent, setBlock, toggleMark,
+  insertTable, insertWikilink, type Mark, keptAt, outdent, setBlock, shiftInToggle, toggleMark,
 } from "../lib/format";
 import {
   Bold, Brackets, ChevronDown, Code, Highlighter, IndentDecrease, IndentIncrease, Italic, List, ListOrdered, ListTodo,
@@ -110,6 +111,8 @@ function Toolbar(p: { view: () => EditorView | undefined; block: Block; marks: S
     { label: "Table", icon: "▦", action: () => { const v = p.view(); if (v) insertTable(v); } },
     { label: "Code block", icon: "{}", action: () => { const v = p.view(); if (v) insertCodeBlock(v); } },
     { label: "Divider", icon: "—", action: () => { const v = p.view(); if (v) insertRule(v); } },
+    { label: "Toggle list   ⌥⌘7", icon: "▸", action: () => { const v = p.view(); if (v) insertToggle(v); } },
+    { label: "Private toggle list…   ⌥⌘8", icon: "🔒", action: () => { const v = p.view(); if (v) insertPrivate(v); } },
   ]);
   const S = 15;
   return (
@@ -330,11 +333,13 @@ const tabKeys = keymap.of([
       const sel = v.state.selection.main;
       const line = v.state.doc.lineAt(sel.head);
       const before = line.text.slice(0, sel.head - line.from);
-      if (!sel.empty || /^\s*([-*+]|\d+[.)])\s/.test(line.text) || !before.trim()) return indentMore(v);
+      // a toggle's `>` marks don't count: a list or an empty line inside one still indents
+      const kept = Math.max(0, keptAt(v.state, line.number));
+      if (!sel.empty || /^\s*([-*+]|\d+[.)])\s/.test(line.text.slice(kept)) || !before.slice(kept).trim()) return shiftInToggle(v, false) || indentMore(v);
       v.dispatch(v.state.replaceSelection("\t"), { scrollIntoView: true, userEvent: "input" });
       return true;
     },
-    shift: indentLess,
+    shift: (v) => shiftInToggle(v, true) || indentLess(v),
   },
 ]);
 
@@ -367,6 +372,7 @@ export default function Editor(p: EditorProps) {
     bullets,
     embeds,
     blockIds,
+    toggleLists,
     autocompletion({ override: [linkCompletions], icons: false }),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) p.onChange(u.state.doc.toString());

@@ -211,6 +211,23 @@ pub fn word_count(body: &str) -> i64 {
         .count() as i64
 }
 
+/// What starts the one line of ciphertext in a private toggle list.
+pub const SEALED_LINE: &str = "cp-sealed:1:";
+
+/// A line that holds a private toggle's ciphertext, wherever it is nested.
+pub fn is_sealed_line(line: &str) -> bool {
+    line.find(SEALED_LINE).is_some_and(|i| line[i + SEALED_LINE.len()..].bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'-' || *b == b'_').count() >= 40)
+}
+
+/// `body` without the ciphertext of private toggles. Their titles stay. For everything that reads a
+/// page's text to show, count, search or compare it; never for what is written back to the file.
+pub fn redact_private(body: &str) -> std::borrow::Cow<'_, str> {
+    if !body.contains(SEALED_LINE) {
+        return body.into();
+    }
+    body.split_inclusive('\n').filter(|l| !is_sealed_line(l)).collect::<String>().into()
+}
+
 /// First H1 in the body, if any.
 pub fn first_heading(body: &str) -> Option<String> {
     body.lines()

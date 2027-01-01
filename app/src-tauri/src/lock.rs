@@ -10,6 +10,7 @@ use crate::markdown;
 use crate::seal::{Kdf, Key, Keystore, Sealed};
 use crate::vault::Vault;
 use anyhow::{anyhow, bail, Result};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::Serialize;
 use serde_yaml::Value;
 use std::sync::Mutex;
@@ -106,6 +107,55 @@ fn save_keystore(v: &Vault, ks: &Keystore) -> Result<()> {
     Ok(())
 }
 
+// ---------- private toggle lists ----------
+// A block of an ordinary page, sealed under the global lock. On disk it is one line:
+// `cp-sealed:1:` and the base64 of an id and a `Sealed`. The id is what the ciphertext is bound to,
+// so a block can be moved or copied to another page of the same vault and still open.
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Block {
+    i: String,
+    s: Sealed,
+}
+
+fn block_id(i: &str) -> String {
+    format!("block:{i}")
+}
+
+/// Seal a private toggle's text. The vault must be unlocked.
+pub fn seal_block(v: &Vault, text: &str) -> Result<String> {
+    let master = master().filter(|_| keystore(v).is_some()).ok_or_else(|| anyhow!("Unlock your notes first"))?;
+    let mut raw = [0u8; 12];
+    getrandom::fill(&mut raw).map_err(|e| anyhow!("no secure random source: {e}"))?;
+    let i: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+    let s = Sealed::global(&master, &block_id(&i), text.as_bytes())?;
+    Ok(format!("{}{}", markdown::SEALED_LINE, URL_SAFE_NO_PAD.encode(serde_json::to_vec(&Block { i, s })?)))
+}
+
+/// Open what `seal_block` made. The vault must be unlocked.
+pub fn open_block(v: &Vault, sealed: &str) -> Result<String> {
+    let master = master().filter(|_| keystore(v).is_some()).ok_or_else(|| anyhow!("Unlock your notes first"))?;
+    let damaged = || anyhow!("This private toggle is damaged");
+    let b64 = sealed.trim().strip_prefix(markdown::SEALED_LINE).ok_or_else(damaged)?;
+    let block: Block = URL_SAFE_NO_PAD.decode(b64).ok().and_then(|j| serde_json::from_slice(&j).ok()).ok_or_else(damaged)?;
+    if block.s.v != 1 {
+        bail!("This private toggle was made by a newer version of Commonplace");
+    }
+    let text = block.s.open_global(&master, &block_id(&block.i)).map_err(|_| anyhow!("This private toggle can't be opened with this vault's password. It may have come from another vault, or been changed."))?;
+    String::from_utf8(text).map_err(|_| damaged())
+}
+
+/// Whether any page holds a private toggle. Like locked notes, their keys live only in the lock file.
+fn has_private_blocks(v: &Vault) -> bool {
+    walkdir::WalkDir::new(&v.root)
+        .follow_links(true)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.'))
+        .flatten()
+        .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|x| x == "md"))
+        .any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.lines().any(markdown::is_sealed_line)))
+}
+
 /// Notes sealed under the global lock. Their keys live only in the lock file.
 fn global_locked_notes(v: &Vault) -> i64 {
     v.db()
@@ -188,6 +238,9 @@ pub fn setup(v: &Vault, password: &str, kdf: Kdf) -> Result<String> {
     let locked = global_locked_notes(v);
     if locked > 0 {
         bail!("{locked} note{} in this vault {} locked, but the lock file (.commonplace/keys.json) is missing. Nothing was changed. Restore it from a backup of the vault; setting up again would make {} permanently unreadable.", if locked == 1 { "" } else { "s" }, if locked == 1 { "is" } else { "are" }, if locked == 1 { "it" } else { "them" });
+    }
+    if has_private_blocks(v) {
+        bail!("This vault has private toggle lists, but the lock file (.commonplace/keys.json) is missing. Nothing was changed. Restore it from a backup of the vault; setting up again would make them permanently unreadable.");
     }
     check_password(password)?;
     let (ks, phrase, key) = Keystore::create(password, kdf)?;
@@ -981,5 +1034,41 @@ mod tests {
         lock_note(&v, &n.path, false).unwrap();
         assert!(!v.abs(&format!(".commonplace/history/{}", n.path)).exists(), "locking removed the plain copies");
         lock();
+    }
+
+    #[test]
+    fn a_private_toggle_seals_opens_and_stays_out_of_what_is_read() {
+        let _turn = test_turn();
+        let (dir, v) = vault();
+        lock();
+        assert!(seal_block(&v, "x").is_err(), "no lock set up");
+        setup(&v, "correct horse battery", Kdf::FAST).unwrap();
+        let sealed = seal_block(&v, "the zebra code is 4711\n- more").unwrap();
+        assert!(crate::markdown::is_sealed_line(&format!("> {sealed}")), "{sealed}");
+        assert!(!sealed.contains("zebra") && !sealed.contains('\n'));
+        assert_eq!(open_block(&v, &sealed).unwrap(), "the zebra code is 4711\n- more");
+        assert_ne!(sealed, seal_block(&v, "the zebra code is 4711\n- more").unwrap(), "a fresh key every time");
+
+        let page = format!("before\n\n> [!private]- Bank\n> {sealed}\n\nafter the block\n");
+        v.write("Notes/Page.md", &page).unwrap();
+        assert_eq!(v.read("Notes/Page.md").unwrap(), page, "the file keeps the ciphertext");
+        let indexed: String = v.db().query_row("SELECT body FROM files WHERE path='Notes/Page.md'", [], |r| r.get(0)).unwrap();
+        assert!(indexed.contains("Bank") && indexed.contains("after the block") && !indexed.contains("cp-sealed"), "{indexed}");
+        assert!(!crate::ideas::passages(&page).join(" ").contains("cp-sealed"));
+        let linked = crate::notes::link_first_mention(&page, "after").unwrap();
+        assert!(linked.contains(&sealed) && linked.contains("[[after]]"));
+
+        lock();
+        assert!(open_block(&v, &sealed).is_err() && seal_block(&v, "x").is_err(), "locked");
+        unlock(&v, "correct horse battery").unwrap();
+        let mut broken = sealed.clone();
+        broken.pop();
+        assert!(open_block(&v, &broken).is_err());
+
+        // losing the lock file must not let a new one replace it while a toggle needs it
+        lock();
+        std::fs::remove_file(dir.path().join(".commonplace/keys.json")).unwrap();
+        let e = setup(&v, "another password entirely", Kdf::FAST).unwrap_err().to_string();
+        assert!(e.contains("private toggle"), "{e}");
     }
 }
