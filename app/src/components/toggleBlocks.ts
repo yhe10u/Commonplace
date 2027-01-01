@@ -192,7 +192,15 @@ const guardSealed = EditorState.transactionFilter.of((tr) => {
       if (from < b.to && to > b.from && !whole) blocked = true;
       // text that would end up on the block's first or last line gets a line of its own
       if (from === b.to && insert && !insert.startsWith("\n")) { insert = gapAfter(b.depth) + insert; changed = true; at = insert.length; }
-      if (to === b.from && insert && !insert.endsWith("\n")) { insert = `${insert}\n`; changed = true; at = insert.length - 1; }
+      if (to === b.from && insert && !insert.endsWith("\n")) {
+        // inside a toggle, that line needs the toggle's marks or it would end the toggle
+        if (b.depth > 1 && !insert.startsWith(">") && from === doc.lineAt(from).from) insert = marksFor(b.depth - 1) + insert;
+        insert = `${insert}\n`; changed = true; at = insert.length - 1;
+      }
+      // and what is left when the block itself is cut, deleted or typed over stays in the toggle
+      if (b.depth > 1 && from === b.from && to >= b.to && !insert.startsWith(">") && !doc.sliceString(to, doc.lineAt(to).to).startsWith(">")) {
+        insert = marksFor(b.depth - 1) + insert; changed = true; at = insert.length;
+      }
       // deleting the line break beside it would pull the neighbouring line onto it
       if (!insert && from === b.to && to > from && doc.sliceString(from, from + 1) === "\n" && to < doc.length && doc.sliceString(to, to + 1) !== "\n") blocked = true;
       if (!insert && to === b.from && from < to && from > 0 && doc.sliceString(to - 1, to) === "\n" && doc.sliceString(from - 1, from) !== "\n") blocked = true;
@@ -242,8 +250,9 @@ function enterBeside(view: EditorView) {
   if (!s.empty) return false;
   const b = privateRanges(view.state.doc).find((b) => s.head === b.from || s.head === b.to);
   if (!b) return false;
-  const insert = s.head === b.to ? gapAfter(b.depth) : "\n";
-  view.dispatch({ changes: { from: s.head, insert }, selection: { anchor: s.head === b.to ? s.head + insert.length : s.head }, userEvent: "private", scrollIntoView: true });
+  const below = s.head === b.to;
+  const insert = below ? gapAfter(b.depth) : `${marksFor(b.depth - 1)}\n`;
+  view.dispatch({ changes: { from: s.head, insert }, selection: { anchor: s.head + insert.length - (below ? 0 : 1) }, userEvent: "private", scrollIntoView: true });
   return true;
 }
 
@@ -430,12 +439,14 @@ const pasteInside = EditorView.clipboardInputFilter.of((text, state) => {
   const t = around(state.doc, line.number - 1);
   const mark = t ? marksFor(t.depth) : "";
   const lines = text.split("\n");
+  // in front of the line's marks (a block's start edge) the first line needs them too
+  const bare = !!t && from - line.from < markLength(line.text, t.depth);
   // whatever was pasted keeps its own shape, one level further in
-  let out = !t ? text : lines.map((l, i) => (i ? mark + l : l)).join("\n");
+  let out = !t ? text : lines.map((l, i) => (i || bare ? mark + l : l)).join("\n");
   if (text.includes(SEALED)) {
     const before = line.text.slice(t ? markLength(line.text, t.depth) : 0, from - line.from);
     if (before.trim()) out = (t ? `\n${mark}` : "\n\n") + out;
-    if (last.text.slice(to - last.from).trim()) out = `${out}\n${mark}`;
+    if (last.text.slice(to - last.from).trim()) out = bare ? `${out}\n${mark.trimEnd()}\n` : `${out}\n${mark}`;
   }
   return out;
 });
@@ -447,7 +458,9 @@ const copyOut = EditorView.clipboardOutputFilter.of((text, state) => {
   const a = state.doc.lineAt(s.from).number - 1, b = state.doc.lineAt(s.to).number - 1;
   const t = around(state.doc, a);
   if (!t || a === t.start || b > t.end) return text;
-  return text.split("\n").map((l, i) => (i ? l.slice(markLength(l, t.depth)) : l)).join("\n");
+  // the first line too when it was taken from its very start, or its depth would not match the rest
+  const fromStart = s.from === state.doc.lineAt(s.from).from;
+  return text.split("\n").map((l, i) => (i || fromStart ? l.slice(markLength(l, t.depth)) : l)).join("\n");
 });
 
 export const toggleLists = [

@@ -52,7 +52,8 @@ function blocks(lines: string[], cx: Ctx): string {
     const line = lines[i];
     if (!line.trim()) { i++; continue; }
 
-    const fence = line.match(/^\s*(```+(?![^\n]*`)|~~~+)\s*([\w+-]*)/);
+    // (three backticks closed on the same line are inline code)
+    const fence = line.match(/^\s*(```+(?![^\n]*```)|~~~+)\s*([\w+-]*)/);
     if (fence) {
       const body: string[] = [];
       i++;

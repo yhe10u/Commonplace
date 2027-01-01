@@ -15,7 +15,7 @@ import { BULLET_STYLES, bulletStyle, glyphFor, setBulletStyle } from "../lib/bul
 import { toast } from "../lib/store";
 import { openMenu } from "./ui";
 import { insertPrivate, insertToggle, toggleLists } from "./toggleBlocks";
-import { slashCommands, slashEscape, slashIcon } from "./slash";
+import { slashCommands, slashIcon, slashKeys } from "./slash";
 import { sfx } from "../lib/sound";
 import { showToolbar } from "../lib/store";
 import {
@@ -373,8 +373,8 @@ export default function Editor(p: EditorProps) {
     bullets,
     embeds,
     blockIds,
+    slashKeys,
     toggleLists,
-    slashEscape,
     // no typing delay: both lists are local, and Enter right after the last letter must reach them
     autocompletion({ override: [linkCompletions, slashCommands], activateOnTypingDelay: 0, icons: false, addToOptions: [slashIcon] }),
     EditorView.updateListener.of((u) => {

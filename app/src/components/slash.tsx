@@ -1,6 +1,6 @@
 // The "/" menu: type / at the start of a line or after a space, keep typing to narrow it down,
 // Enter to do it, Escape to keep the slash as ordinary text.
-import { completionStatus, pickedCompletion, type Completion, type CompletionContext, type CompletionResult, type CompletionSection } from "@codemirror/autocomplete";
+import { closeCompletion, completionStatus, pickedCompletion, selectedCompletionIndex, type Completion, type CompletionContext, type CompletionResult, type CompletionSection } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import { type EditorState, MapMode, Prec, StateEffect, StateField } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
@@ -81,6 +81,8 @@ const inTable = (state: EditorState, pos: number) => state.doc.lineAt(pos).text.
 const QUERY = /(?:^|\s)\/(?:[^\s/][^/\n]{0,30})?$/;
 /** Nothing but the marks that start a line: their space is part of them. */
 const MARKERS = /^\s*(>\s*)*(\[!\w+\][+-]?|[-*+]|\d+[.)]|#{1,6})?(\s+\[[ xX]\])?\s*$/;
+/** Whether there is writing before the slash on its line. */
+const written = (state: EditorState, slash: number) => !MARKERS.test(state.sliceDoc(state.doc.lineAt(slash).from, slash));
 
 // where the menu was last closed with Escape: that slash stays ordinary text
 const dismiss = StateEffect.define<number>();
@@ -93,19 +95,39 @@ const dismissed = StateField.define<number | null>({
   },
 });
 
-/** Goes before `autocompletion`, whose own Escape then closes the menu. */
-export const slashEscape = [
+/** The slash the open menu belongs to, and what is typed after it. */
+function open(view: EditorView) {
+  const head = view.state.selection.main.head;
+  const line = view.state.doc.lineAt(head);
+  const m = completionStatus(view.state) && QUERY.exec(line.text.slice(0, head - line.from));
+  if (!m) return null;
+  const slash = line.from + m.index + m[0].indexOf("/");
+  return { slash, query: view.state.sliceDoc(slash + 1, head), written: written(view.state, slash) };
+}
+
+/** Goes before the other editor keys and `autocompletion`: both run after these have had a look. */
+export const slashKeys = [
   dismissed,
-  Prec.highest(keymap.of([{
-    key: "Escape",
-    run: (view) => {
-      const head = view.state.selection.main.head;
-      const line = view.state.doc.lineAt(head);
-      const m = completionStatus(view.state) && QUERY.exec(line.text.slice(0, head - line.from));
-      if (m) view.dispatch({ effects: dismiss.of(line.from + m.index + m[0].indexOf("/")) });
-      return false;
+  Prec.highest(keymap.of([
+    {
+      key: "Escape",
+      run: (view) => {
+        const m = open(view);
+        if (m) view.dispatch({ effects: dismiss.of(m.slash) });
+        return false; // the suggestion list's own Escape closes it
+      },
     },
-  }])),
+    {
+      // a lone slash at the end of some writing: Enter is still just Enter, unless a command
+      // was moved to with the arrows
+      key: "Enter",
+      run: (view) => {
+        const m = open(view);
+        if (m && !m.query && m.written && !selectedCompletionIndex(view.state)) closeCompletion(view);
+        return false;
+      },
+    },
+  ])),
 ];
 
 const icons = new WeakMap<Completion, IconC>();
@@ -137,7 +159,9 @@ export function slashCommands(ctx: CompletionContext): CompletionResult | null {
   if (/\s$/.test(query)) return null; // a finished word: Enter means a new line
   // a toggle's title and a table row only take what fits inside a line
   const inlineOnly = keptAt(ctx.state, ctx.state.doc.lineAt(slash).number) < 0 || inTable(ctx.state, slash);
-  const found = COMMANDS.filter((c) => !inlineOnly || c.inline)
+  // after some writing, a letter or two is more likely prose ("/s", "and /or") than a command
+  const casual = written(ctx.state, slash) && query.length > 0 && query.length < 3;
+  const found = COMMANDS.filter((c) => (!inlineOnly || c.inline) && (!casual || c.words.includes(query)))
     .map((c) => ({ c, s: score(c, query) }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => a.s - b.s);
